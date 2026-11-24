@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en-GB" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OpenSCRUM</title>
+    <script>
+      // Runs before the page is drawn, so there is no flash of the wrong
+      // colours. Dark is the default; this applies a saved choice of the
+      // light theme, and the accent colour last seen in this browser.
+      try {
+        if (localStorage.getItem('theme') === 'light') {
+          document.documentElement.classList.remove('dark');
+        }
+        var accent = localStorage.getItem('accent');
+        if (/^#[0-9a-f]{6}$/i.test(accent)) {
+          document.documentElement.style.setProperty('--brand', accent);
+        }
+      } catch (error) {
+        // Storage is unavailable (for example in a private window): keep the defaults.
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

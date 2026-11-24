@@ -1,0 +1,22 @@
+# Runs OpenSCRUM from a published image instead of building it from source.
+# This is what a server that is deployed to automatically uses: it needs only
+# the Compose files and a .env, not the source code.
+#
+# To use it, add it to COMPOSE_FILE in .env, for example together with HTTPS:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml:docker-compose.image.yml
+#   OPENSCRUM_IMAGE=ghcr.io/open-scrum/openscrum:main
+#
+# Then `docker compose pull app` fetches a newer image and `docker compose up -d`
+# restarts onto it. Requires Docker Compose 2.24 or newer.
+#
+# For updates that do not interrupt anyone, docker-compose.bluegreen.yml runs
+# two copies of the app from the same image setting (OPENSCRUM_IMAGE) instead.
+services:
+  app:
+    # :main follows the main branch; :latest is the most recent release.
+    image: ${OPENSCRUM_IMAGE:-ghcr.io/open-scrum/openscrum:latest}
+    build: !reset null
+    # Time to finish what is under way when stopped (see SHUTDOWN_TIMEOUT),
+    # before Docker kills the app. Keep it above SHUTDOWN_TIMEOUT.
+    stop_grace_period: 30s

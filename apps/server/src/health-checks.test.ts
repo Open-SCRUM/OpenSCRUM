@@ -1,0 +1,794 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import {
+  DEFAULT_HEALTH_AREAS,
+  SESSION_DELETED_CLOSE_CODE,
+  type HealthCheckState,
+  type HealthHistory,
+  type HealthRating,
+  type HealthTrend,
+} from '@openscrum/shared';
+import {
+  activeOrganisation,
+  createOrganisation,
+  db,
+  hosted,
+  organisationWithMember,
+  selfHosted,
+  signUp,
+  sql,
+  visitor,
+  type Visitor,
+} from './testing.ts';
+
+const { runRetention } = await import('./retention.ts');
+
+const base = '/api/health-checks';
+
+/** Starts a health check and returns its id. */
+async function start(call: Visitor, name = 'Team health check', body: object = {}) {
+  const response = await call('POST', base, { name, ...body });
+  assert.equal(response.statusCode, 200, response.body);
+  return response.json().id as string;
+}
+
+const stateFor = async (call: Visitor, id: string) =>
+  (await call('GET', `${base}/${id}`)).json() as HealthCheckState;
+
+const act = (call: Visitor, id: string, path: string, body?: object) =>
+  call('POST', `${base}/${id}/${path}`, body);
+
+const userIdOf = async (call: Visitor) =>
+  (await call('GET', '/api/auth/get-session')).json().user.id as string;
+
+/** Someone who joins the organisation of `owner` by invitation. */
+async function join(owner: Visitor, email: string) {
+  const invitation = (
+    await owner('POST', '/api/auth/organization/invite-member', { email, role: 'member' })
+  ).json();
+  const person = visitor(selfHosted);
+  await signUp(person, email, { invitationId: invitation.id });
+  await person('POST', '/api/auth/organization/accept-invitation', { invitationId: invitation.id });
+  return person;
+}
+
+/** Starts voting on a health check made of the default areas. */
+async function startVoting(call: Visitor, name?: string, body?: object) {
+  const id = await start(call, name, body);
+  assert.equal((await act(call, id, 'start')).statusCode, 204);
+  return id;
+}
+
+type Ballot = Record<string, [HealthRating, HealthTrend?]>;
+
+/** Votes on areas, given by name. */
+async function vote(call: Visitor, id: string, ballot: Ballot) {
+  const state = await stateFor(call, id);
+  for (const [name, [rating, trend]] of Object.entries(ballot)) {
+    const area = state.areas.find((entry) => entry.name === name)!;
+    const response = await act(call, id, 'votes', { areaId: area.id, rating, trend });
+    assert.equal(response.statusCode, 204, response.body);
+  }
+}
+
+const areaNamed = (state: HealthCheckState, name: string) =>
+  state.areas.find((area) => area.name === name)!;
+
+describe('a health check', () => {
+  test('starts with the eleven default areas, in setup, and is listed newest first', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    await start(owner, 'Q1');
+    const id = await start(member, 'Q2');
+
+    const state = await stateFor(owner, id);
+    assert.equal(state.phase, 'setup');
+    assert.deepEqual(
+      state.areas.map((area) => area.name),
+      DEFAULT_HEALTH_AREAS.map((area) => area.name),
+    );
+    assert.equal(state.areas.length, 11);
+    assert.ok(state.areas.every((area) => area.green && area.red));
+    assert.ok(state.areas.every((area) => area.result === null && area.myRating === null));
+
+    const listed = (await owner('GET', base)).json();
+    assert.deepEqual(
+      listed.map((entry: { name: string }) => entry.name),
+      ['Q2', 'Q1'],
+    );
+    assert.equal((await owner('POST', base, { name: ' ' })).statusCode, 400);
+  });
+
+  test('the creator can remove areas and add their own before voting starts, and nobody else can', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(member);
+    const state = await stateFor(member, id);
+    assert.equal(state.canSetUp, true);
+    assert.equal((await stateFor(owner, id)).canSetUp, true); // an owner is an admin
+
+    const other = await join(owner, 'other@example.com');
+    assert.equal((await stateFor(other, id)).canSetUp, false);
+    assert.equal((await act(other, id, 'areas', { name: 'Morale' })).statusCode, 403);
+    assert.equal((await other('DELETE', `${base}/${id}/areas/${state.areas[0]!.id}`)).statusCode, 403);
+    assert.equal((await act(other, id, 'start')).statusCode, 403);
+
+    assert.equal((await member('DELETE', `${base}/${id}/areas/${state.areas[0]!.id}`)).statusCode, 204);
+    assert.equal(
+      (
+        await act(member, id, 'areas', {
+          name: 'Morale',
+          green: 'We feel great.',
+          red: 'We feel awful.',
+        })
+      ).statusCode,
+      204,
+    );
+    assert.equal((await act(member, id, 'areas', { name: 'morale' })).statusCode, 409);
+    assert.equal((await act(member, id, 'areas', { name: '' })).statusCode, 400);
+
+    const changed = await stateFor(other, id);
+    assert.equal(changed.areas.length, 11);
+    assert.equal(changed.areas.at(-1)!.name, 'Morale');
+    assert.equal(changed.areas.at(-1)!.green, 'We feel great.');
+    assert.ok(!changed.areas.some((area) => area.name === 'Delivering value'));
+
+    // Once voting has started the areas are fixed.
+    assert.equal((await act(member, id, 'start')).statusCode, 204);
+    assert.equal((await act(member, id, 'areas', { name: 'Late' })).statusCode, 409);
+    assert.equal((await member('DELETE', `${base}/${id}/areas/${changed.areas[0]!.id}`)).statusCode, 409);
+    assert.equal((await act(member, id, 'start')).statusCode, 409);
+  });
+
+  test('voting cannot start without areas, and votes need voting to be open', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    const state = await stateFor(owner, id);
+    assert.equal(
+      (await act(owner, id, 'votes', { areaId: state.areas[0]!.id, rating: 'red' })).statusCode,
+      409,
+    );
+    for (const area of state.areas) await owner('DELETE', `${base}/${id}/areas/${area.id}`);
+    assert.equal((await act(owner, id, 'start')).statusCode, 409);
+  });
+});
+
+describe('voting and revealing', () => {
+  test('votes stay secret until revealed: the server never sends them early', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    await vote(owner, id, { Speed: ['red', 'worse'], Fun: ['green', 'better'] });
+    await vote(member, id, { Speed: ['amber'], Fun: ['green'] });
+
+    const memberSocket = await member.connect<HealthCheckState>(`/ws/health-checks/${id}`);
+    const early = await memberSocket.waitFor((state) => state.voters === 2);
+
+    for (const view of [await stateFor(owner, id), await stateFor(member, id), early]) {
+      assert.equal(view.phase, 'voting');
+      assert.equal(view.voters, 2);
+      assert.ok(view.areas.every((area) => area.result === null && area.previous === null));
+    }
+    // You see your own votes, and only yours.
+    assert.equal(areaNamed(await stateFor(owner, id), 'Speed').myRating, 'red');
+    assert.equal(areaNamed(await stateFor(owner, id), 'Speed').myTrend, 'worse');
+    assert.equal(areaNamed(await stateFor(member, id), 'Speed').myRating, 'amber');
+    assert.equal(areaNamed(await stateFor(member, id), 'Speed').myTrend, null);
+    assert.equal(areaNamed(await stateFor(member, id), 'Teamwork').myRating, null);
+    // The summary does not exist yet either.
+    assert.equal((await owner('GET', `${base}/${id}/summary`)).statusCode, 409);
+    assert.equal((await owner('GET', `${base}/${id}/summary.md`)).statusCode, 409);
+    memberSocket.close();
+  });
+
+  test('a vote can be changed until the reveal, and not afterwards', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    await vote(owner, id, { Speed: ['red', 'worse'] });
+    await vote(owner, id, { Speed: ['green'] });
+    const speed = areaNamed(await stateFor(owner, id), 'Speed');
+    assert.equal(speed.myRating, 'green');
+    assert.equal(speed.myTrend, null);
+
+    assert.equal((await act(owner, id, 'votes', { areaId: speed.id, rating: 'purple' })).statusCode, 400);
+    assert.equal(
+      (await act(owner, id, 'votes', { areaId: crypto.randomUUID(), rating: 'red' })).statusCode,
+      404,
+    );
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 204);
+    assert.equal((await act(owner, id, 'votes', { areaId: speed.id, rating: 'red' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 409);
+  });
+
+  test('revealing shows the spread per area, with the reddest and most disputed areas first', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const third = await join(owner, 'third@example.com');
+    const id = await startVoting(owner);
+    await vote(owner, id, {
+      Speed: ['red', 'worse'],
+      Fun: ['green', 'better'],
+      Mission: ['green'],
+      Support: ['red'],
+      Teamwork: ['green'],
+    });
+    await vote(member, id, {
+      Speed: ['red', 'worse'],
+      Fun: ['red', 'worse'],
+      Mission: ['green'],
+      Support: ['amber'],
+      Teamwork: ['amber'],
+    });
+    await vote(third, id, {
+      Speed: ['amber', 'worse'],
+      Fun: ['green', 'better'],
+      Mission: ['green'],
+      Support: ['amber'],
+      Teamwork: ['green'],
+    });
+
+    assert.equal((await act(third, id, 'reveal')).statusCode, 204);
+    const state = await stateFor(member, id);
+    assert.equal(state.phase, 'discuss');
+
+    const speed = areaNamed(state, 'Speed').result!;
+    assert.deepEqual(speed.ratings, { green: 0, amber: 1, red: 2 });
+    assert.deepEqual(speed.trends, { better: 0, same: 0, worse: 3 });
+    assert.equal(speed.votes, 3);
+    // Areas nobody voted on are shown as having no votes.
+    assert.equal(areaNamed(state, 'Learning').result!.votes, 0);
+
+    // Most red first (Speed 2, then Fun 1 and Support 1), then the widest
+    // disagreement (Fun: green, green, red), then areas with split votes
+    // (Teamwork) before those nobody voted on.
+    assert.deepEqual(
+      state.areas.slice(0, 4).map((area) => area.name),
+      ['Speed', 'Fun', 'Support', 'Teamwork'],
+    );
+    // The first area is the one being discussed.
+    assert.equal(state.currentAreaId, state.areas[0]!.id);
+  });
+
+  test('no response says who voted what, before or after the reveal', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const ownerId = await userIdOf(owner);
+    const memberId = await userIdOf(member);
+    const id = await startVoting(owner);
+    await vote(owner, id, { Speed: ['red', 'worse'] });
+    await vote(member, id, { Speed: ['green', 'better'] });
+
+    const everything = async () => {
+      const views = [];
+      for (const call of [owner, member]) {
+        views.push((await call('GET', `${base}/${id}`)).body);
+        const socket = await call.connect<HealthCheckState>(`/ws/health-checks/${id}`);
+        views.push(JSON.stringify(await socket.waitFor(() => true)));
+        socket.close();
+      }
+      return views;
+    };
+
+    const checkNoVoterIsNamed = async () => {
+      for (const body of await everything()) {
+        const state = JSON.parse(body) as HealthCheckState;
+        // People appear as participants and as the facilitator, and nowhere next to a vote.
+        const withoutPeople = JSON.stringify({ ...state, participants: [], facilitatorId: null });
+        assert.ok(!withoutPeople.includes(ownerId));
+        assert.ok(!withoutPeople.includes(memberId));
+        assert.ok(!withoutPeople.includes('owner@example.com'));
+        assert.ok(!withoutPeople.includes('member@example.com'));
+        for (const area of state.areas) {
+          assert.deepEqual(
+            Object.keys(area).sort(),
+            ['green', 'id', 'myRating', 'myTrend', 'name', 'notes', 'previous', 'red', 'result'],
+          );
+        }
+      }
+    };
+    await checkNoVoterIsNamed();
+    await act(owner, id, 'reveal');
+    await checkNoVoterIsNamed();
+
+    // Nor does the summary, as text, as the Markdown file or as data.
+    await act(owner, id, `areas/${areaNamed(await stateFor(owner, id), 'Speed').id}/notes`, {
+      notes: 'Reviews take days.',
+    });
+    const exports = [
+      (await owner('GET', `${base}/${id}/summary`)).body,
+      (await owner('GET', `${base}/${id}/summary.md`)).body,
+    ];
+    for (const body of exports) {
+      for (const secret of [ownerId, memberId, 'owner@example.com', 'member@example.com']) {
+        assert.ok(!body.includes(secret));
+      }
+    }
+    assert.ok(exports[1]!.includes('Speed'));
+  });
+
+  test("a person's votes are kept as totals if they delete their account", async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const memberId = await userIdOf(member);
+    const id = await startVoting(owner);
+    await vote(owner, id, { Speed: ['green'] });
+    await vote(member, id, { Speed: ['red'] });
+
+    await db.execute(sql`delete from users where id = ${memberId}`);
+    await act(owner, id, 'reveal');
+    const speed = areaNamed(await stateFor(owner, id), 'Speed').result!;
+    assert.deepEqual(speed.ratings, { green: 1, amber: 0, red: 1 });
+  });
+
+  test('changes reach everyone who has the health check open, and the deletion is announced', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    const socket = await member.connect<HealthCheckState>(`/ws/health-checks/${id}`);
+    await socket.waitFor((state) => state.participants.length === 1);
+
+    await act(owner, id, 'start');
+    await socket.waitFor((state) => state.phase === 'voting');
+    assert.equal((await owner('DELETE', `${base}/${id}`)).statusCode, 204);
+    assert.equal(await socket.closed, SESSION_DELETED_CLOSE_CODE);
+  });
+});
+
+describe('discussing the areas', () => {
+  /** A health check that has been revealed. */
+  async function revealed(call: Visitor, body?: object) {
+    const id = await startVoting(call, 'Check', body);
+    await vote(call, id, { Speed: ['red'] });
+    assert.equal((await act(call, id, 'reveal')).statusCode, 204);
+    return id;
+  }
+
+  test('anyone can choose the area, write notes and add action items', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await revealed(owner);
+    const state = await stateFor(member, id);
+    const learning = areaNamed(state, 'Learning');
+
+    assert.equal((await act(member, id, 'current-area', { areaId: learning.id })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).currentAreaId, learning.id);
+    assert.equal(
+      (await act(owner, id, 'current-area', { areaId: crypto.randomUUID() })).statusCode,
+      404,
+    );
+
+    assert.equal(
+      (await act(member, id, `areas/${learning.id}/notes`, { notes: '  Pair more.  ' })).statusCode,
+      204,
+    );
+    assert.equal(areaNamed(await stateFor(owner, id), 'Learning').notes, 'Pair more.');
+
+    const memberId = await userIdOf(member);
+    assert.equal(
+      (await act(owner, id, `areas/${learning.id}/actions`, { title: 'Book a workshop', ownerId: memberId }))
+        .statusCode,
+      204,
+    );
+    assert.equal((await act(owner, id, `areas/${learning.id}/actions`, { title: 'Read a book' })).statusCode, 204);
+    assert.equal((await act(owner, id, `areas/${learning.id}/actions`, { title: '' })).statusCode, 400);
+    assert.equal(
+      (await act(owner, id, `areas/${learning.id}/actions`, { title: 'Bad', ownerId: crypto.randomUUID() }))
+        .statusCode,
+      404,
+    );
+
+    const [workshop, book] = (await stateFor(owner, id)).actions;
+    assert.deepEqual(
+      [workshop!.title, workshop!.owner?.name, workshop!.done, workshop!.areaId],
+      ['Book a workshop', 'member', false, learning.id],
+    );
+    assert.equal(book!.owner, null);
+
+    assert.equal((await act(member, id, `actions/${book!.id}/owner`, { ownerId: memberId })).statusCode, 204);
+    assert.equal((await act(member, id, `actions/${book!.id}/done`, { done: true })).statusCode, 204);
+    const after = (await stateFor(owner, id)).actions;
+    assert.equal(after[1]!.owner?.name, 'member');
+    assert.equal(after[1]!.done, true);
+    assert.equal((await act(member, id, `actions/${book!.id}/done`, { done: false })).statusCode, 204);
+    assert.equal((await owner('DELETE', `${base}/${id}/actions/${workshop!.id}`)).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).actions.length, 1);
+    assert.equal((await owner('DELETE', `${base}/${id}/actions/${crypto.randomUUID()}`)).statusCode, 404);
+  });
+
+  test('notes and action items wait for the reveal', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    const area = (await stateFor(owner, id)).areas[0]!;
+    assert.equal((await act(owner, id, `areas/${area.id}/notes`, { notes: 'x' })).statusCode, 409);
+    assert.equal((await act(owner, id, `areas/${area.id}/actions`, { title: 'x' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'current-area', { areaId: area.id })).statusCode, 409);
+  });
+
+  test('an action item whose owner has gone has no owner, and the vote is not lost', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await revealed(owner);
+    const area = (await stateFor(owner, id)).areas[0]!;
+    await act(owner, id, `areas/${area.id}/actions`, { title: 'Fix it', ownerId: await userIdOf(member) });
+    await db.execute(sql`delete from users where id = ${await userIdOf(member)}`);
+    const [item] = (await stateFor(owner, id)).actions;
+    assert.equal(item!.title, 'Fix it');
+    assert.equal(item!.owner, null);
+  });
+});
+
+describe('facilitating a health check', () => {
+  test('whoever starts it is its facilitator, and it is not facilitated by default', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(member);
+    const state = await stateFor(owner, id);
+    assert.equal(state.facilitated, false);
+    assert.equal(state.canFacilitate, true);
+    assert.equal(state.facilitatorId, await userIdOf(member));
+    assert.equal(state.canTakeOver, true);
+    assert.equal((await stateFor(member, id)).canTakeOver, false);
+  });
+
+  test('in a facilitated health check only the facilitator reveals and chooses the area', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    assert.equal((await act(owner, id, 'facilitated', { facilitated: true })).statusCode, 204);
+    await act(owner, id, 'start');
+    await vote(member, id, { Speed: ['red'] });
+
+    // The member votes like everyone, but cannot reveal.
+    assert.equal((await stateFor(member, id)).canFacilitate, false);
+    assert.equal((await act(member, id, 'reveal')).statusCode, 403);
+    assert.equal((await stateFor(member, id)).phase, 'voting');
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 204);
+
+    const area = (await stateFor(owner, id)).areas[3]!;
+    assert.equal((await act(member, id, 'current-area', { areaId: area.id })).statusCode, 403);
+    assert.equal((await act(owner, id, 'current-area', { areaId: area.id })).statusCode, 204);
+    // Notes and action items stay open to everyone.
+    assert.equal((await act(member, id, `areas/${area.id}/notes`, { notes: 'Hello' })).statusCode, 204);
+  });
+
+  test('the facilitator can hand over; an admin can take over; others cannot', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const other = await join(owner, 'other@example.com');
+    const id = await start(member);
+    await act(member, id, 'facilitated', { facilitated: true });
+
+    assert.equal((await act(other, id, 'facilitated', { facilitated: false })).statusCode, 403);
+    assert.equal((await act(other, id, 'facilitator', { userId: await userIdOf(other) })).statusCode, 403);
+    assert.equal((await act(member, id, 'facilitator', { userId: crypto.randomUUID() })).statusCode, 404);
+    assert.equal((await act(member, id, 'facilitator', { userId: await userIdOf(other) })).statusCode, 204);
+    assert.equal((await stateFor(other, id)).canFacilitate, true);
+    assert.equal((await stateFor(member, id)).canFacilitate, false);
+
+    assert.equal((await act(owner, id, 'facilitator', { userId: await userIdOf(owner) })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).facilitatorId, await userIdOf(owner));
+    assert.equal((await act(owner, id, 'facilitated', { facilitated: false })).statusCode, 204);
+  });
+});
+
+describe('managing health checks', () => {
+  const names = async (call: Visitor, query = '') =>
+    (await call('GET', `${base}${query}`)).json().map((entry: { name: string }) => entry.name);
+
+  test('anyone in the organisation can rename a health check', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    assert.equal((await act(member, id, 'name', { name: '  Q4 check  ' })).statusCode, 204);
+    assert.deepEqual(await names(owner), ['Q4 check']);
+    assert.equal((await act(member, id, 'name', { name: '' })).statusCode, 400);
+  });
+
+  test('an archived health check leaves the main list and is read-only until restored', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    await start(owner, 'Another');
+
+    assert.equal((await act(member, id, 'archive')).statusCode, 204);
+    assert.deepEqual(await names(owner), ['Another']);
+    assert.deepEqual(await names(owner, '?archived=true'), ['Team health check']);
+
+    const state = await stateFor(member, id);
+    assert.equal(state.archived, true);
+    const area = state.areas[0]!;
+    assert.equal((await act(member, id, 'votes', { areaId: area.id, rating: 'red' })).statusCode, 409);
+    assert.equal((await act(member, id, 'name', { name: 'Renamed' })).statusCode, 409);
+    assert.equal((await act(member, id, 'reveal')).statusCode, 409);
+
+    assert.equal((await act(member, id, 'restore')).statusCode, 204);
+    assert.equal((await stateFor(member, id)).archived, false);
+    assert.equal((await act(member, id, 'votes', { areaId: area.id, rating: 'red' })).statusCode, 204);
+  });
+
+  test('only whoever started it, an owner or an admin can delete a health check', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const other = await join(owner, 'other@example.com');
+    const id = await start(member);
+
+    assert.equal((await stateFor(member, id)).canDelete, true);
+    assert.equal((await stateFor(other, id)).canDelete, false);
+    assert.equal((await other('DELETE', `${base}/${id}`)).statusCode, 403);
+    assert.equal((await member('DELETE', `${base}/${id}`)).statusCode, 204);
+    assert.equal((await member('GET', `${base}/${id}`)).statusCode, 404);
+
+    const second = await start(member);
+    assert.equal((await owner('DELETE', `${base}/${second}`)).statusCode, 204);
+    assert.deepEqual(await names(owner), []);
+    assert.equal((await owner('DELETE', `${base}/${crypto.randomUUID()}`)).statusCode, 404);
+  });
+
+  test('a health check and everything in it belongs to one organisation', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    const area = (await stateFor(owner, id)).areas[0]!;
+    await vote(owner, id, { Speed: ['red'] });
+
+    // Someone from another organisation sees none of it.
+    const stranger = visitor(hosted);
+    await signUp(stranger, 'stranger@example.com');
+    await createOrganisation(stranger, 'Other');
+    const strangersCheck = await start(stranger, 'Theirs');
+
+    assert.deepEqual(await names(stranger), ['Theirs']);
+    assert.deepEqual(await names(owner), ['Team health check']);
+    assert.equal((await stranger('GET', `${base}/${id}`)).statusCode, 404);
+    assert.equal((await stranger('GET', `${base}/${id}/summary`)).statusCode, 404);
+    assert.equal((await stranger('GET', `${base}/${id}/summary.md`)).statusCode, 404);
+    assert.equal((await act(stranger, id, 'name', { name: 'Mine now' })).statusCode, 404);
+    assert.equal((await act(stranger, id, 'votes', { areaId: area.id, rating: 'red' })).statusCode, 404);
+    assert.equal((await act(stranger, id, 'reveal')).statusCode, 404);
+    assert.equal((await act(stranger, id, 'archive')).statusCode, 404);
+    assert.equal((await stranger('DELETE', `${base}/${id}`)).statusCode, 404);
+    const socket = await stranger.connect(`/ws/health-checks/${id}`);
+    await socket.closed;
+    // Nor can their own health check use this one's areas.
+    await act(stranger, strangersCheck, 'start');
+    assert.equal(
+      (await act(stranger, strangersCheck, 'votes', { areaId: area.id, rating: 'red' })).statusCode,
+      404,
+    );
+    // And a person who is not signed in sees nothing.
+    assert.equal((await visitor(selfHosted)('GET', base)).statusCode, 401);
+
+    const stored = (await db.execute(
+      sql`select organization_id from health_check_votes`,
+    )) as unknown as { organization_id: string }[];
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]!.organization_id, await activeOrganisation(owner));
+  });
+});
+
+describe('teams, trends and history', () => {
+  const createTeam = async (call: Visitor, name: string) => {
+    const response = await call('POST', '/api/teams', { name });
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json().id as string;
+  };
+
+  /** Runs a whole health check for a team: everyone votes the same, and it is revealed. */
+  async function held(call: Visitor, name: string, teamId: string | null, ballot: Ballot) {
+    const id = await startVoting(call, name, teamId ? { teamId } : {});
+    await vote(call, id, ballot);
+    assert.equal((await act(call, id, 'reveal')).statusCode, 204);
+    return id;
+  }
+
+  test('a health check is started in a team, listed by team, and moved between teams', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const web = await createTeam(owner, 'Web');
+    const api = await createTeam(owner, 'API');
+    await start(member, 'Web check', { teamId: web });
+    await start(member, 'API check', { teamId: api });
+    const everyone = await start(member, 'Everyone');
+
+    const names = async (query: string) =>
+      (await owner('GET', `${base}?${query}`)).json().map((entry: { name: string }) => entry.name);
+    assert.deepEqual(await names(`team=${web}`), ['Web check']);
+    assert.deepEqual((await names('')).sort(), ['API check', 'Everyone', 'Web check']);
+    assert.equal((await stateFor(owner, everyone)).teamId, null);
+
+    assert.equal((await act(member, everyone, 'team', { teamId: api })).statusCode, 204);
+    assert.deepEqual((await names(`team=${api}`)).sort(), ['API check', 'Everyone']);
+    assert.equal((await act(member, everyone, 'team', { teamId: null })).statusCode, 204);
+    assert.equal((await act(member, everyone, 'team', { teamId: crypto.randomUUID() })).statusCode, 400);
+    assert.equal(
+      (await owner('POST', base, { name: 'Bad', teamId: crypto.randomUUID() })).statusCode,
+      400,
+    );
+  });
+
+  test("a health check shows the previous one of the same team next to this one's result", async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const web = await createTeam(owner, 'Web');
+    const api = await createTeam(owner, 'API');
+
+    // Web's earlier health check, an API one in between, and one for everyone.
+    await held(owner, 'Web, March', web, { Speed: ['red'], Fun: ['green'] });
+    await held(owner, 'API, April', api, { Speed: ['green'], Fun: ['green'] });
+    await held(owner, 'Everyone, May', null, { Speed: ['amber'], Fun: ['amber'] });
+    // One that was never revealed does not count.
+    const unfinished = await startVoting(owner, 'Web, abandoned', { teamId: web });
+    await vote(owner, unfinished, { Speed: ['green'] });
+
+    const current = await held(owner, 'Web, June', web, { Speed: ['amber'], Fun: ['green'] });
+    const state = await stateFor(owner, current);
+
+    assert.equal(state.previousCheck?.name, 'Web, March');
+    assert.deepEqual(areaNamed(state, 'Speed').previous?.ratings, { green: 0, amber: 0, red: 1 });
+    assert.deepEqual(areaNamed(state, 'Speed').result?.ratings, { green: 0, amber: 1, red: 0 });
+    assert.deepEqual(areaNamed(state, 'Fun').previous?.ratings, { green: 1, amber: 0, red: 0 });
+
+    // The organisation-wide health check looks back at the earlier organisation-wide one only.
+    const wide = await held(owner, 'Everyone, July', null, { Speed: ['green'] });
+    const wideState = await stateFor(owner, wide);
+    assert.equal(wideState.previousCheck?.name, 'Everyone, May');
+    assert.deepEqual(areaNamed(wideState, 'Speed').previous?.ratings, { green: 0, amber: 1, red: 0 });
+
+    // The team's first one has nothing to compare with.
+    const first = (await owner('GET', `${base}?team=${web}`)).json().find(
+      (entry: { name: string }) => entry.name === 'Web, March',
+    ).id;
+    const firstState = await stateFor(owner, first);
+    assert.equal(firstState.previousCheck, null);
+    assert.ok(firstState.areas.every((area) => area.previous === null));
+  });
+
+  test('an area added to one health check is compared by name, and missing from the other it has no previous', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const web = await createTeam(owner, 'Web');
+    const earlier = await start(owner, 'Earlier', { teamId: web });
+    await act(owner, earlier, 'areas', { name: 'Morale' });
+    await act(owner, earlier, 'start');
+    await vote(owner, earlier, { Morale: ['red'], Speed: ['red'] });
+    await act(owner, earlier, 'reveal');
+
+    const later = await start(owner, 'Later', { teamId: web });
+    await act(owner, later, 'areas', { name: 'Culture' });
+    await act(owner, later, 'start');
+    await vote(owner, later, { Culture: ['green'], Speed: ['green'] });
+    await act(owner, later, 'reveal');
+
+    const state = await stateFor(owner, later);
+    assert.deepEqual(areaNamed(state, 'Speed').previous?.ratings, { green: 0, amber: 0, red: 1 });
+    assert.equal(areaNamed(state, 'Culture').previous, null);
+    assert.equal(state.areas.some((area) => area.name === 'Morale'), false);
+  });
+
+  test("the history shows each area over a team's revealed health checks, oldest first", async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const web = await createTeam(owner, 'Web');
+    await held(owner, 'March', web, { Speed: ['red', 'worse'] });
+    await held(owner, 'April', web, { Speed: ['amber'] });
+    await held(owner, 'Other team', await createTeam(owner, 'API'), { Speed: ['green'] });
+    await startVoting(owner, 'Not revealed', { teamId: web });
+    await held(owner, 'May', web, { Speed: ['green', 'better'] });
+
+    const history = (await owner('GET', `${base}/history?team=${web}`)).json() as HealthHistory;
+    assert.deepEqual(
+      history.checks.map((check) => check.name),
+      ['March', 'April', 'May'],
+    );
+    const speed = history.areas.find((area) => area.name === 'Speed')!;
+    assert.deepEqual(
+      speed.results.map((result) => result && Object.entries(result.ratings).find(([, n]) => n)?.[0]),
+      ['red', 'amber', 'green'],
+    );
+    assert.equal(history.areas.length, 11);
+
+    // Without a team it is the organisation-wide health checks, and none here.
+    assert.deepEqual(((await owner('GET', `${base}/history`)).json() as HealthHistory).checks, []);
+    assert.equal((await owner('GET', `${base}/history?team=${crypto.randomUUID()}`)).statusCode, 400);
+    assert.equal((await visitor(selfHosted)('GET', `${base}/history`)).statusCode, 401);
+  });
+
+  test("another organisation's team cannot be asked about", async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const stranger = visitor(hosted);
+    await signUp(stranger, 'stranger@example.com');
+    await createOrganisation(stranger, 'Other');
+    const theirs = await createTeam(stranger, 'Theirs');
+    await held(stranger, 'Their check', theirs, { Speed: ['red'] });
+
+    assert.equal((await owner('GET', `${base}/history?team=${theirs}`)).statusCode, 400);
+    assert.equal((await owner('POST', base, { name: 'x', teamId: theirs })).statusCode, 400);
+    assert.equal((await owner('GET', `${base}?team=${theirs}`)).json().length, 0);
+  });
+});
+
+describe('the summary of a health check', () => {
+  test('lists each area with its result, last time, notes and the action items, as text and Markdown', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const web = (await owner('POST', '/api/teams', { name: 'Web' })).json().id as string;
+
+    const before = await startVoting(owner, 'March', { teamId: web });
+    await vote(owner, before, { Speed: ['red'] });
+    await act(owner, before, 'reveal');
+
+    const id = await startVoting(owner, 'April *check*', { teamId: web });
+    await vote(owner, id, { Speed: ['amber', 'worse'], Fun: ['green'] });
+    await act(owner, id, 'reveal');
+    const speed = areaNamed(await stateFor(owner, id), 'Speed');
+    await act(owner, id, `areas/${speed.id}/notes`, { notes: 'Reviews take days.' });
+    await act(owner, id, `areas/${speed.id}/actions`, {
+      title: 'Review within a day',
+      ownerId: await userIdOf(owner),
+    });
+
+    const summary = (await owner('GET', `${base}/${id}/summary`)).json();
+    assert.equal(summary.name, 'April *check*');
+    assert.match(summary.text, /^April \*check\* – team health check\n/);
+    assert.match(summary.text, /• Speed: Amber \(0 green, 1 amber, 0 red\), getting worse/);
+    assert.match(summary.text, /Last time: Red \(0 green, 0 amber, 1 red\)/);
+    assert.match(summary.text, /Notes: Reviews take days\./);
+    assert.match(summary.text, /• Review within a day \[Speed\] \(not done, owner\)/);
+
+    const file = await owner('GET', `${base}/${id}/summary.md`);
+    assert.equal(file.statusCode, 200);
+    assert.match(file.headers['content-type'] as string, /text\/markdown/);
+    assert.match(file.headers['content-disposition'] as string, /attachment; filename="April-check-health-check\.md"/);
+    assert.match(file.body, /^# April \\\*check\\\* – team health check/);
+    assert.match(file.body, /\| Speed \| Amber \(0 green, 1 amber, 0 red\), getting worse \| Red \(0 green, 0 amber, 1 red\) \|/);
+    assert.match(file.body, /## Action items\n\n- Speed: Review within a day \(not done, owner\)/);
+  });
+
+  test('is written in the language the person chose, built-in areas included', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    await member('POST', '/api/auth/update-user', { locale: 'de' });
+    const id = await startVoting(owner, 'April');
+    await vote(owner, id, { Speed: ['amber', 'worse'] });
+    await act(owner, id, 'reveal');
+    const speed = areaNamed(await stateFor(owner, id), 'Speed');
+    await act(owner, id, `areas/${speed.id}/actions`, { title: 'Review within a day' });
+
+    const summary = (await member('GET', `${base}/${id}/summary`)).json();
+    assert.match(summary.text, /^April – Team-Health-Check\n/);
+    assert.match(summary.text, /• Geschwindigkeit: Gelb \(0 grün, 1 gelb, 0 rot\), wird schlechter/);
+    assert.match(summary.text, /• Spaß: Keine Stimmen \(0 grün, 0 gelb, 0 rot\)/);
+    assert.match(summary.text, /Aktionspunkte:\n• Review within a day \[Geschwindigkeit\] \(nicht erledigt\)/);
+    // The data stays as it is stored, for the web app to translate itself.
+    assert.ok(summary.areas.some((area: { name: string }) => area.name === 'Speed'));
+
+    const file = (await member('GET', `${base}/${id}/summary.md`)).body;
+    assert.match(file, /^# April – Team-Health-Check\n\n\| Bereich \| Ergebnis \| Letztes Mal \|\n/);
+    assert.match(file, /\| Geschwindigkeit \| Gelb \(0 grün, 1 gelb, 0 rot\), wird schlechter \| – \|/);
+    assert.match(file, /## Aktionspunkte\n\n- Geschwindigkeit: Review within a day \(nicht erledigt\)/);
+  });
+});
+
+describe('deleting old health checks', () => {
+  const count = async (table: string) =>
+    (await db.execute(sql.raw(`select count(*)::int as count from ${table}`)))[0]!.count as number;
+
+  async function oldHealthCheck(skeleton: boolean) {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    await vote(owner, id, { Speed: ['red'] });
+    await act(owner, id, 'reveal');
+    const area = areaNamed(await stateFor(owner, id), 'Speed');
+    await act(owner, id, `areas/${area.id}/actions`, { title: 'Fix' });
+    await db.execute(sql`update health_checks set created_at = created_at - interval '100 days',
+      revealed_at = revealed_at - interval '100 days'`);
+    await db.execute(sql`update health_check_actions set created_at = created_at - interval '100 days'`);
+    await owner('PUT', '/api/retention', { enabled: true, days: 90, keepSkeleton: skeleton });
+    return { owner, id };
+  }
+
+  test('removes the health check with its areas, votes and action items', async () => {
+    const { owner } = await oldHealthCheck(false);
+    await runRetention();
+    for (const table of ['health_checks', 'health_check_areas', 'health_check_votes', 'health_check_actions']) {
+      assert.equal(await count(table), 0, table);
+    }
+    assert.deepEqual((await owner('GET', base)).json(), []);
+  });
+
+  test('can keep just the name and date', async () => {
+    const { owner, id } = await oldHealthCheck(true);
+    await runRetention();
+    assert.equal(await count('health_checks'), 1);
+    for (const table of ['health_check_areas', 'health_check_votes', 'health_check_actions']) {
+      assert.equal(await count(table), 0, table);
+    }
+    assert.equal(await count('retention_skeletons'), 1);
+    assert.equal((await stateFor(owner, id)).areas.length, 0);
+  });
+
+  test('keeps one that was changed recently', async () => {
+    const { owner } = await oldHealthCheck(false);
+    await start(owner, 'New one');
+    await runRetention();
+    assert.equal(await count('health_checks'), 1);
+  });
+});

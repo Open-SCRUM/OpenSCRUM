@@ -1,0 +1,15 @@
+{
+  "cancel": "Abbrechen",
+  "close": "Schließen",
+  "continue": "Weiter",
+  "signOut": "Abmelden",
+  "or": "oder",
+  "email": "E-Mail",
+  "password": "Passwort",
+  "name": "Name",
+  "back": "Zurück",
+  "somethingWentWrong": "Etwas ist schiefgelaufen.",
+  "passwordHint_one": "Mindestens {{count}} Zeichen.",
+  "passwordHint_other": "Mindestens {{count}} Zeichen.",
+  "options": "Optionen"
+}

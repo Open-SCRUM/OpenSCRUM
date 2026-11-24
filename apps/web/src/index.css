@@ -1,0 +1,433 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/geist';
+@import '@fontsource-variable/geist-mono';
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * OpenSCRUM's design tokens. The rules they encode (see
+ * docs/features/appearance.md for what people see of them):
+ *
+ * - One neutral ramp of seven steps per theme, and nothing grey outside it.
+ * - The organisation's accent fills primary actions, and marks where you are.
+ * - Each meeting type owns one hue, for its icon tile and its meeting bar.
+ * - Green, amber and red are kept for state.
+ * - A 4px grid, radii of 6 to 8px, 1px hairlines, and shadows only on overlays.
+ */
+@theme inline {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+  --font-heading: var(--font-sans);
+
+  /*
+   * The type scale. Each size has a line height on the 4px grid; the larger
+   * ones are drawn in slightly tighter.
+   */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-2xl--letter-spacing: -0.015em;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.5rem;
+  --text-3xl--letter-spacing: -0.02em;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 3.25rem;
+  --text-4xl--letter-spacing: -0.02em;
+
+  /* The neutral ramp. */
+  --color-ground: var(--ground);
+  --color-panel: var(--panel);
+  --color-raised: var(--raised);
+  --color-hairline: var(--hairline);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg: var(--fg);
+  /* Where text is typed: a well in the dark theme, white in the light one. */
+  --color-field: var(--field);
+
+  /* The organisation's accent. */
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-brand-text: var(--brand-text);
+  --color-brand-soft: var(--brand-soft);
+
+  /* Meeting types: a fill for the icon tile and bar edge, white on it, and text. */
+  --color-meeting: var(--meeting);
+  --color-meeting-text: var(--meeting-text);
+  --color-meeting-soft: var(--meeting-soft);
+  --color-on-fill: var(--on-fill);
+  --color-planning: var(--planning);
+  --color-planning-text: var(--planning-text);
+  --color-refinement: var(--refinement);
+  --color-refinement-text: var(--refinement-text);
+  --color-retrospective: var(--retrospective);
+  --color-retrospective-text: var(--retrospective-text);
+  --color-health-check: var(--health-check);
+  --color-health-check-text: var(--health-check-text);
+  --color-standup: var(--standup);
+  --color-standup-text: var(--standup-text);
+  --color-capacity: var(--capacity);
+  --color-capacity-text: var(--capacity-text);
+
+  /* State. */
+  --color-success: var(--success);
+  --color-success-text: var(--success-text);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-warning-text: var(--warning-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-text: var(--danger-text);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-hover: var(--danger-hover);
+
+  /* Behind a dialog. */
+  --color-scrim: var(--scrim);
+
+  /*
+   * shadcn/ui's names, kept for the components and pages that use them, each
+   * mapped onto the ramp above.
+   */
+  --color-background: var(--ground);
+  --color-foreground: var(--fg);
+  --color-card: var(--panel);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--panel);
+  --color-popover-foreground: var(--fg);
+  --color-secondary: var(--raised);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--fg-muted);
+  --color-accent: var(--raised);
+  --color-accent-foreground: var(--fg);
+  --color-border: var(--hairline);
+  --color-input: var(--hairline);
+  --color-ring: var(--ring);
+  --color-destructive: var(--danger-text);
+
+  /* Radii: 4px for the smallest marks, 6px for controls, 8px for anything larger. */
+  --radius-xs: 0.25rem;
+  --radius-sm: 0.25rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
+
+  /* The only shadow: for what floats above the page (menus, dialogs). */
+  --shadow-overlay: var(--overlay-shadow);
+}
+
+/*
+ * Colours.
+ *
+ * `.dark` is on <html> by default (see index.html); the light theme is what
+ * applies when someone has switched it off. Every pair of text and surface
+ * here is at least 4.5:1 (WCAG AA) in both themes; docs/features/appearance.md
+ * has the measured table.
+ */
+:root {
+  color-scheme: light;
+
+  /* The neutral ramp, light. Panels are white on a barely grey ground. */
+  --ground: oklch(0.982 0.002 265);
+  --panel: oklch(1 0 0);
+  --raised: oklch(0.958 0.004 265);
+  --hairline: oklch(0.905 0.006 265);
+  --fg-muted: oklch(0.5 0.014 265);
+  --fg-secondary: oklch(0.4 0.014 265);
+  --fg: oklch(0.2 0.012 265);
+  --field: var(--panel);
+
+  /*
+   * `--brand` is the organisation's accent colour, exactly as its owner or admin
+   * chose it. It is set at runtime (see theme.ts) and is never used directly:
+   * the colours below are derived from it with its lightness kept inside a range
+   * that stays readable against the current background, so any choice works in
+   * both themes.
+   */
+  --brand: #6366f1;
+  --primary: oklch(from var(--brand) clamp(0.45, l, 0.65) c h);
+  /*
+   * Black or white, whichever reads better on the accent. WCAG contrast with
+   * black and with white is equal at a relative luminance (Y) of 0.1791, so
+   * text is white below that and black above it, which gives at least 4.5:1
+   * for any accent. Lightness (OKLCH L) cannot decide this, because hue and
+   * chroma change the luminance. The accent is clipped to sRGB first, since
+   * that is what is painted. The text colour is written in XYZ (white is
+   * 0.9505 1 1.089) so that Y can be read; 100000 makes the switch a hard one.
+   */
+  --primary-foreground: color(
+    from color(from var(--primary) srgb clamp(0, r, 1) clamp(0, g, 1) clamp(0, b, 1))
+      xyz-d65 calc(clamp(0, (0.1791 - y) * 100000, 1) * 0.9505)
+      clamp(0, (0.1791 - y) * 100000, 1)
+      calc(clamp(0, (0.1791 - y) * 100000, 1) * 1.089)
+  );
+  /* Hovering moves the accent away from its text colour, so contrast only grows. */
+  --primary-hover: color-mix(
+    in oklab,
+    var(--primary) 85%,
+    color(from var(--primary-foreground) srgb calc(1 - r) calc(1 - g) calc(1 - b))
+  );
+  /*
+   * The accent as text and lines. Its lightness is kept in a range first, for
+   * the look; then, on the light theme, its luminance is capped at Y 0.11 by
+   * scaling it towards black in linear light, which keeps its hue. OKLCH
+   * lightness alone let very saturated greens and cyans through at 3.6:1. At
+   * Y 0.11 it is at least 4.5:1 on every surface, the tint of the accent
+   * included.
+   */
+  --brand-text: color(
+    from color(
+        from oklch(from var(--brand) clamp(0.35, l, 0.52) c h) srgb clamp(0, r, 1) clamp(0, g, 1)
+          clamp(0, b, 1)
+      )
+      xyz-d65 calc(x * min(1, 0.11 / y)) calc(y * min(1, 0.11 / y)) calc(z * min(1, 0.11 / y))
+  );
+  --brand-soft: color-mix(in oklch, var(--primary) 12%, transparent);
+  --ring: var(--brand-text);
+
+  /*
+   * Meeting types. The fill carries white (`--on-fill`) at 4.5:1 or more and
+   * is the same in both themes; `-text` is the hue for text and lines on the
+   * ramp's surfaces.
+   */
+  --on-fill: oklch(1 0 0);
+  --planning: oklch(0.55 0.16 258);
+  --refinement: oklch(0.54 0.19 295);
+  --retrospective: oklch(0.58 0.17 45);
+  /*
+   * Magenta-violet, between refinement and stand-up: the one meeting that rates
+   * things green, amber or red must not be green, amber or red itself.
+   */
+  --health-check: oklch(0.55 0.2 325);
+  --standup: oklch(0.56 0.19 355);
+  --capacity: oklch(0.53 0.09 195);
+  --planning-text: oklch(0.47 0.16 258);
+  --refinement-text: oklch(0.47 0.19 295);
+  --retrospective-text: oklch(0.49 0.15 45);
+  --health-check-text: oklch(0.47 0.2 325);
+  --standup-text: oklch(0.48 0.18 355);
+  --capacity-text: oklch(0.47 0.09 195);
+
+  /*
+   * Retrospective columns, by their place on the board (1 to 6). Neutral hues,
+   * never green, amber or red, and not the meeting hues' values: a column says
+   * where a card came from, not how it went. The order keeps the first two or
+   * three as far apart as possible. `--column-n` is the dot and the edge, 3:1
+   * or more on every surface; `-text` is for text, 4.5:1 or more.
+   */
+  --column-1: oklch(0.56 0.14 250);
+  --column-2: oklch(0.56 0.14 320);
+  --column-3: oklch(0.56 0.09 200);
+  --column-4: oklch(0.56 0.14 285);
+  --column-5: oklch(0.56 0.14 345);
+  --column-6: oklch(0.56 0.11 230);
+  --column-1-text: oklch(0.48 0.13 250);
+  --column-2-text: oklch(0.48 0.14 320);
+  --column-3-text: oklch(0.48 0.08 200);
+  --column-4-text: oklch(0.48 0.14 285);
+  --column-5-text: oklch(0.48 0.14 345);
+  --column-6-text: oklch(0.48 0.09 230);
+
+  /* State. Warning's fill is light, so it carries dark text instead of white. */
+  --success: oklch(0.54 0.14 155);
+  --success-text: oklch(0.46 0.12 155);
+  --warning: oklch(0.8 0.15 80);
+  --warning-foreground: oklch(0.2 0.012 265);
+  --warning-text: oklch(0.5 0.12 70);
+  --danger: oklch(0.55 0.2 27);
+  --danger-text: oklch(0.5 0.19 27);
+
+  --overlay-shadow: 0 8px 24px oklch(0.2 0.012 265 / 0.12), 0 2px 6px oklch(0.2 0.012 265 / 0.08);
+  --scrim: color-mix(in oklch, var(--fg) 32%, transparent);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* The neutral ramp, dark: a near-black ground, lifting a step at a time. */
+  --ground: oklch(0.17 0.007 265);
+  --panel: oklch(0.205 0.009 265);
+  --raised: oklch(0.24 0.011 265);
+  --hairline: oklch(0.29 0.013 265);
+  --fg-muted: oklch(0.68 0.014 265);
+  --fg-secondary: oklch(0.8 0.01 265);
+  --fg: oklch(0.94 0.005 265);
+  --field: var(--ground);
+
+  --primary: oklch(from var(--brand) clamp(0.6, l, 0.82) c h);
+  /*
+   * On the dark theme the accent's text is lifted instead: after the range,
+   * it is mixed with white in linear light until its luminance is at least
+   * Y 0.32, which is 4.5:1 or more on every surface here.
+   */
+  --brand-text: color(
+    from color(
+        from oklch(from var(--brand) clamp(0.74, l, 0.9) c h) srgb clamp(0, r, 1) clamp(0, g, 1)
+          clamp(0, b, 1)
+      )
+      xyz-d65 calc(x + clamp(0, (0.32 - y) / (1 - y), 1) * (0.9505 - x))
+      calc(y + clamp(0, (0.32 - y) / (1 - y), 1) * (1 - y))
+      calc(z + clamp(0, (0.32 - y) / (1 - y), 1) * (1.089 - z))
+  );
+  --brand-soft: color-mix(in oklch, var(--primary) 16%, transparent);
+
+  --planning-text: oklch(0.78 0.11 258);
+  --refinement-text: oklch(0.78 0.12 295);
+  --retrospective-text: oklch(0.78 0.12 50);
+  --health-check-text: oklch(0.78 0.14 325);
+  --standup-text: oklch(0.78 0.12 355);
+  --capacity-text: oklch(0.8 0.09 195);
+
+  --column-1: oklch(0.7 0.13 250);
+  --column-2: oklch(0.7 0.13 320);
+  --column-3: oklch(0.7 0.11 200);
+  --column-4: oklch(0.7 0.13 285);
+  --column-5: oklch(0.7 0.13 345);
+  --column-6: oklch(0.7 0.13 230);
+  --column-1-text: oklch(0.8 0.1 250);
+  --column-2-text: oklch(0.8 0.11 320);
+  --column-3-text: oklch(0.8 0.11 200);
+  --column-4-text: oklch(0.8 0.1 285);
+  --column-5-text: oklch(0.8 0.11 345);
+  --column-6-text: oklch(0.8 0.11 230);
+
+  --success-text: oklch(0.78 0.14 155);
+  --warning-text: oklch(0.84 0.13 85);
+  --danger-text: oklch(0.74 0.15 25);
+
+  --overlay-shadow: 0 8px 24px oklch(0 0 0 / 0.45), 0 2px 6px oklch(0 0 0 / 0.3);
+  --scrim: color-mix(in oklch, var(--ground) 72%, transparent);
+}
+
+/* State tints, the same recipe in both themes. */
+:root {
+  --success-soft: color-mix(in oklch, var(--success) 14%, transparent);
+  --warning-soft: color-mix(in oklch, var(--warning) 16%, transparent);
+  --danger-soft: color-mix(in oklch, var(--danger) 14%, transparent);
+  /* Darker on hover, so white on it only gains contrast. */
+  --danger-hover: color-mix(in oklab, var(--danger) 85%, black);
+}
+
+/*
+ * `data-meeting="…"` on an element points the generic meeting colours at one
+ * type, for everything inside it: `bg-meeting`, `text-meeting-text` and
+ * `bg-meeting-soft`.
+ */
+[data-meeting] {
+  --meeting-soft: color-mix(in oklch, var(--meeting) 14%, transparent);
+}
+[data-meeting='planning'] {
+  --meeting: var(--planning);
+  --meeting-text: var(--planning-text);
+}
+[data-meeting='refinement'] {
+  --meeting: var(--refinement);
+  --meeting-text: var(--refinement-text);
+}
+[data-meeting='retrospective'] {
+  --meeting: var(--retrospective);
+  --meeting-text: var(--retrospective-text);
+}
+[data-meeting='health-check'] {
+  --meeting: var(--health-check);
+  --meeting-text: var(--health-check-text);
+}
+[data-meeting='standup'] {
+  --meeting: var(--standup);
+  --meeting-text: var(--standup-text);
+}
+[data-meeting='capacity'] {
+  --meeting: var(--capacity);
+  --meeting-text: var(--capacity-text);
+}
+
+/*
+ * Figures: counts, estimates and timers, in Geist Mono with every digit the
+ * same width, so that numbers line up and a ticking timer does not shift.
+ */
+@utility figures {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: 'zero' 1;
+}
+
+/* A row that scrolls sideways without a scrollbar: its edges say there is more. */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-hairline outline-ring;
+  }
+  html {
+    @apply bg-ground font-sans text-fg;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    /* The parts the browser draws carry the palette too. */
+    scrollbar-color: var(--hairline) transparent;
+    accent-color: var(--primary);
+    caret-color: var(--brand-text);
+  }
+  body {
+    @apply bg-ground text-fg;
+  }
+  ::selection {
+    background-color: color-mix(in oklch, var(--brand-text) 32%, transparent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  a {
+    text-underline-offset: 0.2em;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  /* A timer is figures, wherever it is drawn. */
+  [role='timer'] {
+    @apply figures;
+  }
+  ::placeholder {
+    color: var(--fg-muted);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

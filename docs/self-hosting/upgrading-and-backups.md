@@ -1,0 +1,214 @@
+# Upgrading and backups
+
+## Upgrading
+
+1. [Back up your data](#backing-up).
+2. Update the source code to the new version (for example with `git pull`).
+3. Rebuild and restart:
+
+```bash
+docker compose up -d --build
+```
+
+Database changes are applied automatically when the new version starts. There is no separate migration step.
+
+Upgrades are safe to roll out while the app is running. Every database change is made so that the previous version keeps working with it, and when several instances start together, only one applies the changes while the others wait.
+
+### Restarts {#restarts}
+
+Stopping OpenSCRUM, to upgrade it or for any other reason, is graceful. The instance first answers `/api/health` with `503`, so a proxy in front of it sends nothing new. It then tells everyone connected to a live meeting to reconnect, which their browsers do within a second, so meetings carry on. It waits for requests already under way to finish, for up to [`SHUTDOWN_TIMEOUT`](./configuration#shutdown-timeout) seconds, and finally removes the people connected to it from the shared presence and exits. A second stop signal exits at once.
+
+A browser tab that was left open across an upgrade reloads itself once if it then asks for a part of the app that no longer exists, so it picks up the new version without anyone having to refresh.
+
+If you would rather migrate ahead of the restart, for example before switching over to a new instance, run the `migrate` command. It applies the pending changes and exits with 0, or prints the error and exits with a non-zero code:
+
+```bash
+docker compose run --rm app node apps/server/src/migrate-cli.ts
+```
+
+## Backing up
+
+All OpenSCRUM data lives in the PostgreSQL database. The `backup.sh` script, in the `scripts` folder of the source code, saves it to a file, checks the file, deletes old ones and, if you set it up, copies them to another server. It backs up the `openscrum` database and, when there is one in the same PostgreSQL, an `umami` database for Umami visitor analytics too.
+
+Run it from the folder that holds `docker-compose.yml` and `.env`, as the user that runs Docker Compose:
+
+```bash
+sh backup.sh
+```
+
+It prints one line for each step, and exits with an error if anything fails:
+
+```text
+2026-11-23T03:15:01Z openscrum: dumping to backups/openscrum-20261123T031501Z.dump
+2026-11-23T03:15:02Z openscrum: checking the dump
+2026-11-23T03:15:02Z openscrum: done (162321 bytes)
+2026-11-23T03:15:02Z umami: no such database, skipped
+...
+2026-11-23T03:15:03Z backup finished
+```
+
+A dump is written under a temporary name and renamed only when it is complete and can be read back, so a file ending in `.dump` is always a good one. If a dump fails, nothing is deleted or copied, so the last good backups stay as they are.
+
+### Backing up every night
+
+1. Copy `scripts/backup.sh` from the source code into the folder that holds `docker-compose.yml` and `.env`. This guide calls that folder `/opt/openscrum`. The [automatic deploy](https://github.com/Open-SCRUM/OpenSCRUM#deploying-to-a-server) copies it there for you, along with the Compose files, so it stays up to date.
+2. Create the folder for the backups. Only its owner can read it, because the dumps hold everything in the database, tokens included:
+
+```bash
+cd /opt/openscrum
+mkdir -m 700 backups
+```
+
+3. Run the script once by hand and check that it ends with `backup finished`:
+
+```bash
+sh backup.sh
+```
+
+4. Open the crontab of the same user with `crontab -e`, and add this line. It runs the backup at 03:15 every night, and appends what the script prints to `backups/backup.log`:
+
+```text
+15 3 * * * cd /opt/openscrum && sh backup.sh >> backups/backup.log 2>&1
+```
+
+The next morning, `tail backups/backup.log` shows the night's run. A line with `ERROR` is a backup that did not happen, so look into it.
+
+These settings are optional. Put them in `.env`, or set them in the environment:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| `BACKUP_KEEP_DAYS` | Days to keep dumps, here and off-site. | `14` |
+| `BACKUP_RSYNC_TARGET` | Where to copy the dumps to (see below). Nothing is copied while it is empty. | empty |
+| `BACKUP_SSH_KEY` | The private key to sign in to that server with. | `~/.ssh/backup` |
+| `BACKUP_SSH_PORT` | Its SSH port. | `23` |
+| `BACKUP_DB_USER` | The database user. | `openscrum` |
+
+The script never prints these settings, so nothing secret ends up in the log. Write each on a line of its own, such as `BACKUP_KEEP_DAYS=30`, without a comment after it.
+
+### Copying the backups to another server
+
+Backups on the server they protect are lost together with it. Copy them to another server with `rsync` over SSH. Any server you can sign in to over SSH, and that has `rsync`, will do. This is how to use a Hetzner Storage Box, a cheap place for it:
+
+1. In the Hetzner Console, order a Storage Box. The smallest, BX11, is plenty: a dump is small, and 14 days of them are not much more.
+2. In the settings of the Storage Box, switch on **SSH support**. Note its address, such as `u123456@u123456.your-storagebox.de`.
+3. On the OpenSCRUM server, as the user that runs Docker Compose, create a key with no passphrase, for the backups only, and install `rsync` if it is missing:
+
+```bash
+ssh-keygen -t ed25519 -N '' -f ~/.ssh/backup
+sudo apt install rsync
+```
+
+4. Let the Storage Box accept the key. It asks for the Storage Box's password once:
+
+```bash
+cat ~/.ssh/backup.pub | ssh -p 23 u123456@u123456.your-storagebox.de install-ssh-key
+```
+
+5. Check that it signs in without a password. This lists what is in the Storage Box, and asks only the first time whether to trust the server:
+
+```bash
+ssh -p 23 -i ~/.ssh/backup u123456@u123456.your-storagebox.de ls
+```
+
+6. Add the address, and the folder to keep the dumps in, to `.env`. The folder is made if it is not there:
+
+```bash
+BACKUP_RSYNC_TARGET=u123456@u123456.your-storagebox.de:openscrum
+```
+
+7. Run `sh backup.sh` and check for `off-site copy: done` near the end. From now on, every nightly run copies.
+
+For another server, set `BACKUP_RSYNC_TARGET` to `user@host:folder`, `BACKUP_SSH_PORT` to its port (22 is usual) and `BACKUP_SSH_KEY` to the key it accepts. A plain folder path works too, such as a mounted disk.
+
+The copy is a mirror of the dumps in the `backups` folder: what the script deletes here after `BACKUP_KEEP_DAYS` days is deleted there as well, and nothing else there is touched. So when you move to a new server, copy the old backups into its `backups` folder (see [Restoring](#restoring)) before its first nightly run. Otherwise that run starts the off-site copy again from nothing.
+
+### Your `.env` file
+
+The database backup does not include your `.env` file. Keep a copy of it, and keep it as safe as the backup itself. `AUTH_SECRET` protects more than sign-in sessions: the tokens OpenSCRUM stores for Jira and Linear are encrypted with a key derived from it. Without the same `AUTH_SECRET`, everyone is signed out after a restore, and every tracker connection has to be made again, because the stored tokens can no longer be read.
+
+Anyone who has both the database backup and your `.env` can read those tracker tokens, so store the two with care.
+
+### Logs
+
+Docker keeps the output of every container, visitors' IP addresses included, for as long as the container exists. The Compose files limit this: each container's log is cut to its last 5 files of 10 MB, and older lines are deleted. A container made before you updated these files keeps its old limit until it is recreated, which `docker compose up -d` does.
+
+## Restoring
+
+This brings back a database from a dump, here `openscrum`. For `umami`, use that name and its dump instead. A dump is a file such as `backups/openscrum-20261123T031501Z.dump`. If you only have the off-site copy, copy it back first, with your own address and port:
+
+```bash
+rsync -a -e "ssh -p 23 -i ~/.ssh/backup" u123456@u123456.your-storagebox.de:openscrum/ backups/
+```
+
+To go back to a backup on a server that is in use, restore into a new database, check it, and only then switch over to it. The app keeps running until the switch.
+
+1. Start the database, and make a new one for the restore. It must not be called `openscrum`:
+
+```bash
+docker compose up -d db
+docker compose exec -T db createdb -U openscrum openscrum_restored
+```
+
+2. Load the dump into it. Use the file you chose in place of this one:
+
+```bash
+docker compose exec -T db pg_restore -U openscrum -d openscrum_restored --no-owner < backups/openscrum-20261123T031501Z.dump
+```
+
+3. Check that it holds what you expect. These counts should match the live database, if you run the same with `-d openscrum`, up to what changed since the backup:
+
+```bash
+docker compose exec -T db psql -U openscrum -d openscrum_restored -c "select (select count(*) from accounts) as accounts, (select count(*) from organisations) as organisations, (select count(*) from members) as members"
+```
+
+4. Stop the app, so that nothing is writing to the database:
+
+```bash
+docker compose stop app
+```
+
+With [blue/green updates](./scaling), stop the copies instead: `docker compose stop app_blue app_green`.
+
+5. Switch over by renaming. The current database is kept as `openscrum_old`, in case you need it:
+
+```bash
+docker compose exec -T db psql -U openscrum -d postgres -c "ALTER DATABASE openscrum RENAME TO openscrum_old" -c "ALTER DATABASE openscrum_restored RENAME TO openscrum"
+```
+
+6. Start the app again, and check that it works:
+
+```bash
+docker compose start app
+```
+
+With blue/green updates, start the copy that was live instead: `sh deploy-blue-green.sh status` shows which one it was, and `docker compose start app_blue` (or `app_green`) starts it.
+
+7. When you are sure, delete the old database to free its space:
+
+```bash
+docker compose exec -T db dropdb -U openscrum openscrum_old
+```
+
+### Restoring into a new installation
+
+For a fresh installation whose database is empty, that is, before the app has started for the first time, load the dump straight into it:
+
+1. Start only the database:
+
+```bash
+docker compose up -d db
+```
+
+2. Load the backup:
+
+```bash
+docker compose exec -T db pg_restore -U openscrum -d openscrum --no-owner < backups/openscrum-20261123T031501Z.dump
+```
+
+3. Copy your saved `.env` file in, so that `AUTH_SECRET` is the same, and start the app:
+
+```bash
+docker compose up -d
+```
+
+A backup made by hand with `pg_dump` into a `.sql` file, as earlier versions of this guide described, is loaded with `docker compose exec -T db psql -U openscrum openscrum < openscrum-backup.sql` instead.

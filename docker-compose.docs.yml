@@ -1,0 +1,19 @@
+# Serves the documentation site from the same server as the app, at its own
+# address. It builds on the HTTPS option, so list it after that one.
+#
+# To use it, set these in .env:
+#
+#   DOCS_URL=https://docs.example.com
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml:docker-compose.docs.yml
+#
+# The built site (the contents of docs/.vitepress/dist after `pnpm docs:build`)
+# goes in a folder named docs-site next to this file. The deployment pipeline
+# puts it there; see the README. Create that folder before starting, or Docker
+# will create it itself, owned by root.
+services:
+  caddy:
+    environment:
+      DOCS_URL: ${DOCS_URL:?Set DOCS_URL in .env to the https:// address of the documentation site}
+    volumes:
+      - ./Caddyfile.docs:/etc/caddy/sites/docs.caddy:ro
+      - ./docs-site:/srv/docs:ro

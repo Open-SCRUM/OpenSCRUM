@@ -1,0 +1,1 @@
+ALTER TABLE "planning_stories" ADD COLUMN "revotes" integer DEFAULT 0 NOT NULL;

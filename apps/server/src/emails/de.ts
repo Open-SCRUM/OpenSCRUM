@@ -1,0 +1,66 @@
+import type { EmailTemplates } from './index.ts';
+
+/**
+ * The emails in German, addressing people formally ("Sie"). A first draft that
+ * a native speaker has yet to review.
+ */
+export const de: EmailTemplates = {
+  confirmAddress: (name) => ({
+    subject: 'Bestätigen Sie Ihre E-Mail-Adresse für OpenSCRUM',
+    greeting: `Hallo ${name},`,
+    lines: [
+      'Bestätigen Sie, dass dies Ihre E-Mail-Adresse ist, um die Einrichtung Ihres OpenSCRUM-Kontos abzuschließen.',
+    ],
+    linkLabel: 'E-Mail-Adresse bestätigen',
+    footer:
+      'Der Link ist eine Stunde lang gültig. Wenn Sie kein OpenSCRUM-Konto erstellt haben, ignorieren Sie diese E-Mail.',
+  }),
+
+  resetPassword: (name) => ({
+    subject: 'Setzen Sie Ihr OpenSCRUM-Passwort zurück',
+    greeting: `Hallo ${name},`,
+    lines: ['Jemand hat darum gebeten, das Passwort für Ihr OpenSCRUM-Konto zurückzusetzen.'],
+    linkLabel: 'Neues Passwort festlegen',
+    footer:
+      'Der Link ist eine Stunde lang gültig. Wenn Sie das nicht angefordert haben, ignorieren Sie diese E-Mail; Ihr Passwort bleibt unverändert.',
+  }),
+
+  invitation: ({ inviter, organisation }) => ({
+    subject: `Einladung zu ${organisation} auf OpenSCRUM`,
+    greeting: 'Hallo,',
+    lines: [
+      `${inviter} hat Sie eingeladen, ${organisation} auf OpenSCRUM beizutreten, wo das Team seine Planungsrunden durchführt.`,
+    ],
+    linkLabel: 'Einladung annehmen',
+    footer:
+      'Die Einladung läuft nach 48 Stunden ab. Wenn Sie sie nicht erwartet haben, ignorieren Sie diese E-Mail.',
+  }),
+
+  reminder: ({ person, meeting, kind, hours, endsAt, progress }) => {
+    const what = kind === 'planning' ? 'Planning-Poker-Runde' : 'Retrospektive';
+    const endTime = new Intl.DateTimeFormat('de', {
+      dateStyle: 'full',
+      timeStyle: 'short',
+      timeZone: 'UTC',
+    }).format(endsAt);
+    return {
+      subject: `${meeting} endet in etwa ${hours} Stunden`,
+      greeting: `Hallo ${person},`,
+      lines: [
+        `Die asynchrone ${what} „${meeting}“ endet am ${endTime} UTC.`,
+        progress.kind === 'voted'
+          ? `Sie haben bei ${progress.done} von ${progress.total} ${progress.total === 1 ? 'Story' : 'Stories'} abgestimmt.`
+          : progress.done === 0
+            ? 'Sie haben noch keine Karten geschrieben.'
+            : `Sie haben ${progress.done} ${progress.done === 1 ? 'Karte' : 'Karten'} geschrieben. Wählen Sie „Ich bin fertig“, wenn Sie nichts mehr hinzufügen möchten.`,
+      ],
+      linkLabel: 'Öffnen',
+      footer: 'Sie erhalten diese E-Mail nur einmal und nur, wenn Sie noch nicht fertig sind.',
+    };
+  },
+
+  test: {
+    subject: 'OpenSCRUM-Test-E-Mail',
+    text: 'Dies ist eine Test-E-Mail von OpenSCRUM. Wenn Sie sie lesen können, ist der E-Mail-Versand eingerichtet.',
+  },
+};

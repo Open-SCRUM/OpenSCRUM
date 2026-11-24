@@ -1,0 +1,392 @@
+import { ChevronDown, CircleAlert } from 'lucide-react';
+import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
+
+// OpenSCRUM's own building blocks, made from the shadcn/ui components in
+// components/ui. Pages use these so that forms, errors and confirmations look
+// and behave the same everywhere.
+
+/** The OpenSCRUM mark: a small tile in the organisation's accent colour. */
+export function Logo() {
+  return (
+    <span
+      aria-hidden
+      className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs leading-none font-bold tracking-tight text-primary-foreground"
+    >
+      {/* i18n-ignore: the product's initials */}
+      OS
+    </span>
+  );
+}
+
+/** A page for someone who is not in the app yet: signing in, joining, and so on. */
+export function AuthPage({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12">
+      <div className="flex items-center gap-2 text-base font-semibold">
+        <Logo />
+        {/* i18n-ignore: the product's name */}
+        OpenSCRUM
+      </div>
+      <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
+        <CardHeader>
+          <CardTitle className="text-xl">
+            <h1>{title}</h1>
+          </CardTitle>
+          {description && (
+            <CardDescription className="text-fg-secondary">{description}</CardDescription>
+          )}
+        </CardHeader>
+        <CardContent className="space-y-4">{children}</CardContent>
+      </Card>
+    </main>
+  );
+}
+
+/** A heading and optional description at the top of a page inside the app. */
+export function PageHeader({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    // Top-aligned, so the title stays where it is on every page, whatever sits beside it.
+    <div className="mb-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        {description && <p className="max-w-prose text-fg-secondary">{description}</p>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * Spacing between the parts of a page: tight inside a section, generous
+ * between sections. Wrap a page's sections in this.
+ */
+export function Sections({ children }: { children: ReactNode }) {
+  return <div className="divide-y divide-hairline">{children}</div>;
+}
+
+/**
+ * One part of a page: what it is on the left, the thing itself on the right.
+ * On narrower screens the label sits above its content.
+ */
+export function Section({
+  title,
+  description,
+  children,
+}: {
+  title: string;
+  description?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="grid gap-x-12 gap-y-4 py-10 first:pt-0 last:pb-0 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div className="space-y-1">
+        <h2 className="text-base font-semibold">{title}</h2>
+        {description && <p className="text-sm text-fg-muted">{description}</p>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
+
+
+/** A labelled text input, with an optional hint underneath. */
+export function Field({
+  label,
+  hint,
+  ...props
+}: { label: string; hint?: ReactNode } & ComponentProps<'input'>) {
+  const id = useId();
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{label}</Label>
+      <Input id={id} {...props} />
+      {hint && <p className="text-sm text-fg-muted">{hint}</p>}
+    </div>
+  );
+}
+
+/** The shortest password that can be chosen; the server enforces its own limit as well. */
+const MIN_PASSWORD_LENGTH = 8;
+
+/** A password field for choosing a new password, with how short it may be as its hint. */
+export function NewPasswordField({ label }: { label: string }) {
+  const { t } = useTranslation();
+  return (
+    <Field
+      label={label}
+      name="password"
+      type="password"
+      autoComplete="new-password"
+      minLength={MIN_PASSWORD_LENGTH}
+      hint={t('passwordHint', { count: MIN_PASSWORD_LENGTH })}
+      required
+    />
+  );
+}
+
+export function ErrorMessage({ children }: { children?: ReactNode }) {
+  if (!children) return null;
+  return (
+    <Alert variant="destructive">
+      <CircleAlert aria-hidden />
+      <AlertDescription>{children}</AlertDescription>
+    </Alert>
+  );
+}
+
+/**
+ * A form that runs `action` with its values. If the action returns a message
+ * it is shown as an error; otherwise the form is cleared.
+ */
+export function Form({
+  action,
+  submitLabel,
+  children,
+  className = 'space-y-4',
+}: {
+  action: (values: Record<string, string>) => Promise<string | undefined | void>;
+  submitLabel: string;
+  children?: ReactNode;
+  className?: string;
+}) {
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+
+  return (
+    <form
+      className={className}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const values = Object.fromEntries(new FormData(form)) as Record<string, string>;
+        setPending(true);
+        const failure = (await action(values)) ?? undefined;
+        setError(failure);
+        setPending(false);
+        if (!failure) form.reset();
+      }}
+    >
+      {children}
+      <ErrorMessage>{error}</ErrorMessage>
+      <Button type="submit" loading={pending}>
+        {submitLabel}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * A one-field form on a single row: a labelled input with its button beside
+ * it. For quick additions that should not take the space of a full form. If
+ * `action` returns a message it is shown as an error; otherwise the field is
+ * cleared. `children` go under the row, for options that have a default.
+ *
+ * With `collapseOptions`, the options are folded away behind an "Options"
+ * button, so that the form stays one row beside a page's title. They open by
+ * themselves while the form cannot be sent (`disabled`) or a field in them
+ * needs filling in, so nothing that stops the form is ever hidden.
+ */
+export function InlineForm({
+  label,
+  placeholder,
+  submitLabel,
+  action,
+  className,
+  disabled,
+  collapseOptions,
+  children,
+}: {
+  label: string;
+  placeholder?: string;
+  submitLabel: string;
+  action: (value: string) => Promise<string | undefined | void>;
+  className?: string;
+  /** Stops the form being sent, for example while an option is not valid. */
+  disabled?: boolean;
+  collapseOptions?: boolean;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const showOptions = !collapseOptions || optionsOpen || Boolean(disabled);
+
+  return (
+    <form
+      className={cn('space-y-2', className)}
+      // A required field among folded options could not be shown by the browser.
+      onInvalidCapture={() => setOptionsOpen(true)}
+      onSubmit={async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const value = String(new FormData(form).get('value') ?? '');
+        setPending(true);
+        const failure = (await action(value)) ?? undefined;
+        setError(failure);
+        setPending(false);
+        if (!failure) form.reset();
+      }}
+    >
+      <Label htmlFor={id}>{label}</Label>
+      <div className="flex gap-2">
+        <Input id={id} name="value" className="min-w-0 flex-1" placeholder={placeholder} required />
+        <Button type="submit" loading={pending} disabled={disabled}>
+          {submitLabel}
+        </Button>
+      </div>
+      {collapseOptions && children && (
+        <button
+          type="button"
+          className="-ml-1 flex items-center gap-1 rounded-sm px-1 py-0.5 text-sm text-fg-muted transition-colors duration-100 hover:text-fg disabled:pointer-events-none disabled:[&>svg]:hidden pointer-coarse:min-h-10"
+          aria-expanded={showOptions}
+          aria-controls={`${id}-options`}
+          // Cannot be folded while it holds what stops the form being sent.
+          disabled={Boolean(disabled)}
+          onClick={() => setOptionsOpen(!optionsOpen)}
+        >
+          {t('options')}
+          <ChevronDown
+            aria-hidden
+            className={cn('size-4 transition-transform', showOptions && 'rotate-180')}
+          />
+        </button>
+      )}
+      {/* Kept in the page while folded, so what was chosen is not lost. */}
+      <div id={`${id}-options`} hidden={!showOptions} className="space-y-2 empty:hidden">
+        {children}
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+    </form>
+  );
+}
+
+type Confirmation = {
+  title: string;
+  description: ReactNode;
+  confirmLabel: string;
+  onConfirm: () => void;
+  /** `destructive` makes the confirm button solid red: for deleting or removing something. */
+  tone?: 'default' | 'destructive';
+};
+
+/**
+ * Asks "are you sure?" before doing something that cannot be undone. `children`
+ * is the control that opens it, and gets the focus back when it closes. `open`
+ * and `onOpenChange` let the page decide whether that control opens it.
+ */
+export function ConfirmDialog({
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  tone = 'default',
+  open,
+  onOpenChange,
+  children,
+}: Confirmation & {
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  children: ReactElement;
+}) {
+  const { t } = useTranslation();
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{description}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+          <AlertDialogAction
+            variant={tone === 'destructive' ? 'danger' : 'default'}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/** A button that asks "are you sure?" before doing something that cannot be undone. */
+export function ConfirmButton({
+  title,
+  description,
+  confirmLabel,
+  onConfirm,
+  tone,
+  children,
+  ...button
+}: Confirmation & ComponentProps<typeof Button>) {
+  return (
+    <ConfirmDialog
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      onConfirm={onConfirm}
+      tone={tone}
+    >
+      <Button variant="ghost" size="sm" {...button}>
+        {children}
+      </Button>
+    </ConfirmDialog>
+  );
+}
+
+export { Button };
+
+/** A thin line with a word in the middle, between two ways of doing the same thing. */
+export function Divider({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3 text-xs text-fg-muted">
+      <span className="h-px flex-1 bg-hairline" />
+      {children}
+      <span className="h-px flex-1 bg-hairline" />
+    </div>
+  );
+}

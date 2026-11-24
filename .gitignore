@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+*.log
+.claude/launch.json
+docs/.vitepress/cache/
+# The built documentation, as served by docker-compose.docs.yml.
+docs-site/

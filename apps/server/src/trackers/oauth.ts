@@ -1,0 +1,193 @@
+import type { JiraSite, TrackerProvider } from '@openscrum/shared';
+import { trackerNames } from '@openscrum/shared';
+import {
+  exchangeAuthorizationCode,
+  generateAuthorizationUrl,
+  getAccessibleResources,
+  isOAuthError,
+  refreshOAuth2Token,
+} from 'jira.js/core';
+import { config } from '../config.ts';
+import { trackerApp } from '../instance-settings.ts';
+import { TrackerError } from './tracker.ts';
+
+/**
+ * What OpenSCRUM asks each tracker for when someone connects it with OAuth.
+ * This is the one place the scopes are listed. Reading is always asked for;
+ * the write scopes are only added when an admin connects so that agreed
+ * estimates can be sent back (OPE-10).
+ */
+const SCOPES: Record<TrackerProvider, string[]> = {
+  linear: ['read'],
+  jira: ['read:jira-work', 'offline_access'],
+};
+
+/** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`. */
+const WRITE_SCOPES: Record<TrackerProvider, string[]> = {
+  linear: ['write'],
+  // Matching an action item's owner to a Jira user by email address needs to read users.
+  jira: ['write:jira-work', 'read:jira-user'],
+};
+
+/** The scopes to ask for, with or without the access to change issues. */
+export const scopesFor = (provider: TrackerProvider, write: boolean) => [
+  ...SCOPES[provider],
+  ...(write ? WRITE_SCOPES[provider] : []),
+];
+
+/** An access token, and what is needed to get the next one. */
+export type OAuthTokens = {
+  accessToken: string;
+  refreshToken: string | null;
+  /** When the access token stops working, or null if it never does. */
+  expiresAt: Date | null;
+};
+
+/** The OAuth app the operator registered with a tracker, or undefined if they have not. */
+export const trackerOAuthApp = (provider: TrackerProvider) => trackerApp(provider);
+
+/** Where the tracker sends people back to after they have agreed. */
+export const trackerRedirectUri = (provider: TrackerProvider) =>
+  `${config.PUBLIC_URL}/api/trackers/${provider}/oauth/callback`;
+
+/** Give up on the tracker's token service after 15 seconds, and never follow it elsewhere. */
+const guarded = (url: Parameters<typeof fetch>[0], init?: RequestInit) =>
+  fetch(url, { ...init, signal: AbortSignal.timeout(15_000), redirect: 'error' });
+
+/**
+ * What a failed call to the tracker's token service means: a 400 or 401 says
+ * the grant (or the app's secret) is no good, anything else that the service
+ * could not be used right now.
+ */
+const failureFor = (provider: TrackerProvider, status?: number) =>
+  status === 400 || status === 401
+    ? new TrackerError('rejected', `${trackerNames[provider]} did not accept the connection.`)
+    : new TrackerError('unavailable', `Could not reach ${trackerNames[provider]}.`);
+
+const tokenFailure = (provider: TrackerProvider, error: unknown) =>
+  failureFor(provider, isOAuthError(error) ? error.status : undefined);
+
+// Linear has no SDK for the OAuth endpoints (its OAuth module is only for
+// DPoP), so those few calls are made directly. The issues themselves are
+// always read through @linear/sdk.
+const LINEAR_TOKEN_URL = 'https://api.linear.app/oauth/token';
+const LINEAR_REVOKE_URL = 'https://api.linear.app/oauth/revoke';
+
+async function linearTokens(params: Record<string, string>): Promise<OAuthTokens> {
+  const app = trackerOAuthApp('linear')!;
+  let response: Response;
+  try {
+    response = await guarded(LINEAR_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ...params,
+        client_id: app.clientId,
+        client_secret: app.clientSecret,
+      }),
+    });
+  } catch {
+    throw failureFor('linear');
+  }
+  if (!response.ok) throw failureFor('linear', response.status);
+  const body = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+  };
+  if (!body.access_token) throw failureFor('linear');
+  return {
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token ?? null,
+    expiresAt: body.expires_in ? new Date(Date.now() + body.expires_in * 1000) : null,
+  };
+}
+
+/** The address to send someone to, to agree to OpenSCRUM reading their tracker (and, with `write`, changing issues). */
+export function authorizeUrl(provider: TrackerProvider, state: string, write = false): string {
+  const { clientId } = trackerOAuthApp(provider)!;
+  const redirectUri = trackerRedirectUri(provider);
+  if (provider === 'jira') {
+    return generateAuthorizationUrl({ clientId, scopes: scopesFor('jira', write), redirectUri, state });
+  }
+  return `https://linear.app/oauth/authorize?${new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: scopesFor('linear', write).join(','),
+    state,
+    prompt: 'consent',
+  })}`;
+}
+
+const fromAtlassian = (tokens: Awaited<ReturnType<typeof exchangeAuthorizationCode>>): OAuthTokens => ({
+  accessToken: tokens.accessToken,
+  refreshToken: tokens.refreshToken ?? null,
+  expiresAt: new Date(Date.now() + tokens.expiresIn * 1000),
+});
+
+/** Trades what the tracker sent back to the callback for tokens. */
+export async function exchangeCode(provider: TrackerProvider, code: string): Promise<OAuthTokens> {
+  const redirectUri = trackerRedirectUri(provider);
+  if (provider === 'linear') {
+    return linearTokens({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  }
+  try {
+    return fromAtlassian(
+      await exchangeAuthorizationCode({ ...trackerOAuthApp('jira')!, code, redirectUri, fetch: guarded }),
+    );
+  } catch (error) {
+    throw tokenFailure(provider, error);
+  }
+}
+
+/**
+ * Gets a new access token. Atlassian replaces the refresh token each time, and
+ * Linear may, so the tokens returned are the ones to keep.
+ */
+export async function refreshTokens(provider: TrackerProvider, refreshToken: string): Promise<OAuthTokens> {
+  if (provider === 'linear') {
+    const tokens = await linearTokens({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
+  }
+  try {
+    const tokens = fromAtlassian(
+      await refreshOAuth2Token({ ...trackerOAuthApp('jira')!, refreshToken, fetch: guarded }),
+    );
+    return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
+  } catch (error) {
+    throw tokenFailure(provider, error);
+  }
+}
+
+/** The Jira Cloud sites these tokens can reach. */
+export async function jiraSites(accessToken: string): Promise<JiraSite[]> {
+  try {
+    const resources = await getAccessibleResources(accessToken, guarded);
+    return resources.map(({ id, name, url }) => ({ id, name, url }));
+  } catch (error) {
+    throw tokenFailure('jira', error);
+  }
+}
+
+/**
+ * Takes back the access OpenSCRUM was given, where the tracker allows it.
+ * Linear does. Atlassian has no way to revoke a grant from outside: it is
+ * removed by the person, under Connected apps in their Atlassian account.
+ * Never throws: if the grant cannot be revoked it expires or is removed there.
+ */
+export async function revokeGrant(provider: TrackerProvider, tokens: { accessToken: string; refreshToken: string | null }) {
+  if (provider !== 'linear') return;
+  try {
+    await guarded(LINEAR_REVOKE_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokens.accessToken}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ token: tokens.refreshToken ?? tokens.accessToken }),
+    });
+  } catch {
+    // Nothing more can be done about it from here.
+  }
+}

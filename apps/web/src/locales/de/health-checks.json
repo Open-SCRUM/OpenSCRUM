@@ -1,0 +1,198 @@
+{
+  "reveal": {
+    "revealed": "Stimmen aufgedeckt.",
+    "verdict": "{{area}}: {{rating}}."
+  },
+  "title": "Health-Checks",
+  "description": "Bewerten Sie anonym, wie das Team Bereiche wie Teamarbeit und Geschwindigkeit empfindet, und sprechen Sie dann über die auffälligen.",
+  "noun": "Health-Check",
+  "allHealthChecks": "Alle Health-Checks",
+  "start": {
+    "label": "Health-Check starten",
+    "placeholder": "z. B. Health-Check Q4",
+    "submit": "Starten"
+  },
+  "list": {
+    "history": "Verlauf",
+    "archived": "Archivierte Health-Checks",
+    "archivedTitle": "Archivierte Health-Checks",
+    "archivedEmpty": "Keine archivierten Health-Checks.",
+    "emptyTeam": "Für dieses Team gibt es noch keine Health-Checks.",
+    "empty": "Noch keine Health-Checks. Geben Sie oben einen Namen ein, um einen zu starten.",
+    "started": "Gestartet am {{date}}"
+  },
+  "ratings": {
+    "green": "Grün",
+    "amber": "Gelb",
+    "red": "Rot"
+  },
+  "resultLine": {
+    "green": "{{votes}} grün",
+    "amber": "{{votes}} gelb",
+    "red": "{{votes}} rot"
+  },
+  "trends": {
+    "better": "Wird besser",
+    "same": "Bleibt gleich",
+    "worse": "Wird schlechter",
+    "none": "Keine Meinung"
+  },
+  "noVotes": "Keine Stimmen",
+  "lastTime": "Letztes Mal:",
+  "lastTimeShort": "Letztes Mal",
+  "lastTimeNamed": "Letztes Mal ({{name}})",
+  "done": "Erledigt:",
+  "notDone": "Nicht erledigt:",
+  "none": "Keine.",
+  "owner": "Verantwortlich",
+  "noOwner": "Niemand verantwortlich",
+  "ownerOf": "Verantwortlich für „{{title}}“",
+  "add": "Hinzufügen",
+  "restore": "Wiederherstellen",
+  "participants": "Gerade hier",
+  "reconnecting": "Verbindung verloren. Verbindung wird wiederhergestellt…",
+  "deleted": "Der Health-Check, den Sie geöffnet hatten, wurde gelöscht.",
+  "notAvailable": {
+    "title": "Health-Check nicht verfügbar",
+    "description": "Dieser Health-Check existiert nicht, oder Sie haben keinen Zugriff mehr darauf.",
+    "back": "Zurück zu den Health-Checks"
+  },
+  "deleteDescription": "Seine Stimmen, Notizen und Aktionspunkte werden ebenfalls für alle gelöscht.",
+  "archivedNotice": "Dieser Health-Check ist archiviert, daher kann nichts darin geändert werden.",
+  "summary": {
+    "button": "Zusammenfassung",
+    "back": "Zurück zur Diskussion",
+    "title": "Zusammenfassung",
+    "download": "Markdown herunterladen",
+    "actions": "Aktionspunkte"
+  },
+  "setup": {
+    "title": "Zu bewertende Bereiche",
+    "introSetUp": "Entfernen Sie die Bereiche, die Sie nicht brauchen, und fügen Sie eigene hinzu. Starten Sie dann die Abstimmung. Bis dahin kann niemand abstimmen.",
+    "introWaiting": "Die Person, die den Health-Check gestartet hat, wählt die Bereiche aus. Die Abstimmung beginnt, sobald sie sie startet.",
+    "green": "Grün: {{text}}",
+    "red": "Rot: {{text}}",
+    "remove": "{{name}} entfernen",
+    "addArea": "Bereich hinzufügen",
+    "newArea": "Neuer Bereich",
+    "newAreaPlaceholder": "z. B. Stimmung",
+    "greenLabel": "Woran man Grün erkennt (optional)",
+    "redLabel": "Woran man Rot erkennt (optional)",
+    "startVoting": "Abstimmung starten"
+  },
+  "voting": {
+    "titleVote": "Abstimmen",
+    "titleReadOnly": "Abstimmung",
+    "notRevealed": "Die Stimmen wurden nicht aufgedeckt.",
+    "progress": "Sie haben bei {{voted}} von {{total}} Bereichen abgestimmt.",
+    "voters_one": "Bisher hat {{count}} Person abgestimmt.",
+    "voters_other": "Bisher haben {{count}} Personen abgestimmt.",
+    "secret": "Die Stimmen bleiben geheim, bis jemand sie aufdeckt, und niemand sieht, wer wie abgestimmt hat.",
+    "areaOf": "Bereich {{number}} von {{total}}",
+    "previous": "Vorheriger Bereich",
+    "next": "Nächster Bereich",
+    "reveal": "Stimmen aufdecken",
+    "revealTitle": "Stimmen aufdecken?",
+    "revealConfirm": "Alle sehen, wie das Team bei jedem Bereich abgestimmt hat. Das lässt sich nicht rückgängig machen: Danach kann niemand mehr abstimmen oder seine Stimme ändern.",
+    "revealDescription": "Zeigt allen, wie das Team bei jedem Bereich abgestimmt hat. Danach können die Stimmen nicht mehr geändert werden.",
+    "greenLooksLike": "So sieht Grün aus",
+    "redLooksLike": "So sieht Rot aus",
+    "question": "Wie fühlen wir uns bei „{{area}}“?",
+    "heading": "In welche Richtung geht es? (optional)"
+  },
+  "notes": {
+    "title": "Notizen",
+    "none": "Keine Notizen.",
+    "label": "Notizen",
+    "placeholder": "Was gesagt und was beschlossen wurde.",
+    "save": "Notizen speichern"
+  },
+  "discuss": {
+    "announce": "Jetzt besprochen wird",
+    "choose": "Wählen Sie einen Bereich, um ihn zu besprechen.",
+    "green": "Grün:",
+    "red": "Rot:",
+    "newAction": "Neuer Aktionspunkt für {{area}}",
+    "actionPlaceholder": "z. B. Bei Reviews zu zweit arbeiten",
+    "areas": "Bereiche",
+    "areasHint": "Die Bereiche, die am dringendsten besprochen werden sollten, stehen zuerst.",
+    "beingDiscussed": "(wird besprochen)",
+    "actions": "Aktionspunkte",
+    "noActions": "Noch keine.",
+    "removeAction": "„{{title}}“ entfernen",
+    "noArea": "Kein Bereich"
+  },
+  "history": {
+    "back": "Alle Health-Checks",
+    "title": "Verlauf der Health-Checks",
+    "description": "Wie jeder Bereich in den vergangenen Health-Checks abgeschnitten hat, der älteste zuerst.",
+    "team": "Team",
+    "wholeOrganisation": "Gesamte Organisation",
+    "emptyTeam": "Für dieses Team wurde noch kein Health-Check aufgedeckt.",
+    "emptyOrganisation": "Für die gesamte Organisation wurde noch kein Health-Check aufgedeckt.",
+    "listLabel": "Jeder Bereich über die Health-Checks hinweg",
+    "area": "Bereich",
+    "line": "{{area}}: {{steps}}.",
+    "noVotes": "{{area}}: keine Stimmen.",
+    "then": ", dann ",
+    "dotTitle": "{{rating}}: {{line}}",
+    "hint": "Jeder Punkt zeigt die Farbe, die die meisten im Team gewählt haben. Fahren Sie mit der Maus über einen Punkt, um die Stimmen zu sehen."
+  },
+  "areas": {
+    "deliveringValue": {
+      "name": "Wert liefern",
+      "green": "Wir liefern großartige Ergebnisse. Wir sind stolz darauf und unsere Stakeholder sind zufrieden.",
+      "red": "Wir liefern schlechte Ergebnisse. Sie sind uns peinlich und unsere Stakeholder sind unzufrieden."
+    },
+    "easyToRelease": {
+      "name": "Einfach zu veröffentlichen",
+      "green": "Eine Veröffentlichung ist einfach, sicher und unkompliziert und läuft größtenteils automatisch.",
+      "red": "Eine Veröffentlichung ist riskant und mühsam, erfordert viel Handarbeit und dauert lange."
+    },
+    "fun": {
+      "name": "Spaß",
+      "green": "Wir gehen gern zur Arbeit und haben Spaß an der Zusammenarbeit.",
+      "red": "Die Arbeit ist langweilig und niemand freut sich darauf."
+    },
+    "codebase": {
+      "name": "Zustand der Codebasis",
+      "green": "Wir sind stolz auf unseren Code. Er ist sauber, gut lesbar und gut getestet.",
+      "red": "Unser Code ist ein Chaos. Er ist schwer zu ändern, und technische Schulden bremsen uns."
+    },
+    "learning": {
+      "name": "Lernen",
+      "green": "Wir lernen ständig interessante Dinge.",
+      "red": "Wir haben nie die Zeit oder die Gelegenheit, etwas Neues zu lernen."
+    },
+    "mission": {
+      "name": "Mission",
+      "green": "Wir wissen genau, warum wir hier sind, und sind begeistert davon.",
+      "red": "Wir haben keine Ahnung, warum wir hier sind oder wofür unsere Arbeit gut ist."
+    },
+    "pawnsOrPlayers": {
+      "name": "Spielfiguren oder Spieler",
+      "green": "Wir bestimmen unser Schicksal selbst. Wir entscheiden, was und wie wir bauen.",
+      "red": "Wir sind nur Spielfiguren und haben kein Mitspracherecht dabei, was und wie wir bauen."
+    },
+    "speed": {
+      "name": "Geschwindigkeit",
+      "green": "Wir erledigen Dinge schnell, ohne Warten und Verzögerungen.",
+      "red": "Nie scheint etwas fertig zu werden. Wir bleiben ständig stecken oder werden unterbrochen."
+    },
+    "suitableProcess": {
+      "name": "Passender Prozess",
+      "green": "Unsere Arbeitsweise passt perfekt zu uns.",
+      "red": "Unsere Arbeitsweise steht uns im Weg."
+    },
+    "support": {
+      "name": "Unterstützung",
+      "green": "Wir bekommen immer gute Hilfe und Unterstützung, wenn wir darum bitten.",
+      "red": "Wir stecken immer wieder fest, weil wir die erbetene Hilfe und Unterstützung nicht bekommen."
+    },
+    "teamwork": {
+      "name": "Teamarbeit",
+      "green": "Wir sind ein großartiges Team mit hervorragender Zusammenarbeit.",
+      "red": "Wir sind ein Haufen Einzelner, die weder wissen noch kümmert, was die anderen tun."
+    }
+  }
+}

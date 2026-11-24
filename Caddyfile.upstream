@@ -1,0 +1,9 @@
+# Used only with zero-downtime deploys (docker-compose.bluegreen.yml), which
+# mount this file into Caddy. It says where Caddy sends people: the copy of the
+# app that is live. scripts/deploy-blue-green.sh rewrites it on every deploy and
+# tells Caddy to reload, so do not edit it by hand, and do not overwrite it when
+# copying files to the server, or the live copy would be forgotten.
+#
+# This is how it starts: the plain app, as without the option. The first deploy
+# moves it to app_blue or app_green.
+reverse_proxy app:3000

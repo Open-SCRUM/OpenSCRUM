@@ -1,0 +1,21 @@
+{
+  "title": "Home",
+  "descriptionTeams": "What is happening in {{teams}}, and for all of {{organisation}}.",
+  "descriptionAll": "What is happening across {{organisation}}.",
+  "loadFailed": "Home could not be loaded.",
+  "tryAgain": "Try again",
+  "live": {
+    "heading": "Live now",
+    "none": "Nothing is live right now.",
+    "noneHint": "When someone opens a meeting, it shows here, with who is in it. Start one:",
+    "summary_one": "{{count}} person in it: {{names}}. Going for {{duration}}.",
+    "summary_other": "{{count}} people in it: {{names}}. Going for {{duration}}.",
+    "since": "Live since {{time}}",
+    "justStarted": "Just now"
+  },
+  "recent": {
+    "heading": "Recent",
+    "none": "No meetings yet.",
+    "noOthers": "No other meetings yet."
+  }
+}

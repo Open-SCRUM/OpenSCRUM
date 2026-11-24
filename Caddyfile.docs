@@ -1,0 +1,40 @@
+# Used only with the documentation option (docker-compose.docs.yml).
+#
+# Serves the built documentation site, a folder of plain files, at DOCS_URL,
+# for example https://docs.open-scrum.com. As with the app, Caddy obtains and
+# renews the certificate for an https:// address itself.
+#
+# Its security headers (the security_headers snippet is in Caddyfile) let the
+# pages load only the site's own files. The two hashes allow the scripts that
+# VitePress puts in every page: one applies the light or dark theme before the
+# page is drawn, the other marks Macs, for the search shortcut. A VitePress
+# update that changes them changes their hashes, and the new ones go here;
+# the browser console names them. Styles and images allow 'unsafe-inline' and
+# data: addresses because the pages have style attributes in them, and the
+# icons are pictures written into the style sheets.
+(docs_headers) {
+	import security_headers "default-src 'self'; script-src 'self' 'sha256-DQUgNM9X0iH2019NkUxeBvnBoEoRKkHBc/I0iLqPNPA=' 'sha256-La1r0VSk0Po4KFI0duEKhmPu+u0I416JW3oONqtdf4M='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+}
+
+{$DOCS_URL} {
+	encode zstd gzip
+	import docs_headers
+	root * /srv/docs
+
+	# The site uses addresses without ".html": /features/planning-poker is
+	# the file features/planning-poker.html.
+	try_files {path} {path}.html {path}/index.html
+	file_server
+
+	# Files under /assets have their contents in their names, so a given
+	# address never changes and browsers can keep them indefinitely.
+	header /assets/* Cache-Control "public, max-age=31536000, immutable"
+
+	# Anything that does not exist gets the site's own "not found" page.
+	handle_errors {
+		import docs_headers
+		@notFound expression {http.error.status_code} == 404
+		rewrite @notFound /404.html
+		file_server
+	}
+}

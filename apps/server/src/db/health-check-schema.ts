@@ -1,0 +1,122 @@
+import {
+  boolean,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  type AnyPgColumn,
+} from 'drizzle-orm/pg-core';
+import { organisations, users } from './auth-schema.ts';
+import { teams } from './team-schema.ts';
+
+const organizationId = () =>
+  uuid('organization_id')
+    .notNull()
+    .references(() => organisations.id, { onDelete: 'cascade' });
+
+/**
+ * A team health check: the team rates a set of areas green, amber or red in
+ * secret, then discusses the ones that stand out.
+ */
+export const healthChecks = pgTable(
+  'health_checks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    name: text('name').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** 'setup' while the areas are chosen, 'voting' while votes are secret, then 'discuss'. */
+    phase: text('phase').notNull().default('setup'),
+    /** The area being discussed right now. */
+    currentAreaId: uuid('current_area_id').references((): AnyPgColumn => healthCheckAreas.id, {
+      onDelete: 'set null',
+    }),
+    /** Whether only the facilitator can reveal the votes and choose the area being discussed. */
+    facilitated: boolean('facilitated').notNull().default(false),
+    facilitatorId: uuid('facilitator_id').references(() => users.id, { onDelete: 'set null' }),
+    /** The team the health check belongs to; null for the whole organisation. */
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** When it was archived: hidden from the main list and read-only. */
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** When the votes were revealed; null until then. */
+    revealedAt: timestamp('revealed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('health_checks_organization_id_idx').on(table.organizationId),
+    index('health_checks_team_id_idx').on(table.teamId),
+  ],
+);
+
+/**
+ * An area the team rates. Each health check has its own copy, so adding or
+ * removing one never changes an earlier health check. Areas of different
+ * health checks are matched by name when results are compared.
+ */
+export const healthCheckAreas = pgTable(
+  'health_check_areas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    healthCheckId: uuid('health_check_id')
+      .notNull()
+      .references(() => healthChecks.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    /** What green and red look like for this area. */
+    greenText: text('green_text').notNull().default(''),
+    redText: text('red_text').notNull().default(''),
+    position: integer('position').notNull(),
+    /** The team's notes on the area. */
+    notes: text('notes').notNull().default(''),
+  },
+  (table) => [index('health_check_areas_health_check_id_idx').on(table.healthCheckId)],
+);
+
+/**
+ * One person's vote on one area. The person is only kept so that voting again
+ * replaces the vote and you can see your own: no response ever says who voted
+ * what. Null once the person has deleted their account; the vote stays.
+ */
+export const healthCheckVotes = pgTable(
+  'health_check_votes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    healthCheckId: uuid('health_check_id')
+      .notNull()
+      .references(() => healthChecks.id, { onDelete: 'cascade' }),
+    areaId: uuid('area_id')
+      .notNull()
+      .references(() => healthCheckAreas.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** 'green', 'amber' or 'red'. */
+    rating: text('rating').notNull(),
+    /** 'better', 'same' or 'worse'; null if the person gave no trend. */
+    trend: text('trend'),
+  },
+  (table) => [
+    unique('health_check_votes_area_user_unique').on(table.areaId, table.userId),
+    index('health_check_votes_health_check_id_idx').on(table.healthCheckId),
+  ],
+);
+
+/** An action item agreed in a health check, optionally about one area. */
+export const healthCheckActions = pgTable(
+  'health_check_actions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    healthCheckId: uuid('health_check_id')
+      .notNull()
+      .references(() => healthChecks.id, { onDelete: 'cascade' }),
+    areaId: uuid('area_id').references(() => healthCheckAreas.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('health_check_actions_health_check_id_idx').on(table.healthCheckId)],
+);

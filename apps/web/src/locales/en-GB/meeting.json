@@ -1,0 +1,88 @@
+{
+  "row": {
+    "started": "Started {{date}}",
+    "archived": "Archived {{date}}"
+  },
+  "present": {
+    "button": "Present",
+    "stop": "Stop presenting",
+    "stopHint": "Stop presenting (Esc)"
+  },
+  "loading": "Loading…",
+  "host": {
+    "title": "Who hosts this meeting",
+    "label": "Host: {{name}}",
+    "none": "No host",
+    "nobody": "no one",
+    "someone": "someone not here",
+    "explain": "With a host, only the host moves the meeting on: revealing, choosing what comes next, going to the next step. Without one, anyone who has the meeting open can.",
+    "you": "You are hosting.",
+    "hosting": "{{name}} is hosting.",
+    "anyone": "Nobody is hosting, so anyone here can move the meeting on.",
+    "switch": "Only the host moves the meeting on",
+    "switchHint": "{{name}} hosts while this is on.",
+    "handOverLabel": "Hand hosting to someone else",
+    "takeOver": "Take over as host",
+    "done": "Done"
+  },
+  "share": {
+    "button": "Share",
+    "title": "Invite people",
+    "members": "Anyone in {{organisation}} can join with this link.",
+    "membersAnonymous": "Anyone in your organisation can join with this link.",
+    "memberLink": "Link for members",
+    "copy": "Copy link",
+    "copyByHand": "Your browser would not copy the link, so it is selected for you. Copy it with Ctrl+C, or ⌘C on a Mac."
+  },
+  "timer": {
+    "startTitle": "Start a timer",
+    "started_one": "Timer started: {{count}} minute.",
+    "started_other": "Timer started: {{count}} minutes.",
+    "oneMinuteLeft": "1 minute left.",
+    "timesUpAnnouncement": "Time’s up.",
+    "timesUp": "Time’s up",
+    "paused": "Paused",
+    "addMinute": "1 minute",
+    "resume": "Resume",
+    "pause": "Pause",
+    "stop": "Stop",
+    "sound": "Sound when time is up",
+    "title": "Timer",
+    "preset": "{{minutes}} min",
+    "minutes": "Minutes",
+    "start": "Start"
+  },
+  "archived": {
+    "intro": "Archived meetings can still be opened, but not changed. Restore one to use it again.",
+    "on": "Archived {{date}}",
+    "restoreNamed": "Restore {{name}}",
+    "restore": "Restore"
+  },
+  "facilitator": {
+    "facilitated": "Facilitated",
+    "votesToo": "I vote too",
+    "handOverLabel": "Hand over facilitating",
+    "handOver": "Hand over to…",
+    "takeOver": "Take over as facilitator"
+  },
+  "title": {
+    "renameItem": "Rename…",
+    "deleted": "“{{name}}” was deleted.",
+    "nameLabel": "{{noun}} name",
+    "optionsLabel": "{{noun}} options",
+    "save": "Save",
+    "rename": "Rename",
+    "restore": "Restore",
+    "archive": "Archive",
+    "delete": "Delete…",
+    "deleteTitle": "Delete “{{name}}”?",
+    "deleteWarning": "This cannot be undone. To keep it but hide it from the list, archive it instead.",
+    "deleteConfirm": "Delete"
+  },
+  "summary": {
+    "copyPrompt": "Copy this summary:",
+    "copied": "Copied",
+    "copy": "Copy as text",
+    "downloadCsv": "Download CSV"
+  }
+}

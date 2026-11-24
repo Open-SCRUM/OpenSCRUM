@@ -1,0 +1,44 @@
+# Checks every 10 minutes that the app and the documentation answer, and fails
+# when one does not. When a scheduled run fails, GitHub
+# emails the person who last changed this schedule (the repository owner, as a
+# rule): that email is the alert.
+#
+# It checks the same repository variables as deploy.yml, each only when it is set:
+#
+#   DEPLOY_URL   the app, through its /api/health (which also checks the database)
+#   DOCS_URL     the documentation
+#
+# GitHub may start scheduled runs late, by several minutes or more when it is
+# busy, so this is a rough check rather than a precise one. It also turns
+# scheduled workflows off after 60 days without activity in the repository; turn
+# this one back on from the Actions tab. "Run workflow" there checks at once.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    # Each check can take over 3 minutes when a site is down, retries included.
+    timeout-minutes: 15
+    steps:
+      # Retries ride out a deploy or a brief blip: down means down for over a minute.
+      - name: Check the app is up
+        if: vars.DEPLOY_URL != ''
+        env:
+          URL: ${{ vars.DEPLOY_URL }}
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors --max-time 20 --output /dev/null "$URL/api/health"
+
+      - name: Check the documentation is up
+        # Checked even when the app is down, so that one run says everything that is.
+        if: ${{ !cancelled() && vars.DOCS_URL != '' }}
+        env:
+          URL: ${{ vars.DOCS_URL }}
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 10 --retry-all-errors --max-time 20 --output /dev/null "$URL/"
+

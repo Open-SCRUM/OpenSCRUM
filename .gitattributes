@@ -1,0 +1,7 @@
+# Files that run or are read on a Linux server keep Unix line endings in every
+# checkout, Windows included: a shell script with Windows line endings fails
+# there ("set: Illegal option -").
+*.sh text eol=lf
+Caddyfile* text eol=lf
+docker-compose*.yml text eol=lf
+Dockerfile text eol=lf

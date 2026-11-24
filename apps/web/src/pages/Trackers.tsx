@@ -1,0 +1,462 @@
+import {
+  ESTIMATE_WRITE_BACK,
+  JIRA_DEPLOYMENTS,
+  jiraDeploymentNames,
+  TRACKERS,
+  trackerNames,
+  type JiraDeployment,
+  type JiraSite,
+  type TrackerConnection,
+  type TrackerOAuthOutcome,
+  type TrackerOptions,
+  type TrackerProvider,
+  type TrackerWriteBack,
+} from '@openscrum/shared';
+import { useEffect, useId, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { api, errorMessage } from '../api.ts';
+import { ConfirmButton, ErrorMessage, Field, Form, Section } from '../ui.tsx';
+
+/**
+ * The issue trackers an organisation can connect, one card each. Owners and
+ * admins see every tracker; other members only see the ones that are
+ * connected, and nothing at all if none are.
+ */
+export function Trackers({ canManage }: { canManage: boolean }) {
+  const { t } = useTranslation('settings');
+  const [connections, setConnections] = useState<TrackerConnection[]>();
+  const [options, setOptions] = useState<TrackerOptions>();
+  // Owners and admins only: how each connected tracker is set to receive estimates.
+  const [writeBack, setWriteBack] = useState<TrackerWriteBack[]>([]);
+  const [error, setError] = useState<string>();
+  // Set when the connections could not be loaded, so it is not mistaken for none being connected.
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [params, setParams] = useSearchParams();
+  // Set when a tracker sends an admin back here from its consent screen.
+  const [returned] = useState(() => ({
+    outcome: params.get('tracker') as TrackerOAuthOutcome | null,
+    provider: TRACKERS.find((provider) => provider === params.get('provider')),
+  }));
+  // Jira only: the sign-in an admin who can reach several sites is choosing a site for.
+  const [choosing, setChoosing] = useState(
+    returned.outcome === 'choose_site' ? params.get('pending') : null,
+  );
+
+  const load = () => {
+    if (canManage) api<TrackerWriteBack[]>('GET', '/api/trackers/write-back').then(setWriteBack, () => {});
+    return api<TrackerConnection[]>('GET', '/api/trackers').then(
+      (result) => {
+        setLoadFailed(false);
+        setConnections(result);
+      },
+      () => setLoadFailed(true),
+    );
+  };
+  useEffect(() => {
+    load();
+    if (canManage) api<TrackerOptions>('GET', '/api/trackers/options').then(setOptions, () => {});
+    // Only say how connecting went once, not again after a reload.
+    if (params.has('tracker')) setParams({}, { replace: true });
+  }, [canManage]);
+
+  if (loadFailed) {
+    return (
+      <Section title={t('trackers.title')}>
+        <Alert variant="destructive">
+          <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            {t('trackers.loadFailed')}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadFailed(false);
+                load();
+              }}
+            >
+              {t('home.tryAgain', { ns: 'planning' })}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      </Section>
+    );
+  }
+
+  if (!connections) return null;
+
+  const visible = TRACKERS.filter(
+    (provider) => canManage || connections.some((entry) => entry.provider === provider),
+  );
+  if (visible.length === 0) return null;
+
+  const disconnect = async (provider: TrackerProvider) => {
+    setError(await errorMessage(api('DELETE', `/api/trackers/${provider}`)));
+    await load();
+  };
+
+  return (
+    <Section
+      title={t('trackers.title')}
+      description={canManage ? t('trackers.descriptionManage') : t('trackers.descriptionMember')}
+    >
+      <div className="space-y-4">
+        <ErrorMessage>{error}</ErrorMessage>
+        {canManage && returned.outcome && returned.provider && returned.outcome !== 'choose_site' && (
+          <OAuthOutcomeMessage outcome={returned.outcome} provider={returned.provider} />
+        )}
+        {/* Each tracker is its own thing with its own state, so each gets a box. */}
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {visible.map((provider) => {
+          const name = trackerNames[provider];
+          const connection = connections.find((entry) => entry.provider === provider);
+          return (
+            <Card key={provider}>
+              <CardHeader>
+                <CardTitle>{name}</CardTitle>
+                <CardDescription>
+                  {connection ? t('connectedTo', { label: connection.label }) : t('notConnected')}
+                </CardDescription>
+                <CardAction>
+                  <Badge variant={connection ? 'default' : 'secondary'}>
+                    {connection ? t('connected') : t('off')}
+                  </Badge>
+                </CardAction>
+              </CardHeader>
+              {/* A member looking at a connected tracker has nothing to do here. */}
+              {(canManage || !connection) && (
+                <CardContent>
+                  {connection ? (
+                    <div className="space-y-4">
+                      {writeBack.find((entry) => entry.provider === provider) && (
+                        <EstimateSending
+                          provider={provider}
+                          settings={writeBack.find((entry) => entry.provider === provider)!}
+                          onChanged={load}
+                        />
+                      )}
+                      <ConfirmButton
+                        tone="destructive"
+                        variant="outline"
+                        title={t('trackers.disconnectTitle', { name })}
+                        description={t('trackers.disconnectDescription')}
+                        confirmLabel={t('disconnect')}
+                        onConfirm={() => disconnect(provider)}
+                      >
+                        {t('disconnect')}
+                      </ConfirmButton>
+                    </div>
+                  ) : (
+                    <ConnectForm
+                      provider={provider}
+                      dataCenter={options?.jiraDataCenter ?? false}
+                      oauth={options?.oauth.includes(provider) ?? false}
+                      choosing={provider === 'jira' ? choosing : null}
+                      onConnected={async () => {
+                        setChoosing(null);
+                        await load();
+                      }}
+                    />
+                  )}
+                </CardContent>
+              )}
+            </Card>
+          );
+          })}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * Whether agreed estimates are written back to this tracker's issues. A
+ * connection made with OAuth without write access is offered to be connected
+ * again with it, instead of the choice.
+ */
+function EstimateSending({
+  provider,
+  settings,
+  onChanged,
+}: {
+  provider: TrackerProvider;
+  settings: TrackerWriteBack;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation('settings');
+  const [error, setError] = useState<string>();
+  const id = useId();
+  const name = trackerNames[provider];
+
+  return (
+    <div className="space-y-2">
+      {settings.canWrite ? (
+        <>
+          <Label htmlFor={id}>{t('trackers.sendEstimatesTo', { name })}</Label>
+          <NativeSelect
+            id={id}
+            value={settings.mode}
+            onChange={async (event) => {
+              setError(
+                await errorMessage(
+                  api('PUT', `/api/trackers/${provider}/write-back`, { mode: event.target.value }),
+                ),
+              );
+              await onChanged();
+            }}
+          >
+            {ESTIMATE_WRITE_BACK.map((mode) => (
+              <NativeSelectOption key={mode} value={mode}>
+                {t(`trackers.sending.${mode}`)}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <p className="text-sm text-muted-foreground">
+            {t(`trackers.sendingNote.${provider}.${settings.method === 'oauth' ? 'oauth' : 'token'}`, {
+              name,
+            })}
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">
+            {t('trackers.connectAgainNote', { name })}
+          </p>
+          <ConnectWithOAuth provider={provider} write label={t('trackers.connectAgain')} />
+        </>
+      )}
+      <ErrorMessage>{error}</ErrorMessage>
+    </div>
+  );
+}
+
+/** What an admin is told when they come back from a tracker's consent screen. */
+function OAuthOutcomeMessage({
+  outcome,
+  provider,
+}: {
+  outcome: TrackerOAuthOutcome;
+  provider: TrackerProvider;
+}) {
+  const { t } = useTranslation('settings');
+  const name = trackerNames[provider];
+  if (outcome === 'connected') {
+    return (
+      <Alert>
+        <AlertDescription>{t('trackers.outcome.connected', { name })}</AlertDescription>
+      </Alert>
+    );
+  }
+  const reasons: Partial<Record<TrackerOAuthOutcome, string>> = {
+    cancelled: t('trackers.outcome.cancelled', { name }),
+    not_admin: t('trackers.outcome.notAdmin', { name }),
+    no_site: t('trackers.outcome.noSite'),
+  };
+  return <ErrorMessage>{reasons[outcome] ?? t('trackers.outcome.failed', { name })}</ErrorMessage>;
+}
+
+function ConnectForm({
+  provider,
+  dataCenter,
+  oauth,
+  choosing,
+  onConnected,
+}: {
+  provider: TrackerProvider;
+  /** Whether Jira Data Center can be offered. It cannot on a hosted server. */
+  dataCenter: boolean;
+  /** Whether the operator has set this tracker up for "Connect with". */
+  oauth: boolean;
+  /** Jira only: set when an admin has agreed at Atlassian and still has to choose a site. */
+  choosing: string | null;
+  onConnected: () => Promise<void>;
+}) {
+  const { t } = useTranslation('settings');
+  const [deployment, setDeployment] = useState<JiraDeployment>('cloud');
+  const deploymentId = useId();
+  const server = provider === 'jira' && dataCenter && deployment === 'datacenter';
+  if (choosing) return <ChooseSite pending={choosing} onConnected={onConnected} />;
+
+  // Data Center has no OAuth: it is only for Jira Cloud.
+  const withOAuth = oauth && !server;
+
+  return (
+    <div className="space-y-4">
+      {withOAuth && <ConnectWithOAuth provider={provider} />}
+      {withOAuth && <p className="text-sm text-muted-foreground">{t('trackers.pasteInstead')}</p>}
+      <Form
+        submitLabel={t('trackers.connect', { name: trackerNames[provider] })}
+        action={async (details) => {
+          const error = await errorMessage(api('PUT', `/api/trackers/${provider}`, details));
+          if (!error) await onConnected();
+          return error;
+        }}
+      >
+        {provider === 'jira' && dataCenter && (
+          <div className="space-y-2">
+            <Label htmlFor={deploymentId}>{t('trackers.jiraEdition')}</Label>
+            <NativeSelect
+              id={deploymentId}
+              name="deployment"
+              value={deployment}
+              onChange={(event) => setDeployment(event.target.value as JiraDeployment)}
+            >
+              {JIRA_DEPLOYMENTS.map((value) => (
+                <NativeSelectOption key={value} value={value}>
+                  {jiraDeploymentNames[value]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        )}
+        {server ? (
+          <>
+            <Field
+              label={t('trackers.jiraAddress')}
+              name="siteUrl"
+              // i18n-ignore: an example address, the same in every language
+              placeholder="https://jira.yourcompany.com"
+              hint={t('trackers.jiraAddressHint')}
+              required
+            />
+            <Field
+              label={t('trackers.personalAccessToken')}
+              name="token"
+              type="password"
+              autoComplete="off"
+              required
+              hint={t('trackers.personalAccessTokenHint')}
+            />
+          </>
+        ) : provider === 'jira' ? (
+          <>
+            <Field
+              label={t('trackers.jiraAddress')}
+              name="siteUrl"
+              // i18n-ignore: an example address, the same in every language
+              placeholder="yourcompany.atlassian.net"
+              required
+            />
+            <Field label={t('trackers.jiraEmail')} name="email" type="email" required />
+            <Field
+              label={t('trackers.apiToken')}
+              name="token"
+              type="password"
+              autoComplete="off"
+              required
+              hint={
+                <Trans
+                  t={t}
+                  i18nKey="trackers.apiTokenHint"
+                  components={{
+                    a: (
+                      <a
+                        className="text-brand-text underline underline-offset-4"
+                        href="https://id.atlassian.com/manage-profile/security/api-tokens"
+                        target="_blank"
+                        rel="noreferrer"
+                      />
+                    ),
+                  }}
+                />
+              }
+            />
+          </>
+        ) : (
+          <Field
+            label={t('trackers.apiKey')}
+            name="token"
+            type="password"
+            autoComplete="off"
+            required
+            hint={t('trackers.apiKeyHint')}
+          />
+        )}
+      </Form>
+    </div>
+  );
+}
+
+/** Sends an admin to the tracker to agree, and the tracker sends them back to Settings. */
+function ConnectWithOAuth({
+  provider,
+  write = false,
+  label,
+}: {
+  provider: TrackerProvider;
+  /** Also ask for the access to change issues, so that estimates can be sent. */
+  write?: boolean;
+  label?: string;
+}) {
+  const { t } = useTranslation('settings');
+  const [error, setError] = useState<string>();
+  const [pending, setPending] = useState(false);
+
+  return (
+    <div className="space-y-2">
+      <Button
+        type="button"
+        disabled={pending}
+        onClick={async () => {
+          setPending(true);
+          setError(undefined);
+          try {
+            const { url } = await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });
+            window.location.assign(url);
+          } catch (failure) {
+            setError((failure as Error).message);
+            setPending(false);
+          }
+        }}
+      >
+        {label ?? t('trackers.connectWith', { name: trackerNames[provider] })}
+      </Button>
+      <ErrorMessage>{error}</ErrorMessage>
+    </div>
+  );
+}
+
+/** After agreeing at Atlassian: which of the sites the account reaches to connect. */
+function ChooseSite({ pending, onConnected }: { pending: string; onConnected: () => Promise<void> }) {
+  const { t } = useTranslation('settings');
+  const [sites, setSites] = useState<JiraSite[]>();
+  const [expired, setExpired] = useState(false);
+  const siteId = useId();
+  useEffect(() => {
+    api<JiraSite[]>('GET', `/api/trackers/jira/oauth/sites?${new URLSearchParams({ pending })}`).then(
+      setSites,
+      () => setExpired(true),
+    );
+  }, [pending]);
+
+  if (expired) return <ErrorMessage>{t('trackers.signInExpired')}</ErrorMessage>;
+  if (!sites) return null;
+  return (
+    <Form
+      submitLabel={t('trackers.connect', { name: trackerNames.jira })}
+      action={async (values) => {
+        const error = await errorMessage(
+          api('POST', '/api/trackers/jira/oauth/site', { pending, cloudId: values.cloudId }),
+        );
+        if (!error) await onConnected();
+        return error;
+      }}
+    >
+      <div className="space-y-2">
+        <Label htmlFor={siteId}>{t('trackers.jiraSite')}</Label>
+        <NativeSelect id={siteId} name="cloudId">
+          {sites.map((site) => (
+            <NativeSelectOption key={site.id} value={site.id}>
+              {site.name} ({new URL(site.url).hostname})
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+    </Form>
+  );
+}

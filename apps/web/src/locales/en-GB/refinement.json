@@ -1,0 +1,132 @@
+{
+  "deleted": "The meeting you had open was deleted.",
+  "noun": "meeting",
+  "deleteDescription": "Its stories, notes and answers are deleted too, for everyone.",
+  "nowDiscussing": "Now discussing",
+  "noStories": "This meeting has no stories.",
+  "notDecided": "Not decided",
+  "splitInto": "Split into:",
+  "add": "Add",
+  "restore": "Restore",
+  "archivedNotice": "This meeting is archived, so nothing in it can be changed.",
+  "connectionLost": "Connection lost. Reconnecting…",
+  "peopleHere": "People here now",
+  "list": {
+    "all": "All refinement meetings",
+    "archivedTitle": "Archived refinement meetings",
+    "archivedEmpty": "No archived refinement meetings.",
+    "title": "Refinement",
+    "description": "Walk through upcoming stories together, clarify them and decide which are ready to estimate.",
+    "startLabel": "Start a refinement meeting",
+    "startPlaceholder": "e.g. Backlog refinement, 24 November",
+    "start": "Start",
+    "heading": "Refinement meetings",
+    "archived": "Archived meetings",
+    "emptyTeam": "No refinement meetings for this team yet.",
+    "empty": "No refinement meetings yet. Name one above to start.",
+    "started": "Started {{date}}"
+  },
+  "summary": {
+    "title": "Summary",
+    "back": "Back to refining",
+    "done": "Done: "
+  },
+  "notes": {
+    "none": "No notes.",
+    "title": "Notes and decisions",
+    "placeholder": "What was said, and what was decided. Markdown works.",
+    "save": "Save notes"
+  },
+  "outcome": {
+    "ready": "Ready",
+    "needs-work": "Needs work",
+    "split": "Split",
+    "notDecidedYet": "Not decided yet.",
+    "label": "Outcome",
+    "planned": "This story has been handed over to planning, so its outcome can no longer change.",
+    "splitLabel": "Titles of the new stories, one per line",
+    "splitPlaceholder": "One title per line, up to {{count}}",
+    "saveSplit": "Save the split",
+    "title": "Is it ready to estimate?",
+    "plannedBadge": "Planned"
+  },
+  "unavailable": {
+    "title": "Meeting not available",
+    "description": "This refinement meeting does not exist, or you no longer have access to it.",
+    "back": "Back to refinement"
+  },
+  "stories": {
+    "title": "Stories",
+    "newLabel": "New story",
+    "newPlaceholder": "e.g. Password reset",
+    "addToStart": "Add a story to start refining.",
+    "choose": "Choose a story to discuss it, or add another.",
+    "remove": "Remove {{title}}",
+    "removeTitle": "Remove \"{{title}}\"?",
+    "removeDescription": "The story and its notes are removed from this meeting.",
+    "removeConfirm": "Remove"
+  },
+  "plan": {
+    "button": "Plan the ready stories ({{count}})",
+    "description": "Starts a planning poker session with them, keeping their tracker links and details."
+  },
+  "criteria": {
+    "title": "Acceptance criteria",
+    "remove": "Remove “{{text}}”",
+    "newLabel": "New criterion",
+    "newPlaceholder": "e.g. A wrong password shows an error"
+  },
+  "understand": {
+    "title": "Do we understand this?",
+    "notRevealed": "The answers were not revealed.",
+    "everyones": "Everyone’s answers:",
+    "progress_one": "{{count}} of {{total}} answered. Answers stay secret until someone reveals them.",
+    "progress_other": "{{count}} of {{total}} answered. Answers stay secret until someone reveals them.",
+    "answers": "Answers",
+    "askAgain": "Ask again",
+    "answeredOf_one": "<count>{{count}}</count> of {{total}} answered",
+    "answeredOf_other": "<count>{{count}}</count> of {{total}} answered",
+    "secret": "Answers stay secret until someone reveals them.",
+    "revealed": "Answers revealed.",
+    "noAnswers": "No answers",
+    "noAnswer": "No answer",
+    "everyone": "Everyone understands it",
+    "count": {
+      "up_one": "{{count}} understands",
+      "up_other": "{{count}} understand",
+      "sideways_one": "{{count}} partly",
+      "sideways_other": "{{count}} partly",
+      "down_one": "{{count}} not yet",
+      "down_other": "{{count}} not yet"
+    },
+    "short": {
+      "up": "Yes",
+      "sideways": "Partly",
+      "down": "Not yet"
+    },
+    "who": {
+      "sideways": "Partly: {{names}}",
+      "down": "Not yet: {{names}}"
+    },
+    "yourAnswer": "Your answer",
+    "up": "Yes, we understand it",
+    "sideways": "Partly",
+    "down": "No, not yet",
+    "whoAnswered": "Who has answered",
+    "answered": "Answered",
+    "thinking": "Thinking…",
+    "reveal": "Reveal answers"
+  },
+  "tracker": {
+    "storyTitle": "Story title",
+    "saveTitle": "Save",
+    "splitCreating": "Creating the issue",
+    "createSplits_one": "Create {{count}} new story in {{tracker}}…",
+    "createSplits_other": "Create {{count}} new stories in {{tracker}}…",
+    "createSplitsTitle": "Create the new stories in {{tracker}}",
+    "createSplitsLinked": "Each new story without an issue becomes one, which says it was split from {{key}} in {{tracker}}.",
+    "createSplitsDescription": "Each new story without an issue becomes one.",
+    "createSplitsSubmit_one": "Create {{count}} issue",
+    "createSplitsSubmit_other": "Create {{count}} issues"
+  }
+}

@@ -1,0 +1,198 @@
+{
+  "reveal": {
+    "revealed": "Votes revealed.",
+    "verdict": "{{area}}: {{rating}}."
+  },
+  "title": "Health checks",
+  "description": "Rate how the team feels about areas such as teamwork and speed, in secret, then talk about the ones that stand out.",
+  "noun": "health check",
+  "allHealthChecks": "All health checks",
+  "start": {
+    "label": "Start a health check",
+    "placeholder": "e.g. Health check, Q4",
+    "submit": "Start"
+  },
+  "list": {
+    "history": "History",
+    "archived": "Archived health checks",
+    "archivedTitle": "Archived health checks",
+    "archivedEmpty": "No archived health checks.",
+    "emptyTeam": "No health checks for this team yet.",
+    "empty": "No health checks yet. Name one above to start.",
+    "started": "Started {{date}}"
+  },
+  "ratings": {
+    "green": "Green",
+    "amber": "Amber",
+    "red": "Red"
+  },
+  "resultLine": {
+    "green": "{{votes}} green",
+    "amber": "{{votes}} amber",
+    "red": "{{votes}} red"
+  },
+  "trends": {
+    "better": "Getting better",
+    "same": "The same",
+    "worse": "Getting worse",
+    "none": "No view"
+  },
+  "noVotes": "No votes",
+  "lastTime": "Last time:",
+  "lastTimeShort": "Last time",
+  "lastTimeNamed": "Last time ({{name}})",
+  "done": "Done:",
+  "notDone": "Not done:",
+  "none": "None.",
+  "owner": "Owner",
+  "noOwner": "No owner",
+  "ownerOf": "Owner of “{{title}}”",
+  "add": "Add",
+  "restore": "Restore",
+  "participants": "People here now",
+  "reconnecting": "Connection lost. Reconnecting…",
+  "deleted": "The health check you had open was deleted.",
+  "notAvailable": {
+    "title": "Health check not available",
+    "description": "This health check does not exist, or you no longer have access to it.",
+    "back": "Back to health checks"
+  },
+  "deleteDescription": "Its votes, notes and action items are deleted too, for everyone.",
+  "archivedNotice": "This health check is archived, so nothing in it can be changed.",
+  "summary": {
+    "button": "Summary",
+    "back": "Back to discussing",
+    "title": "Summary",
+    "download": "Download Markdown",
+    "actions": "Action items"
+  },
+  "setup": {
+    "title": "Areas to rate",
+    "introSetUp": "Remove the areas you do not need and add your own, then start voting. Nobody can vote until you do.",
+    "introWaiting": "Whoever started the health check is choosing the areas. Voting opens when they start it.",
+    "green": "Green: {{text}}",
+    "red": "Red: {{text}}",
+    "remove": "Remove {{name}}",
+    "addArea": "Add area",
+    "newArea": "New area",
+    "newAreaPlaceholder": "e.g. Morale",
+    "greenLabel": "What green looks like (optional)",
+    "redLabel": "What red looks like (optional)",
+    "startVoting": "Start voting"
+  },
+  "voting": {
+    "titleVote": "Vote",
+    "titleReadOnly": "Voting",
+    "notRevealed": "The votes were not revealed.",
+    "progress": "You have voted on {{voted}} of {{total}} areas.",
+    "voters_one": "{{count}} person has voted so far.",
+    "voters_other": "{{count}} people have voted so far.",
+    "secret": "Votes are secret until someone reveals them, and nobody can see who voted what.",
+    "areaOf": "Area {{number}} of {{total}}",
+    "previous": "Previous area",
+    "next": "Next area",
+    "reveal": "Reveal votes",
+    "revealTitle": "Reveal the votes?",
+    "revealConfirm": "Everyone will see how the team voted on each area. This cannot be undone: after that, nobody can vote or change their vote.",
+    "revealDescription": "Shows everyone how the team voted on each area. Votes cannot be changed after that.",
+    "greenLooksLike": "Green looks like",
+    "redLooksLike": "Red looks like",
+    "question": "How do we feel about {{area}}?",
+    "heading": "Which way is it heading? (optional)"
+  },
+  "notes": {
+    "title": "Notes",
+    "none": "No notes.",
+    "label": "Notes",
+    "placeholder": "What was said, and what was decided.",
+    "save": "Save notes"
+  },
+  "discuss": {
+    "announce": "Now discussing",
+    "choose": "Choose an area to discuss it.",
+    "green": "Green:",
+    "red": "Red:",
+    "newAction": "New action item for {{area}}",
+    "actionPlaceholder": "e.g. Pair on reviews",
+    "areas": "Areas",
+    "areasHint": "The areas that most need talking about come first.",
+    "beingDiscussed": "(being discussed)",
+    "actions": "Action items",
+    "noActions": "None yet.",
+    "removeAction": "Remove “{{title}}”",
+    "noArea": "No area"
+  },
+  "history": {
+    "back": "All health checks",
+    "title": "Health check history",
+    "description": "How each area has gone over the past health checks, oldest first.",
+    "team": "Team",
+    "wholeOrganisation": "Whole organisation",
+    "emptyTeam": "No health checks have been revealed for this team yet.",
+    "emptyOrganisation": "No health checks have been revealed for the whole organisation yet.",
+    "listLabel": "Each area over the health checks",
+    "area": "Area",
+    "line": "{{area}}: {{steps}}.",
+    "noVotes": "{{area}}: no votes.",
+    "then": ", then ",
+    "dotTitle": "{{rating}}: {{line}}",
+    "hint": "Each dot is the colour most of the team chose. Hover a dot for the votes."
+  },
+  "areas": {
+    "deliveringValue": {
+      "name": "Delivering value",
+      "green": "We deliver great stuff. We are proud of it and our stakeholders are happy.",
+      "red": "We deliver poor stuff. We are embarrassed by it and our stakeholders are unhappy."
+    },
+    "easyToRelease": {
+      "name": "Easy to release",
+      "green": "Releasing is simple, safe and painless, and mostly automatic.",
+      "red": "Releasing is risky and painful, with lots of manual work, and takes a long time."
+    },
+    "fun": {
+      "name": "Fun",
+      "green": "We enjoy going to work and have fun working together.",
+      "red": "Work is boring and nobody looks forward to it."
+    },
+    "codebase": {
+      "name": "Health of codebase",
+      "green": "We are proud of our code. It is clean, easy to read and well tested.",
+      "red": "Our code is a mess. It is hard to change and technical debt is slowing us down."
+    },
+    "learning": {
+      "name": "Learning",
+      "green": "We are learning interesting things all the time.",
+      "red": "We never have the time or the chance to learn anything new."
+    },
+    "mission": {
+      "name": "Mission",
+      "green": "We know exactly why we are here, and we are excited about it.",
+      "red": "We have no idea why we are here, or what our work is for."
+    },
+    "pawnsOrPlayers": {
+      "name": "Pawns or players",
+      "green": "We are in control of our own destiny. We decide what to build and how.",
+      "red": "We are just pawns, with no say in what we build or how we build it."
+    },
+    "speed": {
+      "name": "Speed",
+      "green": "We get things done quickly, with no waiting or delays.",
+      "red": "Nothing ever seems to get done. We keep getting stuck or interrupted."
+    },
+    "suitableProcess": {
+      "name": "Suitable process",
+      "green": "Our way of working fits us perfectly.",
+      "red": "Our way of working gets in the way."
+    },
+    "support": {
+      "name": "Support",
+      "green": "We always get great help and support when we ask for it.",
+      "red": "We keep getting stuck because we cannot get the help and support we ask for."
+    },
+    "teamwork": {
+      "name": "Teamwork",
+      "green": "We are a great team with awesome collaboration.",
+      "red": "We are a bunch of individuals who neither know nor care what the others are doing."
+    }
+  }
+}

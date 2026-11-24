@@ -1,0 +1,234 @@
+{
+  "settings": {
+    "title": "Instance settings",
+    "description": "How this OpenSCRUM server sends email, lets people sign in, and connects to issue trackers. A setting the server's environment already has takes priority and is shown as such.",
+    "operatorDashboard": "Operator dashboard",
+    "email": {
+      "title": "Email",
+      "description": "Confirms addresses, resets passwords and sends invitations. Without it, people sign in without confirming their address."
+    },
+    "signIn": {
+      "title": "Sign-in providers",
+      "description": "Let people sign in with their Microsoft or Google work account. Register an app with the provider, add its redirect addresses, and enter its client ID and secret here."
+    },
+    "trackers": {
+      "title": "Tracker apps",
+      "description": "Show a Connect button for Linear or Jira, so people do not have to paste a token. Register an OAuth app with the tracker, add its redirect address, and enter its client ID and secret here."
+    },
+    "webhooks": {
+      "title": "Instance webhooks",
+      "description": "Tell another system, such as a Slack channel or a CRM, when an organisation is created or someone signs up. Messages name people, never their email address, and are signed with the webhook’s secret. Only instance administrators see these."
+    },
+    "publicAddress": {
+      "title": "Public address"
+    }
+  },
+  "form": {
+    "copy": "Copy",
+    "copied": "Copied",
+    "copyLabel": "Copy {{label}}",
+    "copyPrompt": "Copy this address:",
+    "fromEnvironment": "Set by the server's environment",
+    "fromEnvironmentEnding": "Set by the server's environment (ends in {{last4}})",
+    "willBeRemoved": "Will be removed when you save",
+    "secretSet": "Set. Enter a new value to replace it.",
+    "secretSetEnding": "Set, ending in {{last4}}. Enter a new value to replace it.",
+    "keep": "Keep",
+    "remove": "Remove",
+    "save": "Save",
+    "saved": "Saved. The change is in use now."
+  },
+  "email": {
+    "provider": "Send email with",
+    "providers": {
+      "none": "No email",
+      "resend": "Resend",
+      "smtp": "An SMTP server"
+    },
+    "resendKey": "Resend API key",
+    "smtpAddress": "SMTP server address",
+    "smtpHint": "Include the username and password in the address.",
+    "sendFrom": "Send from",
+    "sendTest": "Send a test email",
+    "testHint": "Sends to your own address, with the settings as saved.",
+    "testSent": "Sent to {{address}}. Check that it arrived."
+  },
+  "app": {
+    "register": "How to register the {{name}} app (opens the documentation)",
+    "redirectAddress": "Redirect address",
+    "redirectAddressNumbered": "Redirect address {{number}}",
+    "clientId": "Client ID",
+    "clientSecret": "Client secret"
+  },
+  "publicAddress": {
+    "label": "Public address",
+    "browserAddress": "Address in your browser",
+    "mismatch": "These are different. Links in emails, the redirect after signing in, and the redirect addresses for Microsoft, Google, Linear and Jira are all made from the public address, so they will take people to {{publicUrl}}, which may not be where OpenSCRUM is. To fix it, set PUBLIC_URL in the server's environment (the .env file) to {{origin}}, then restart the server.",
+    "match": "These match, so links and sign-in redirects will work.",
+    "environmentOnly": "This is set in the server's environment, as PUBLIC_URL, and cannot be changed here."
+  },
+  "operator": {
+    "title": "Operator dashboard",
+    "description": "How this install is used and how it is doing. Every figure is counted from this server's own database: nothing is sent anywhere. These are counts only. They never include story titles, cards, notes or votes, or what any one person did.",
+    "counted": "Counted {{when}}",
+    "refresh": "Refresh",
+    "never": "Never",
+    "size": {
+      "bytes_one": "{{size}} byte",
+      "bytes_other": "{{size}} bytes"
+    }
+  },
+  "headline": {
+    "title": "Headline numbers",
+    "description": "Counted by day in UTC. The trend is per day for 7 and 30 days, and per week over the last 12 weeks for all time.",
+    "periods": {
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "allTime": "All time"
+    },
+    "trend": {
+      "last7Days": "{{label}}, last 7 days, per day, oldest first: {{values}}",
+      "last30Days": "{{label}}, last 30 days, per day, oldest first: {{values}}",
+      "allTime": "{{label}}, all time, per week, oldest first: {{values}}"
+    }
+  },
+  "metrics": {
+    "organisations": {
+      "label": "Organisations",
+      "hint": "Organisations created"
+    },
+    "people": {
+      "label": "People",
+      "hint": "People who joined an organisation"
+    },
+    "signUps": {
+      "label": "New sign-ups",
+      "hint": "Accounts created"
+    },
+    "activeOrganisations": {
+      "label": "Active organisations",
+      "hint": "Organisations that held at least one meeting"
+    },
+    "meetings": {
+      "label": "Meetings held",
+      "hint": "Planning poker, refinement, retrospectives and health checks"
+    }
+  },
+  "meetings": {
+    "title": "Meetings by type",
+    "description": "Meetings created each week over the last 12 weeks, weeks starting on Monday.",
+    "types": {
+      "planning": "Planning poker",
+      "refinement": "Refinement",
+      "retrospective": "Retrospectives",
+      "health-check": "Health checks"
+    }
+  },
+  "features": {
+    "title": "Feature use",
+    "description_one": "Whether the {{total}} organisation uses each feature.",
+    "description_other": "How many of the {{total}} organisations use each feature.",
+    "items": {
+      "teams": "Teams",
+      "guest-links": "Guest links on planning sessions",
+      "tracker-jira-cloud": "Jira Cloud connected",
+      "tracker-jira-data-center": "Jira Data Center connected",
+      "tracker-linear": "Linear connected",
+      "write-back-on": "Estimate write-back turned on",
+      "estimates-written": "Estimates written to a tracker",
+      "actions-sent": "Action items sent to a tracker",
+      "api-tokens": "API tokens",
+      "webhooks": "Webhooks"
+    }
+  },
+  "funnel": {
+    "title": "Sign-up funnel",
+    "description": "What became of the people who signed up in a period. Each step is out of everyone who signed up.",
+    "signUpsIn": "Sign-ups in",
+    "periods": {
+      "7": "The last 7 days",
+      "30": "The last 30 days",
+      "90": "The last 90 days",
+      "all": "All time"
+    },
+    "steps": {
+      "signed-up": "Signed up",
+      "confirmed": "Confirmed their email",
+      "in-organisation": "In an organisation",
+      "first-meeting": "Held a first meeting",
+      "second-week": "Held a meeting in a second week"
+    }
+  },
+  "health": {
+    "title": "Health",
+    "description": "Whether the install is working, and what needs looking at.",
+    "email": "Email",
+    "noProvider": "None set up",
+    "sentFrom": "from {{sender}}",
+    "lastSent": "Last email sent",
+    "sinceStart": "Since this server started.",
+    "lastError": "Last email error",
+    "noError": "None since this server started",
+    "webhooksFailing": "Webhooks failing now",
+    "webhooksTurnedOff": "Webhooks turned off after failing",
+    "trackersToReconnect": "Tracker connections to connect again",
+    "databaseSize": "Database size",
+    "version": "App version",
+    "versionNotSet": "Not set",
+    "serverInstances": "Server instances with people in a meeting",
+    "jobs": {
+      "title": "Scheduled jobs",
+      "none": "No job has run since this was added.",
+      "caption": "The latest run of each scheduled job",
+      "job": "Job",
+      "lastRun": "Last run",
+      "outcome": "Outcome",
+      "wentWell": "Went well",
+      "failed": "Failed: {{error}}"
+    }
+  },
+  "errors": {
+    "title": "Recent errors",
+    "description": "Errors the server answered with, and errors people's browsers reported, over the last 7 days. Each is kept for 30 days. <a>What is recorded, and what never is</a>",
+    "none": "No errors were recorded in the last 7 days.",
+    "sources": {
+      "server": "Server",
+      "browser": "Browser"
+    },
+    "times_one": "{{total}} time",
+    "times_other": "{{total}} times",
+    "seen": "First seen {{first}}, last seen {{last}}",
+    "route": "On {{route}}",
+    "release": "Release {{release}}",
+    "latestStack": "The latest stack",
+    "noStack": "No stack was recorded."
+  },
+  "organisations": {
+    "title": "Organisations",
+    "description": "Names and sizes only. Nothing about what an organisation does in its meetings.",
+    "searchLabel": "Search organisations by name",
+    "searchPlaceholder": "Search by name",
+    "columns": {
+      "name": "Name",
+      "createdAt": "Created",
+      "members": "Members",
+      "lastMeetingAt": "Last meeting"
+    },
+    "noMatch": "No organisation matches.",
+    "pagesLabel": "Pages of organisations",
+    "pageSummary_one": "Page {{page}} of {{lastPage}}, {{total}} organisation",
+    "pageSummary_other": "Page {{page}} of {{lastPage}}, {{total}} organisations",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "charts": {
+    "total": "{{total}} in all",
+    "summary_one": "{{title}}: {{total}} in the last week. The table below has each week.",
+    "summary_other": "{{title}}: {{total}} in the last {{count}} weeks. The table below has each week.",
+    "showFigures": "Show the figures",
+    "byWeek": "{{title}} by week",
+    "weekStarting": "Week starting",
+    "meetings": "Meetings",
+    "shareOfSignUps": "({{share}} of sign-ups)"
+  }
+}

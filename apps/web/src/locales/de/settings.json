@@ -1,0 +1,241 @@
+{
+  "places": {
+    "label": "Abschnitte",
+    "jump": "Zu Abschnitt springen"
+  },
+  "save": "Speichern",
+  "undo": "Rückgängig",
+  "delete": "Löschen",
+  "revoke": "Widerrufen",
+  "copy": "Kopieren",
+  "copied": "Kopiert",
+  "copiedIt": "Ich habe es kopiert",
+  "disconnect": "Trennen",
+  "connected": "Verbunden",
+  "notConnected": "Nicht verbunden",
+  "connectedTo": "Verbunden mit {{label}}",
+  "off": "Aus",
+  "page": {
+    "descriptionConnections": "Womit {{name}} verbunden ist.",
+    "personal": "Ihr eigenes Design und Ihre Sprache finden Sie unter <a>Konto</a>.",
+    "title": "Einstellungen",
+    "descriptionManage": "Wie {{name}} aussieht, wie sich die Mitglieder anmelden und womit die Organisation verbunden ist.",
+    "descriptionMember": "Ihre Einstellungen."
+  },
+  "accent": {
+    "title": "Akzentfarbe",
+    "description": "Die Farbe Ihrer Organisation für Schaltflächen, Links und Hervorhebungen, für alle Mitglieder. Sehr helle oder sehr dunkle Farben werden leicht angepasst, damit sie lesbar bleiben.",
+    "suggested": "Vorgeschlagene Farben",
+    "custom": "Oder wählen Sie eine beliebige Farbe",
+    "save": "Farbe speichern",
+    "presets": {
+      "indigo": "Indigo",
+      "blue": "Blau",
+      "teal": "Petrol",
+      "green": "Grün",
+      "amber": "Bernstein",
+      "orange": "Orange",
+      "rose": "Rosé",
+      "purple": "Violett"
+    }
+  },
+  "cards": {
+    "title": "Planning-Poker-Karten",
+    "description": "Die Karten, mit denen neue Sitzungen beginnen. Wer eine Sitzung startet, kann andere wählen, und sie lassen sich während der Sitzung ändern.",
+    "save": "Karten speichern"
+  },
+  "retroBoard": {
+    "title": "Retrospektiven-Board",
+    "description": "Das Board, mit dem neue Retrospektiven beginnen. Wer eine startet, kann ein anderes wählen oder eigene Spalten eingeben.",
+    "label": "Retrospektiven-Board"
+  },
+  "retroTemplates": {
+    "went-well": "Lief gut / Verbesserungswürdig / Ideen",
+    "start-stop-continue": "Beginnen / Aufhören / Weitermachen",
+    "mad-sad-glad": "Wütend / Traurig / Froh",
+    "4ls": "4Ls: Gemocht / Gelernt / Gefehlt / Ersehnt",
+    "sailboat": "Segelboot: Wind / Anker / Felsen / Insel"
+  },
+  "guestLinks": {
+    "title": "Gastlinks",
+    "description": "Wer eine Planning-Poker-Sitzung startet, sowie Eigentümer und Administratoren können einen Link aktivieren, über den Personen nur mit einem Namen und ohne Konto teilnehmen können. Gäste können abstimmen und die Stories der Sitzung sehen, einschließlich der darin angezeigten Tracker-Details, sonst nichts.",
+    "label": "Gastlinks erlauben",
+    "offTitle": "Gastlinks ausschalten?",
+    "offConfirm": "Alle Gastlinks in der Organisation funktionieren nicht mehr. Alle Gäste, die über einen davon beigetreten sind, werden aus ihrer Sitzung entfernt, und ihre Stimmen mit ihnen. Wenn Sie Gastlinks wieder einschalten, kommen sie nicht zurück.",
+    "offLabel": "Gastlinks ausschalten",
+    "onHint": "Wenn Sie dies ausschalten, werden alle Gastlinks in der Organisation deaktiviert und die Gäste, die darüber beigetreten sind, entfernt.",
+    "offHint": "Gastlinks sind ausgeschaltet, daher kann man Sitzungen nicht ohne Konto beitreten."
+  },
+  "theme": {
+    "title": "Ihr Design",
+    "description": "Dunkel ist die Voreinstellung. Diese Wahl gilt nur für Sie und wird in diesem Browser gespeichert.",
+    "label": "Design",
+    "dark": "Dunkel",
+    "light": "Hell"
+  },
+  "retention": {
+    "title": "Meetings aufbewahren",
+    "description": "Retrospektiven-Karten enthalten offenes Feedback, und importierte Stories übernehmen Beschreibungen aus Tickets. Legen Sie fest, wie lange Ihre Organisation ihre Meetings aufbewahrt. Ist die Funktion aus, wird nie etwas gelöscht.",
+    "enable": "Meetings löschen, die sich eine Zeit lang nicht geändert haben",
+    "after": "Meetings löschen, die sich seit mehr als dieser Zeit nicht geändert haben:",
+    "days_one": "{{count}} Tag",
+    "days_other": "{{count}} Tage",
+    "anotherNumber": "Andere Anzahl von Tagen",
+    "numberOfDays": "Anzahl der Tage",
+    "atLeast_one": "Mindestens {{count}}.",
+    "atLeast_other": "Mindestens {{count}}.",
+    "skeleton": "Gerüst behalten",
+    "skeletonHint": "Name und Datum jedes Meetings sowie die vereinbarten Schätzungen seiner Stories bleiben erhalten, damit Velocity und Trends weiter funktionieren. Der Rest wird gelöscht.",
+    "describeDelete_one": "Planning-Sessions, Retrospektiven und Refinement-Meetings, die seit mehr als {{count}} Tag niemand geändert hat, werden einmal täglich gelöscht, samt aller Stories, Stimmen, Karten, Notizen und Antworten. Offene Maßnahmen, die die nächste Retrospektive noch anzeigt, bleiben erhalten, bis auch sie alt ist.",
+    "describeDelete_other": "Planning-Sessions, Retrospektiven und Refinement-Meetings, die seit mehr als {{count}} Tagen niemand geändert hat, werden einmal täglich gelöscht, samt aller Stories, Stimmen, Karten, Notizen und Antworten. Offene Maßnahmen, die die nächste Retrospektive noch anzeigt, bleiben erhalten, bis auch sie alt ist.",
+    "describeSkeleton_one": "Planning-Sessions, Retrospektiven und Refinement-Meetings, die seit mehr als {{count}} Tag niemand geändert hat, werden einmal täglich geleert. Name und Datum bleiben erhalten, ebenso die vereinbarten Schätzungen ihrer Stories. Alles andere entfällt: Story-Details, Stimmen und wer sie abgegeben hat, Karten, Notizen, Antworten und Maßnahmen. Offene Maßnahmen, die die nächste Retrospektive noch anzeigt, bleiben erhalten.",
+    "describeSkeleton_other": "Planning-Sessions, Retrospektiven und Refinement-Meetings, die seit mehr als {{count}} Tagen niemand geändert hat, werden einmal täglich geleert. Name und Datum bleiben erhalten, ebenso die vereinbarten Schätzungen ihrer Stories. Alles andere entfällt: Story-Details, Stimmen und wer sie abgegeben hat, Karten, Notizen, Antworten und Maßnahmen. Offene Maßnahmen, die die nächste Retrospektive noch anzeigt, bleiben erhalten.",
+    "nextCleanUp": "Die nächste Bereinigung ist am {{when}}.",
+    "dailyCleanUp": "Die Bereinigung läuft einmal täglich.",
+    "confirmDeleteTitle_one": "{{count}} Meeting löschen?",
+    "confirmDeleteTitle_other": "{{count}} Meetings löschen?",
+    "confirmEmptyTitle_one": "{{count}} Meeting leeren?",
+    "confirmEmptyTitle_other": "{{count}} Meetings leeren?",
+    "confirmDeleteDescription_one": "{{count}} Meeting hat sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung wird es samt allem Inhalt gelöscht. Das lässt sich nicht rückgängig machen.",
+    "confirmDeleteDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung werden sie samt allem Inhalt gelöscht. Das lässt sich nicht rückgängig machen.",
+    "confirmEmptyDescription_one": "{{count}} Meeting hat sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen.",
+    "confirmEmptyDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen."
+  },
+  "trackers": {
+    "loadFailed": "Die Tracker konnten nicht geladen werden.",
+    "title": "Issue-Tracker",
+    "descriptionManage": "Verbinden Sie Jira oder Linear, um Issues als Stories in Planning Poker zu importieren.",
+    "descriptionMember": "Issues aus diesen Trackern können als Stories in Planning Poker importiert werden.",
+    "disconnectTitle": "{{name}} trennen?",
+    "disconnectDescription": "Stories, die bereits importiert wurden, bleiben mit ihren Links erhalten.",
+    "sendEstimatesTo": "Vereinbarte Schätzungen an {{name}} senden",
+    "sending": {
+      "off": "Schätzungen nicht senden",
+      "manual": "Senden, wenn jemand es auswählt",
+      "automatic": "Senden, sobald eine Schätzung gespeichert wird"
+    },
+    "sendingNote": {
+      "jira": {
+        "oauth": "OpenSCRUM ändert nur die Story Points des Issues, und nur bei Stories, die aus {{name}} importiert wurden.",
+        "token": "Erfordert ein Token, mit dem sich Issues in {{name}} bearbeiten lassen. OpenSCRUM ändert nur die Story Points des Issues, und nur bei Stories, die aus {{name}} importiert wurden."
+      },
+      "linear": {
+        "oauth": "OpenSCRUM ändert nur die Schätzung des Issues, und nur bei Stories, die aus {{name}} importiert wurden.",
+        "token": "Erfordert einen Schlüssel, mit dem sich Issues in {{name}} bearbeiten lassen. OpenSCRUM ändert nur die Schätzung des Issues, und nur bei Stories, die aus {{name}} importiert wurden."
+      }
+    },
+    "connectAgainNote": "Um vereinbarte Schätzungen an {{name}} zu senden, verbinden Sie sich erneut und erlauben Sie OpenSCRUM, Issues zu ändern.",
+    "connectAgain": "Erneut verbinden, um Schätzungen zu senden",
+    "outcome": {
+      "connected": "{{name}} ist verbunden.",
+      "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
+      "notAdmin": "Nur ein Eigentümer oder Administrator kann {{name}} verbinden.",
+      "noSite": "Dieses Atlassian-Konto hat auf keine Jira-Cloud-Site Zugriff. Melden Sie sich mit einem Konto an, das Zugriff hat.",
+      "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
+    },
+    "pasteInstead": "Oder fügen Sie stattdessen ein Token ein.",
+    "connect": "{{name}} verbinden",
+    "connectWith": "Mit {{name}} verbinden",
+    "jiraEdition": "Jira-Edition",
+    "jiraAddress": "Jira-Adresse",
+    "jiraAddressHint": "Die Adresse, unter der Sie Jira öffnen. Geben Sie einen eventuellen Pfad mit an, zum Beispiel https://intranet.example.com/jira.",
+    "personalAccessToken": "Persönliches Zugriffstoken",
+    "personalAccessTokenHint": "Erstellen Sie eines in Jira unter Ihrem Profil, bei „Personal Access Tokens“. Alle Mitglieder Ihrer Organisation können dann die Issues importieren, die dieses Konto sehen kann.",
+    "jiraEmail": "Ihre Jira-E-Mail-Adresse",
+    "apiToken": "API-Token",
+    "apiTokenHint": "Erstellen Sie ein Token in Ihren <a>Atlassian-Kontoeinstellungen</a>. Alle Mitglieder Ihrer Organisation können dann die Issues importieren, die dieses Konto sehen kann.",
+    "apiKey": "API-Schlüssel",
+    "apiKeyHint": "Erstellen Sie einen persönlichen API-Schlüssel in den Linear-Einstellungen unter „Security & access“. Alle Mitglieder Ihrer Organisation können dann die Issues importieren, die dieses Konto sehen kann.",
+    "signInExpired": "Diese Anmeldung ist abgelaufen. Verbinden Sie Jira erneut.",
+    "jiraSite": "Jira-Site"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "description": "Informieren Sie ein anderes System, wenn hier etwas passiert, etwa wenn eine Planning-Sitzung endet oder eine Maßnahme vereinbart wird. Jede Nachricht wird mit dem Geheimnis des Webhooks signiert.",
+    "copySecret": "Kopieren Sie das Signaturgeheimnis jetzt. Es wird nicht noch einmal angezeigt. Damit prüfen Sie, ob eine Nachricht von OpenSCRUM stammt.",
+    "address": "Adresse",
+    "addressHint": "Wohin OpenSCRUM die Nachrichten sendet. Sie muss mit https:// beginnen.",
+    "events": "Ereignisse",
+    "eventNames": {
+      "organisation_created": "Eine Organisation wird erstellt",
+      "user_signed_up": "Jemand registriert sich, sobald die Adresse bestätigt ist, wo das verlangt wird",
+      "meeting_created": "Ein Meeting wird gestartet",
+      "meeting_archived": "Ein Meeting wird archiviert",
+      "meeting_revealed": "Ein asynchrones Meeting wird aufgedeckt, zur Endzeit oder früher",
+      "estimate_agreed": "Eine Schätzung wird im Planning Poker vereinbart",
+      "action_item_created": "Eine Maßnahme wird in einer Retrospektive oder einem Health Check hinzugefügt",
+      "refinement_outcome_recorded": "Das Ergebnis einer Story wird im Refinement festgehalten"
+    },
+    "add": "Webhook hinzufügen",
+    "lastDeliveries": "Letzte Zustellungen",
+    "sendTest": "Testereignis senden",
+    "nothingSent": "Es wurde noch nichts gesendet.",
+    "status": {
+      "delivered": "Zugestellt",
+      "pending": "Wartet auf erneuten Versuch",
+      "failed": "Fehlgeschlagen"
+    },
+    "tries_one": "{{count}} Versuch",
+    "tries_other": "{{count}} Versuche",
+    "nextTry": "Nächster Versuch {{when}}",
+    "redeliver": "Erneut zustellen",
+    "secretAndAdded": "Geheimnis <code>{{hint}}</code> · Hinzugefügt {{when}}",
+    "enabled": "Aktiviert",
+    "failingSince": "Zustellungen schlagen seit {{when}} fehl. Der Webhook wird ausgeschaltet, wenn sie 3 Tage lang fehlschlagen.",
+    "edit": "Bearbeiten",
+    "deliveries": "Zustellungen",
+    "hideDeliveries": "Zustellungen ausblenden",
+    "newSecretTitle": "Neues Signaturgeheimnis erstellen?",
+    "newSecretDescription": "Das aktuelle Geheimnis funktioniert sofort nicht mehr. Aktualisieren Sie alles, was die Signatur prüft, bevor die nächste Nachricht eintrifft.",
+    "newSecret": "Neues Geheimnis",
+    "deleteTitle": "Diesen Webhook löschen?",
+    "deleteDescription": "Es wird nichts mehr an ihn gesendet, und das Zustellungsprotokoll wird gelöscht. Das lässt sich nicht rückgängig machen."
+  },
+  "apiTokens": {
+    "title": "API-Tokens",
+    "description": "Mit einem Token kann ein Skript in dieser Organisation in Ihrem Namen handeln, mit allem, was Sie selbst dürfen. Behandeln Sie es wie ein Passwort.",
+    "organisationDescription": "Die persönlichen API-Tokens, die Mitglieder in dieser Organisation erstellt haben. Widerrufen Sie alle, die Sie nicht kennen oder die niemand mehr braucht.",
+    "none": "Bisher hat niemand ein Token erstellt.",
+    "scopes": {
+      "read": "Nur lesen",
+      "write": "Lesen und schreiben"
+    },
+    "expiries": {
+      "never": "Nie",
+      "in30Days": "In 30 Tagen",
+      "in90Days": "In 90 Tagen",
+      "inAYear": "In einem Jahr"
+    },
+    "expired": "Abgelaufen",
+    "lastUsed": "Zuletzt verwendet {{when}}",
+    "neverUsed": "Nie verwendet",
+    "expires": "Läuft ab {{when}}",
+    "revokeTitle": "„{{name}}“ widerrufen?",
+    "revokeDescription": "Alles, was dieses Token verwendet, funktioniert sofort nicht mehr. Das lässt sich nicht rückgängig machen.",
+    "copyToken": "Kopieren Sie Ihr neues Token jetzt. Es wird nicht noch einmal angezeigt.",
+    "nameHint": "Wofür es gedacht ist, zum Beispiel „CI“.",
+    "whatItCanDo": "Was es darf",
+    "expiresLabel": "Läuft ab",
+    "create": "Token erstellen"
+  },
+  "signIn": {
+    "title": "Anmeldung",
+    "description": "Verbinden Sie das Microsoft Entra ID oder den Google Workspace Ihrer Organisation. Alle mit einer Adresse in den bestätigten Domains melden sich dann damit an, statt mit einem Passwort.",
+    "signsInWith": "Anmeldung mit {{provider}}",
+    "disconnectTitle": "{{name}} trennen?",
+    "disconnectDescription": "Personen in diesen Domains melden sich wieder mit einem Passwort an. Wer nie eines festgelegt hat, muss es zurücksetzen, wozu der E-Mail-Versand eingerichtet sein muss.",
+    "connectNote": "Sie melden sich bei {{provider}} als Administrator Ihres {{name}} an, damit OpenSCRUM dessen bestätigte Domains lesen kann.",
+    "connect": "{{name}} verbinden",
+    "outcome": {
+      "connected": "{{name}} ist verbunden.",
+      "connectedDomains": "{{name}} ist verbunden. Personen unter {{domains}} melden sich jetzt mit {{provider}} an.",
+      "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
+      "notAdmin": "Nur ein Administrator Ihres {{name}} kann es verbinden. Melden Sie sich bei {{provider}} mit einem Administratorkonto an.",
+      "noDomains": "Ihr {{name}} hat keine bestätigten Domains, daher gibt es niemanden, der dorthin weitergeleitet werden könnte.",
+      "tenantTaken": "Dieser {{name}} ist bereits mit einer anderen OpenSCRUM-Organisation verbunden.",
+      "domainTaken": "{{domain}} gehört bereits zu einer anderen Anmeldeverbindung, daher konnte {{name}} nicht verbunden werden.",
+      "aDomainTaken": "Eine seiner Domains gehört bereits zu einer anderen Anmeldeverbindung, daher konnte {{name}} nicht verbunden werden.",
+      "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
+    }
+  }
+}

@@ -1,0 +1,132 @@
+{
+  "title": "Team",
+  "description": "Everyone in {{organisation}}.",
+  "people_one": "{{count}} person",
+  "people_other": "{{count}} people",
+  "wholeOrganisation": "Whole organisation",
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "member": "Member",
+    "teamAdmin": "Team admin"
+  },
+  "members": {
+    "title": "Members",
+    "roleFor": "Role for {{name}}",
+    "makeOwner": "Make owner",
+    "makeOwnerTitle": "Make {{name}} the owner?",
+    "makeOwnerDescription": "{{name}} becomes the owner of {{organisation}}, and you become an admin. Only an owner can hand ownership on, so you cannot undo this yourself.",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeDescription": "They will lose access to {{organisation}} straight away. Their account is kept, and you can invite them again later."
+  },
+  "invite": {
+    "title": "Invite someone",
+    "descriptionEmail": "We email them a link to join. You can also copy the link and share it yourself. Links expire after 48 hours.",
+    "descriptionLink": "Create an invitation, then share its link yourself. Links expire after 48 hours.",
+    "send": "Send invitation",
+    "create": "Create invitation",
+    "waiting": "Waiting to be accepted",
+    "cancelFor": "Cancel invitation for {{email}}",
+    "copyLink": "Copy link",
+    "copied": "Copied",
+    "copyLinkFor": "Copy invitation link for {{email}}",
+    "copyPrompt": "Copy this invitation link:"
+  },
+  "picker": {
+    "team": "Team"
+  },
+  "filter": {
+    "label": "Show meetings of",
+    "all": "All teams",
+    "mine": "My teams"
+  },
+  "meeting": {
+    "organisation": "Organisation",
+    "menuFor": "Options for {{name}}",
+    "changeTeam": "Move to team",
+    "teamFor": "Team for {{name}}"
+  },
+  "teams": {
+    "title": "Teams",
+    "description": "Larger organisations can group planning, refinement and retrospectives by SCRUM team. Everyone in the organisation can still see and join every meeting.",
+    "empty": "Nobody is in this team yet.",
+    "roleOf": "Role of {{person}} in {{team}}",
+    "removeFrom": "Remove {{person}} from {{team}}",
+    "addTo": "Add someone to {{team}}",
+    "addSomeone": "Add someone…",
+    "add": "Add",
+    "settingsLink": "<a>Team settings</a><muted> for the cards, retrospective board, votes and issue tracker the team starts with.</muted>",
+    "key": "Key",
+    "keyOptional": "Key (optional)",
+    "save": "Save",
+    "rename": "Rename",
+    "delete": "Delete team",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "The team's planning sessions, retrospectives and refinement meetings are kept, and become meetings of the whole organisation of {{organisation}}.",
+    "name": "Team name",
+    "namePlaceholder": "e.g. Web",
+    "create": "Create team"
+  },
+  "settings": {
+    "issueTypesFailed": "The issue types could not be loaded.",
+    "title": "{{name}} settings",
+    "description": "Anything left on the organisation's default follows it when it changes. Changing a setting here never changes meetings that already exist.",
+    "back": "Back to the team",
+    "useDefault": "Use the organisation's default",
+    "useDefaultWith": "Use the organisation's default ({{organisation}})",
+    "chooseForTeam": "Choose for this team",
+    "cards": {
+      "title": "Planning poker cards",
+      "description": "The cards the team's new planning sessions start with. Whoever starts a session can still choose others for it."
+    },
+    "board": {
+      "title": "Retrospective board",
+      "description": "The board the team's new retrospectives start with. Whoever starts a retrospective can still choose another.",
+      "label": "Board for the team"
+    },
+    "votes": {
+      "title": "Votes per person",
+      "description": "How many votes each person has in the team's new retrospectives.",
+      "label": "Votes per person for the team"
+    },
+    "trackers": {
+      "title": "Issue trackers",
+      "description": "Where the team imports stories from and sends retrospective action items. It uses the organisation's connection; only the place in it is the team's own."
+    },
+    "trackerPlace_project": "{{name}} project",
+    "trackerPlace_team": "{{name}} team",
+    "trackerGone_project": "The project this team chose no longer exists in {{name}}, so the organisation's default is used. Choose another, or leave it on the organisation's default.",
+    "trackerGone_team": "The team this team chose no longer exists in {{name}}, so the organisation's default is used. Choose another, or leave it on the organisation's default.",
+    "issueType": "Issue type for action items",
+    "issueTypeNotChosen": "Not chosen: action items go to the organisation's default",
+    "save": "Save settings",
+    "saved": "Saved. Meetings that already exist are unchanged."
+  },
+  "import": {
+    "title": "Import people",
+    "description": "Add people from your connected directory as members. They sign in with it, so they need no password or invitation.",
+    "explanation": "You sign in at the provider as an administrator, so OpenSCRUM can read who is in the directory. Only people at your organisation's connected domains are listed.",
+    "importFrom": "Import from {{name}}",
+    "yourDirectory": "your directory",
+    "added_one": "Added {{count}} person.",
+    "added_other": "Added {{count}} people.",
+    "failed": "Importing from {{name}} did not work. Try again.",
+    "reasons": {
+      "cancelled": "Importing from {{name}} was cancelled.",
+      "not_admin": "Only an administrator of your {{name}} can import people from it. Sign in with an administrator account.",
+      "wrong_tenant": "You signed in to a different {{name}} from the one connected to this organisation."
+    },
+    "chooseDescription": "Choose whom to add as members. People already in the organisation are ticked.",
+    "nobodyInDirectory": "Nobody in your {{name}} has an address at your organisation's connected domains.",
+    "search": "Search names and addresses",
+    "showing": "Showing {{shown}} of {{total}}. Search to find others.",
+    "clearThese": "Clear these",
+    "chooseAll": "Choose all of these",
+    "nobodyMatches": "Nobody matches.",
+    "alreadyMember": " · already a member",
+    "addNone": "Add people",
+    "add_one": "Add {{count}} person",
+    "add_other": "Add {{count}} people"
+  }
+}

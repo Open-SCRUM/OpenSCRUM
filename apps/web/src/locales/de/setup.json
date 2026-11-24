@@ -1,0 +1,59 @@
+{
+  "brand": "OpenSCRUM einrichten",
+  "stepLabel": "Schritt {{number}}: {{title}}",
+  "steps": {
+    "code": "Einrichtungscode",
+    "account": "Ihr Konto",
+    "address": "Öffentliche Adresse",
+    "email": "E-Mail",
+    "signIn": "Anmeldung mit Microsoft oder Google",
+    "trackers": "Jira- und Linear-Apps",
+    "done": "Fertig"
+  },
+  "code": {
+    "title": "Willkommen bei OpenSCRUM",
+    "description": "Das dauert nur wenige Minuten. Weisen Sie zunächst nach, dass Sie die Person sind, die diesen Server gestartet hat.",
+    "intro": "Beim Start hat der Server einen Einrichtungscode in sein Protokoll geschrieben, in einer Zeile, die mit „Setup code:“ beginnt. Um ihn zu sehen, führen Sie <command>docker compose logs app</command> auf dem Server aus. Er sieht so aus: 4F7K-92QD. Er funktioniert nur, bis das erste Konto existiert, und ein Neustart des Servers erzeugt einen neuen.",
+    "field": "Einrichtungscode"
+  },
+  "account": {
+    "operatorTitle": "Ihr Betreiberkonto",
+    "title": "Ihr Konto und Ihre Organisation",
+    "operatorDescription": "Dieses Konto betreibt den Server und kann dessen Einstellungen ändern. Verwenden Sie eine Adresse aus INSTANCE_ADMIN_EMAILS. Wer sich später registriert, erstellt eine eigene Organisation.",
+    "description": "Sie werden Inhaber Ihrer Organisation und können die Einstellungen des Servers ändern. Alle anderen treten per Einladung bei.",
+    "submit": "Konto erstellen",
+    "name": "Ihr Name",
+    "organisation": "Name der Organisation"
+  },
+  "address": {
+    "title": "Öffentliche Adresse",
+    "description": "Die Adresse, unter der Personen OpenSCRUM öffnen. Links in E-Mails und die Weiterleitungen bei der Anmeldung werden daraus gebildet."
+  },
+  "email": {
+    "title": "E-Mail (optional)",
+    "description": "Mit E-Mail können Personen ein vergessenes Passwort zurücksetzen, ihre E-Mail-Adresse bestätigen und Einladungen per E-Mail erhalten. Ohne E-Mail funktioniert OpenSCRUM trotzdem: Sie geben Einladungslinks selbst weiter."
+  },
+  "signIn": {
+    "title": "Anmeldung mit Microsoft oder Google (optional)",
+    "description": "Lassen Sie Personen sich mit ihrem Microsoft- oder Google-Arbeitskonto anmelden. Passwörter funktionieren immer, daher können Sie das bedenkenlos überspringen."
+  },
+  "trackers": {
+    "title": "Jira- und Linear-Apps (optional)",
+    "description": "Diese fügen eine Schaltfläche „Verbinden“ für Jira und Linear hinzu. Das Verbinden mit einem Token funktioniert immer, daher können Sie das bedenkenlos überspringen."
+  },
+  "done": {
+    "title": "OpenSCRUM ist bereit",
+    "description": "Hier sehen Sie, was eingerichtet ist. Alles, was Sie übersprungen haben, können Sie später in den Instanzeinstellungen nachholen.",
+    "inviteTeam": "Team einladen",
+    "startPlanning": "Planungssitzung starten",
+    "openInstanceSettings": "Instanzeinstellungen öffnen"
+  },
+  "checklist": {
+    "set": "Eingerichtet",
+    "environment": "In der Umgebung des Servers eingerichtet",
+    "skipped": "Übersprungen. Sie können es später einrichten.",
+    "setUp": "Einrichten",
+    "change": "Ändern"
+  },
+  "notNow": "Jetzt nicht"
+}

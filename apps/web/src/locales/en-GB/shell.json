@@ -1,0 +1,28 @@
+{
+  "mainNavigation": "Main",
+  "nav": {
+    "home": "Home",
+    "planning": "Planning",
+    "refinement": "Refinement",
+    "retrospectives": "Retrospectives",
+    "healthChecks": "Health checks",
+    "standups": "Stand-ups",
+    "capacity": "Capacity",
+    "team": "Team",
+    "settings": "Settings"
+  },
+  "userMenu": {
+    "button": "{{name}}, your account",
+    "account": "Account",
+    "instanceSettings": "Instance settings",
+    "operatorDashboard": "Operator dashboard",
+    "switchToLight": "Switch to light theme",
+    "switchToDark": "Switch to dark theme",
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "support": "Contact support"
+  },
+  "meetingBar": {
+    "breadcrumb": "Where you are"
+  }
+}

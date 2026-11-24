@@ -1,0 +1,1008 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { RETRO_TEMPLATES, SESSION_DELETED_CLOSE_CODE, type RetrospectiveState } from '@openscrum/shared';
+import {
+  activeOrganisation,
+  createOrganisation,
+  db,
+  hosted,
+  organisationWithMember,
+  selfHosted,
+  signUp,
+  sql,
+  visitor,
+  type Visitor,
+} from './testing.ts';
+
+const base = '/api/retrospectives';
+
+/** Starts a retrospective and returns its id. */
+async function start(call: Visitor, body: object = { name: 'Sprint 12' }) {
+  const response = await call('POST', base, body);
+  assert.equal(response.statusCode, 200);
+  return response.json().id as string;
+}
+
+const stateFor = async (call: Visitor, id: string) =>
+  (await call('GET', `${base}/${id}`)).json() as RetrospectiveState;
+
+const act = (call: Visitor, id: string, path: string, body?: object) =>
+  call('POST', `${base}/${id}/${path}`, body);
+
+const write = (call: Visitor, id: string, text: string, column = 'went-well') =>
+  act(call, id, 'cards', { column, text });
+
+const userIdOf = async (call: Visitor) =>
+  (await call('GET', '/api/auth/get-session')).json().user.id as string;
+
+/** Moves a retrospective on to `phase`, one step at a time. */
+async function moveTo(call: Visitor, id: string, phase: 'group' | 'vote' | 'discuss') {
+  const steps = ['write', 'group', 'vote', 'discuss'];
+  const current = (await stateFor(call, id)).phase;
+  for (const from of steps.slice(steps.indexOf(current), steps.indexOf(phase))) {
+    assert.equal((await act(call, id, 'next', { from })).statusCode, 204);
+  }
+}
+
+/** Someone signed in to an organisation of their own. */
+async function outsider() {
+  const call = visitor(hosted);
+  await signUp(call, 'outsider@example.com');
+  await createOrganisation(call, 'Other');
+  return call;
+}
+
+describe('retrospectives', () => {
+  test('a new retrospective starts with writing and is listed newest first', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    await start(owner, { name: 'Sprint 11' });
+    const id = await start(member, { name: 'Sprint 12' });
+
+    const state = await stateFor(owner, id);
+    assert.equal(state.name, 'Sprint 12');
+    assert.equal(state.phase, 'write');
+    assert.equal(state.votesPerPerson, 3);
+    assert.equal(state.votesLeft, 3);
+    assert.deepEqual(state.cards, []);
+
+    const listed = (await owner('GET', base)).json();
+    assert.deepEqual(
+      listed.map((retrospective: { name: string }) => retrospective.name),
+      ['Sprint 12', 'Sprint 11'],
+    );
+    assert.equal((await owner('POST', base, { name: ' ' })).statusCode, 400);
+  });
+
+  test('cards are hidden from everyone else until they are revealed', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Standups were short');
+    await write(member, id, 'Too many meetings', 'to-improve');
+
+    // Each person sees only their own cards, and only a count of the others'.
+    const ownersView = await stateFor(owner, id);
+    assert.deepEqual(
+      ownersView.cards.map((card) => [card.text, card.mine]),
+      [['Standups were short', true]],
+    );
+    assert.equal(ownersView.hiddenCards, 1);
+    // The hidden card's text is nowhere in what the server sends.
+    assert.ok(!JSON.stringify(ownersView).includes('Too many meetings'));
+    const membersView = await stateFor(member, id);
+    assert.deepEqual(
+      membersView.cards.map((card) => card.text),
+      ['Too many meetings'],
+    );
+
+    // A card has to be for one of the board's columns.
+    assert.equal((await write(owner, id, 'Hm', 'nope')).statusCode, 400);
+
+    // Anyone can reveal. Afterwards everyone sees every card but not who wrote it.
+    assert.equal((await act(member, id, 'next', { from: 'write' })).statusCode, 204);
+    for (const call of [owner, member]) {
+      const state = await stateFor(call, id);
+      assert.equal(state.phase, 'group');
+      assert.equal(state.hiddenCards, 0);
+      assert.deepEqual(state.cards.map((card) => card.text).sort(), [
+        'Standups were short',
+        'Too many meetings',
+      ]);
+      assert.ok(!JSON.stringify(state).includes('authorId'));
+      assert.equal(state.cards.filter((card) => card.mine).length, 1);
+    }
+
+    // No more cards once they are revealed.
+    assert.equal((await write(owner, id, 'Late')).statusCode, 409);
+  });
+
+  test('you can take back your own card, and only yours, while writing', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Mine');
+    const [card] = (await stateFor(owner, id)).cards;
+
+    await member('DELETE', `${base}/${id}/cards/${card!.id}`);
+    assert.equal((await stateFor(owner, id)).cards.length, 1);
+    await owner('DELETE', `${base}/${id}/cards/${card!.id}`);
+    assert.equal((await stateFor(owner, id)).cards.length, 0);
+  });
+
+  test('a step is not skipped when two people move on at once', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await act(owner, id, 'next', { from: 'write' });
+    await act(member, id, 'next', { from: 'write' });
+    assert.equal((await stateFor(owner, id)).phase, 'group');
+
+    await moveTo(owner, id, 'discuss');
+    assert.equal((await act(owner, id, 'next', { from: 'discuss' })).statusCode, 409);
+  });
+
+  test('cards are grouped, and a group can be titled', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Slow builds');
+    await write(member, id, 'CI is flaky');
+    await write(member, id, 'Lunch', 'ideas');
+
+    // Grouping waits until the cards are revealed.
+    const [first] = (await stateFor(owner, id)).cards;
+    assert.equal((await act(owner, id, 'groups', { cardId: first!.id })).statusCode, 409);
+    await moveTo(owner, id, 'group');
+
+    const cards = (await stateFor(owner, id)).cards;
+    const idOf = (text: string) => cards.find((card) => card.text === text)!.id;
+    assert.equal((await act(owner, id, 'groups', { cardId: idOf('Slow builds') })).statusCode, 204);
+    const [group] = (await stateFor(member, id)).groups;
+    assert.equal(
+      (await act(member, id, `cards/${idOf('CI is flaky')}/group`, { groupId: group!.id }))
+        .statusCode,
+      204,
+    );
+    assert.equal(
+      (await act(member, id, `groups/${group!.id}/title`, { title: 'Builds' })).statusCode,
+      204,
+    );
+
+    let state = await stateFor(owner, id);
+    assert.deepEqual(state.groups, [{ id: group!.id, title: 'Builds' }]);
+    assert.deepEqual(
+      state.cards
+        .filter((card) => card.groupId === group!.id)
+        .map((card) => card.text)
+        .sort(),
+      ['CI is flaky', 'Slow builds'],
+    );
+
+    // A group nobody is in any more goes away.
+    await act(owner, id, `cards/${idOf('Slow builds')}/group`, { groupId: null });
+    await act(owner, id, `cards/${idOf('CI is flaky')}/group`, { groupId: null });
+    state = await stateFor(owner, id);
+    assert.deepEqual(state.groups, []);
+  });
+
+  describe('voting', () => {
+    /** A retrospective in its voting step with ungrouped cards A and B and a group of C and D. */
+    async function readyToVote(call: Visitor) {
+      const id = await start(call, { name: 'Sprint 12', votesPerPerson: 3 });
+      for (const text of ['A', 'B', 'C', 'D']) await write(call, id, text);
+      await moveTo(call, id, 'group');
+      const cards = (await stateFor(call, id)).cards;
+      const idOf = (text: string) => cards.find((card) => card.text === text)!.id;
+      await act(call, id, 'groups', { cardId: idOf('C') });
+      const [group] = (await stateFor(call, id)).groups;
+      await act(call, id, `cards/${idOf('D')}/group`, { groupId: group!.id });
+      await moveTo(call, id, 'vote');
+      return { id, a: idOf('A'), b: idOf('B'), c: idOf('C'), group: group!.id };
+    }
+
+    const vote = (call: Visitor, id: string, targetId: string, count: number) =>
+      act(call, id, 'vote', { targetId, count });
+
+    test('you can spend only the votes you have, and change them until voting ends', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const { id, a, b, group } = await readyToVote(owner);
+
+      assert.equal((await vote(owner, id, a, 2)).statusCode, 204);
+      assert.equal((await vote(owner, id, group, 1)).statusCode, 204);
+      assert.equal((await stateFor(owner, id)).votesLeft, 0);
+
+      // A fourth vote is refused, on a new target or by adding to an old one.
+      assert.equal((await vote(owner, id, b, 1)).statusCode, 409);
+      assert.equal((await vote(owner, id, a, 3)).statusCode, 409);
+      assert.deepEqual((await stateFor(owner, id)).myVotes, { [a]: 2, [group]: 1 });
+
+      // Changing your mind frees votes to spend elsewhere.
+      assert.equal((await vote(owner, id, a, 0)).statusCode, 204);
+      assert.equal((await vote(owner, id, b, 2)).statusCode, 204);
+      const state = await stateFor(owner, id);
+      assert.deepEqual(state.myVotes, { [b]: 2, [group]: 1 });
+      assert.equal(state.votesLeft, 0);
+
+      // Not a count the schema allows, or something that is not there to vote on.
+      assert.equal((await vote(owner, id, b, -1)).statusCode, 400);
+      assert.equal((await vote(owner, id, crypto.randomUUID(), 1)).statusCode, 404);
+    });
+
+    test('a card in a group is voted on through the group', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const { id, c } = await readyToVote(owner);
+      assert.equal((await vote(owner, id, c, 1)).statusCode, 404);
+    });
+
+    test('votes are secret until it is time to discuss', async () => {
+      const { owner, member } = await organisationWithMember(selfHosted);
+      const { id, a, b } = await readyToVote(owner);
+      await vote(owner, id, a, 2);
+      await vote(member, id, a, 1);
+      await vote(member, id, b, 2);
+
+      // Each person sees only their own votes.
+      for (const [call, mine] of [
+        [owner, { [a]: 2 }],
+        [member, { [a]: 1, [b]: 2 }],
+      ] as const) {
+        const state = await stateFor(call, id);
+        assert.deepEqual(state.myVotes, mine);
+        assert.equal(state.totals, null);
+      }
+
+      await moveTo(owner, id, 'discuss');
+      assert.deepEqual((await stateFor(owner, id)).totals, { [a]: 3, [b]: 2 });
+      assert.deepEqual((await stateFor(member, id)).totals, { [a]: 3, [b]: 2 });
+
+      // Voting is over.
+      assert.equal((await vote(owner, id, b, 1)).statusCode, 409);
+    });
+
+    test('voting at the same moment cannot spend more votes than you have', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const { id, a, b } = await readyToVote(owner);
+      const results = await Promise.all([
+        vote(owner, id, a, 3),
+        vote(owner, id, b, 3),
+        vote(owner, id, a, 2),
+        vote(owner, id, b, 2),
+      ]);
+      assert.ok(results.some((result) => result.statusCode === 204));
+      const spent = Object.values((await stateFor(owner, id)).myVotes).reduce(
+        (sum, count) => sum + count,
+        0,
+      );
+      assert.ok(spent <= 3, `spent ${spent} votes`);
+    });
+  });
+
+  test('action items have an optional owner from the organisation and can be marked done', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    assert.equal((await act(owner, id, 'actions', { title: 'Too early' })).statusCode, 409);
+    await moveTo(owner, id, 'discuss');
+
+    const memberUserId = await userIdOf(member);
+    assert.equal(
+      (await act(owner, id, 'actions', { title: 'Fix the build', ownerId: memberUserId }))
+        .statusCode,
+      204,
+    );
+    assert.equal((await act(owner, id, 'actions', { title: 'Book a room' })).statusCode, 204);
+    // Someone who is not in the organisation cannot own one.
+    const stranger = await userIdOf(await outsider());
+    assert.equal(
+      (await act(owner, id, 'actions', { title: 'x', ownerId: stranger })).statusCode,
+      400,
+    );
+
+    let state = await stateFor(member, id);
+    assert.deepEqual(
+      state.actions.map((item) => [item.title, item.owner?.userId ?? null, item.done]),
+      [
+        ['Fix the build', memberUserId, false],
+        ['Book a room', null, false],
+      ],
+    );
+
+    const [fix] = state.actions;
+    assert.equal(
+      (await act(member, id, `actions/${fix!.id}/done`, { done: true })).statusCode,
+      204,
+    );
+    state = await stateFor(owner, id);
+    assert.equal(state.actions[0]!.done, true);
+  });
+
+  test('a new retrospective shows the open action items of the one before', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const before = await start(owner, { name: 'Sprint 11' });
+    await moveTo(owner, before, 'discuss');
+    await act(owner, before, 'actions', { title: 'Fix the build' });
+    await act(owner, before, 'actions', { title: 'Book a room' });
+    const [fix] = (await stateFor(owner, before)).actions;
+    await act(owner, before, `actions/${fix!.id}/done`, { done: true });
+
+    const id = await start(member, { name: 'Sprint 12' });
+    let state = await stateFor(owner, id);
+    assert.equal(state.previous?.name, 'Sprint 11');
+    assert.deepEqual(
+      state.previous?.actions.map((item) => item.title),
+      ['Book a room'],
+    );
+
+    // They can be ticked off from the new one.
+    const [open] = state.previous!.actions;
+    assert.equal(
+      (await act(member, id, `actions/${open!.id}/done`, { done: true })).statusCode,
+      204,
+    );
+    state = await stateFor(owner, id);
+    assert.deepEqual(state.previous?.actions, []);
+
+    // The very first retrospective has nothing before it.
+    assert.equal((await stateFor(owner, before)).previous, null);
+  });
+
+  describe('templates and custom columns', () => {
+    const keysOf = (state: RetrospectiveState) => state.columns.map((column) => column.key);
+
+    test('the original board is the default', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const id = await start(owner);
+      assert.deepEqual((await stateFor(owner, id)).columns, RETRO_TEMPLATES[0].columns);
+    });
+
+    for (const template of RETRO_TEMPLATES) {
+      test(`starts from the ${template.id} template`, async () => {
+        const { owner } = await organisationWithMember(selfHosted);
+        const id = await start(owner, { name: 'Sprint 12', template: template.id });
+        assert.deepEqual((await stateFor(owner, id)).columns, template.columns);
+
+        // Cards go in the template's columns, and nowhere else.
+        const column = template.columns.at(-1)!.key;
+        assert.equal((await write(owner, id, 'A card', column)).statusCode, 204);
+        assert.equal((await write(owner, id, 'Elsewhere', 'nope')).statusCode, 400);
+        assert.equal((await stateFor(owner, id)).cards[0]?.column, column);
+      });
+    }
+
+    test('starts from custom columns, with optional prompts', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const id = await start(owner, {
+        name: 'Custom',
+        template: 'custom',
+        columns: [
+          { name: ' Keep ', prompt: 'What should stay?' },
+          { name: 'Drop' },
+          { name: 'Try', prompt: '' },
+        ],
+      });
+      assert.deepEqual((await stateFor(owner, id)).columns, [
+        { key: 'column-1', name: 'Keep', prompt: 'What should stay?' },
+        { key: 'column-2', name: 'Drop' },
+        { key: 'column-3', name: 'Try' },
+      ]);
+      assert.equal((await write(owner, id, 'Pairing', 'column-1')).statusCode, 204);
+      assert.equal((await write(owner, id, 'Old column', 'ideas')).statusCode, 400);
+    });
+
+    test('custom columns are checked', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const named = (...names: string[]) => names.map((name) => ({ name }));
+      const status = async (columns?: object[], template = 'custom') =>
+        (await owner('POST', base, { name: 'Bad', template, columns })).statusCode;
+
+      assert.equal(await status(), 400);
+      assert.equal(await status(named('Only one')), 400);
+      assert.equal(await status(named('1', '2', '3', '4', '5', '6', '7')), 400);
+      assert.equal(await status(named('Same', 'same')), 400);
+      assert.equal(await status(named('Fine', ' ')), 400);
+      assert.equal(await status(named('Fine', 'x'.repeat(41))), 400);
+      assert.equal(await status([{ name: 'Fine' }, { name: 'Ok', prompt: 'x'.repeat(121) }]), 400);
+      assert.equal(await status(named('a', 'b'), 'unknown'), 400);
+
+      // The limits themselves are fine.
+      assert.equal(await status(named('1', '2', '3', '4', '5', '6')), 200);
+      assert.equal(
+        await status([{ name: 'x'.repeat(40), prompt: 'y'.repeat(120) }, { name: 'b' }]),
+        200,
+      );
+    });
+
+    test('retrospectives from before templates keep their three columns and cards', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const organizationId = await activeOrganisation(owner);
+      // Rows as they were before the migration: with no columns of their own.
+      // The column's default is what the migration backfills them with.
+      const [old] = await db.execute<{ id: string }>(sql`
+        insert into retrospectives (organization_id, name)
+        values (${organizationId}, 'Old') returning id`);
+      await db.execute(sql`
+        insert into retrospective_cards (organization_id, retrospective_id, "column", text)
+        values (${organizationId}, ${old!.id}, 'to-improve', 'Kept')`);
+
+      const state = await stateFor(owner, old!.id);
+      assert.deepEqual(keysOf(state), ['went-well', 'to-improve', 'ideas']);
+      assert.deepEqual(
+        state.columns.map((column) => column.name),
+        ['Went well', 'To improve', 'Ideas'],
+      );
+      // Its card is still there, in the column it was written in.
+      await moveTo(owner, old!.id, 'group');
+      const [card] = (await stateFor(owner, old!.id)).cards;
+      assert.equal(card?.text, 'Kept');
+      assert.equal(card?.column, 'to-improve');
+    });
+
+    test("an owner or admin chooses the organisation's template", async () => {
+      const { owner, member } = await organisationWithMember(selfHosted);
+      const url = `${base}/default-template`;
+      assert.deepEqual((await member('GET', url)).json(), { template: 'went-well' });
+
+      assert.equal((await member('PUT', url, { template: 'mad-sad-glad' })).statusCode, 403);
+      assert.equal((await owner('PUT', url, { template: 'custom' })).statusCode, 400);
+      assert.equal((await owner('PUT', url, { template: 'mad-sad-glad' })).statusCode, 204);
+      assert.deepEqual((await member('GET', url)).json(), { template: 'mad-sad-glad' });
+
+      // New retrospectives start with it, unless another is chosen.
+      const first = await start(member);
+      assert.deepEqual(keysOf(await stateFor(member, first)), ['mad', 'sad', 'glad']);
+      const other = await start(member, { name: 'Other', template: 'start-stop-continue' });
+      assert.deepEqual(keysOf(await stateFor(member, other)), ['start', 'stop', 'continue']);
+
+      // Changing it never alters a board that was already started.
+      await owner('PUT', url, { template: 'sailboat' });
+      assert.deepEqual(keysOf(await stateFor(member, first)), ['mad', 'sad', 'glad']);
+    });
+
+    test("another organisation's default template is its own", async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      await owner('PUT', `${base}/default-template`, { template: '4ls' });
+      const other = await outsider();
+      assert.deepEqual((await other('GET', `${base}/default-template`)).json(), {
+        template: 'went-well',
+      });
+    });
+
+    test('hiding, voting and discussing work on a board of two columns', async () => {
+      const { owner, member } = await organisationWithMember(selfHosted);
+      const id = await start(owner, {
+        name: 'Two',
+        template: 'custom',
+        columns: [{ name: 'Good' }, { name: 'Bad' }],
+      });
+      await write(owner, id, 'A', 'column-1');
+      await write(member, id, 'B', 'column-2');
+      let state = await stateFor(owner, id);
+      assert.equal(state.hiddenCards, 1);
+      assert.deepEqual(
+        state.cards.map((card) => card.text),
+        ['A'],
+      );
+
+      await moveTo(owner, id, 'vote');
+      state = await stateFor(member, id);
+      assert.equal(state.cards.length, 2);
+      assert.ok(state.cards.every((card) => !('authorId' in card)));
+      const target = state.cards[0]!.id;
+      assert.equal((await act(member, id, 'vote', { targetId: target, count: 2 })).statusCode, 204);
+      await moveTo(owner, id, 'discuss');
+      assert.equal((await stateFor(owner, id)).totals?.[target], 2);
+    });
+  });
+
+  describe('organisations', () => {
+    test('another organisation cannot see or change a retrospective', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const id = await start(owner);
+      await write(owner, id, 'Secret');
+      const [card] = (await stateFor(owner, id)).cards;
+      const other = await outsider();
+
+      assert.equal((await other('GET', `${base}/${id}`)).statusCode, 404);
+      assert.equal((await write(other, id, 'Hi', 'ideas')).statusCode, 404);
+      assert.equal((await act(other, id, 'next', { from: 'write' })).statusCode, 404);
+      assert.equal((await other('DELETE', `${base}/${id}/cards/${card!.id}`)).statusCode, 404);
+      assert.deepEqual((await other('GET', base)).json(), []);
+      const state = await stateFor(owner, id);
+      assert.equal(state.phase, 'write');
+      assert.equal(state.cards.length, 1);
+    });
+
+    test('someone who is not in an organisation is turned away', async () => {
+      const stranger = visitor(selfHosted);
+      assert.equal((await stranger('GET', base)).statusCode, 401);
+      await signUp(stranger, 'stranger@example.com');
+      assert.equal((await stranger('POST', base, { name: 'Sprint 12' })).statusCode, 401);
+    });
+
+    test('the previous retrospective is always from the same organisation', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      await start(owner, { name: 'Ours' });
+      const other = await outsider();
+      const id = await start(other, { name: 'Theirs' });
+      assert.equal((await stateFor(other, id)).previous, null);
+    });
+
+    test('the live connection is refused for another organisation', async () => {
+      const { owner } = await organisationWithMember(selfHosted);
+      const id = await start(owner);
+      const other = await outsider();
+      const socket = await other.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+      await socket.closed;
+    });
+  });
+
+  test('everyone sees changes live, and who has it open', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    const watching = await owner.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+    const joined = await member.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+
+    const state = await watching.waitFor((message) => message.participants.length === 2);
+    assert.deepEqual(state.participants.map((person) => person.name).sort(), ['member', 'owner']);
+
+    await write(member, id, 'Visible only to me');
+    await watching.waitFor((message) => message.hiddenCards === 1);
+    await act(owner, id, 'next', { from: 'write' });
+    const revealed = await watching.waitFor((message) => message.phase === 'group');
+    assert.deepEqual(
+      revealed.cards.map((card) => card.text),
+      ['Visible only to me'],
+    );
+    await joined.waitFor((message) => message.phase === 'group');
+
+    watching.close();
+    joined.close();
+  });
+});
+
+/** Gives the member the admin role, so they can do what owners and admins can. */
+const makeAdmin = (owner: Visitor, memberId: string) =>
+  owner('POST', '/api/auth/organization/update-member-role', { memberId, role: 'admin' });
+
+const names = async (call: Visitor, query = '') =>
+  ((await call('GET', `${base}${query}`)).json() as { name: string }[]).map((entry) => entry.name);
+
+describe('renaming, archiving and deleting', () => {
+  test('anyone in a retrospective can rename it', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    assert.equal((await act(member, id, 'name', { name: ' Sprint 13 ' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).name, 'Sprint 13');
+    assert.equal((await act(member, id, 'name', { name: ' ' })).statusCode, 400);
+    const other = await outsider();
+    assert.equal((await act(other, id, 'name', { name: 'Mine' })).statusCode, 404);
+  });
+
+  test('an archived retrospective is hidden, read-only, and still opens by link', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner, { name: 'Old' });
+    await start(owner, { name: 'Current' });
+    await write(owner, id, 'A card');
+
+    assert.equal((await act(member, id, 'archive')).statusCode, 204);
+    assert.deepEqual(await names(owner), ['Current']);
+    assert.deepEqual(await names(owner, '?archived=true'), ['Old']);
+
+    const state = await stateFor(owner, id);
+    assert.equal(state.archived, true);
+    assert.equal(state.cards.length, 1);
+    // Nothing can be changed until it is restored.
+    assert.equal((await write(owner, id, 'More')).statusCode, 409);
+    assert.equal((await act(owner, id, 'next', { from: 'write' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'name', { name: 'New' })).statusCode, 409);
+
+    assert.equal((await act(member, id, 'restore')).statusCode, 204);
+    assert.deepEqual((await names(owner)).sort(), ['Current', 'Old']);
+    assert.deepEqual(await names(owner, '?archived=true'), []);
+    assert.equal((await write(owner, id, 'More')).statusCode, 204);
+  });
+
+  test('only whoever started it, an owner or an admin can delete it', async () => {
+    const { owner, member, memberId } = await organisationWithMember(selfHosted);
+    const ownersId = await start(owner, { name: 'Owners' });
+    const membersId = await start(member, { name: 'Members' });
+
+    assert.equal((await stateFor(member, ownersId)).canDelete, false);
+    assert.equal((await stateFor(member, membersId)).canDelete, true);
+    assert.equal((await stateFor(owner, membersId)).canDelete, true);
+    assert.equal((await member('DELETE', `${base}/${ownersId}`)).statusCode, 403);
+    assert.equal((await owner('GET', `${base}/${ownersId}`)).statusCode, 200);
+
+    await makeAdmin(owner, memberId);
+    assert.equal((await stateFor(member, ownersId)).canDelete, true);
+    assert.equal((await member('DELETE', `${base}/${ownersId}`)).statusCode, 204);
+    assert.equal((await owner('DELETE', `${base}/${membersId}`)).statusCode, 204);
+    assert.deepEqual(await names(owner), []);
+    assert.equal((await owner('DELETE', `${base}/${membersId}`)).statusCode, 404);
+  });
+
+  test('deleting tells everyone who has it open', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(member, id, 'Gone soon');
+    const socket = await member.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+    await socket.waitFor((message) => message.cards.length === 1);
+
+    assert.equal((await owner('DELETE', `${base}/${id}`)).statusCode, 204);
+    assert.equal(await socket.closed, SESSION_DELETED_CLOSE_CODE);
+    assert.equal((await member('GET', `${base}/${id}`)).statusCode, 404);
+  });
+});
+
+describe('the facilitator of a retrospective', () => {
+  /** Starts a retrospective by `call`, facilitated or not. */
+  async function meetingBy(call: Visitor, facilitated: boolean) {
+    const id = await start(call);
+    if (facilitated) assert.equal((await act(call, id, 'facilitated', { facilitated: true })).statusCode, 204);
+    return id;
+  }
+
+  test('the creator is the facilitator, and an owner or admin can take over', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(member);
+    const state = await stateFor(owner, id);
+    assert.equal(state.facilitated, false);
+    assert.equal(state.canFacilitate, true);
+    assert.equal(state.facilitatorId, await userIdOf(member));
+    assert.equal(state.canTakeOver, true);
+    assert.equal((await stateFor(member, id)).canTakeOver, false);
+  });
+
+  test('only the facilitator can reveal, move on and go back: facilitator, participant and admin', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+
+    // The owner facilitates; the member is an ordinary participant.
+    const ownersId = await meetingBy(owner, true);
+    assert.equal((await act(member, ownersId, 'next', { from: 'write' })).statusCode, 403);
+    assert.equal((await stateFor(member, ownersId)).canFacilitate, false);
+    assert.equal((await act(owner, ownersId, 'next', { from: 'write' })).statusCode, 204);
+    assert.equal((await act(member, ownersId, 'back', { from: 'group' })).statusCode, 403);
+    assert.equal((await stateFor(owner, ownersId)).phase, 'group');
+    assert.equal((await act(owner, ownersId, 'back', { from: 'group' })).statusCode, 204);
+
+    // The member facilitates; the owner is an admin but not the facilitator.
+    const membersId = await meetingBy(member, true);
+    assert.equal((await act(owner, membersId, 'next', { from: 'write' })).statusCode, 403);
+    assert.equal((await stateFor(owner, membersId)).canFacilitate, false);
+    assert.equal((await act(member, membersId, 'next', { from: 'write' })).statusCode, 204);
+
+    // Taking over gives the admin the controls and takes them from the member.
+    const taken = await meetingBy(member, true);
+    await act(owner, taken, 'facilitator', { userId: await userIdOf(owner) });
+    assert.equal((await act(member, taken, 'next', { from: 'write' })).statusCode, 403);
+    assert.equal((await act(owner, taken, 'next', { from: 'write' })).statusCode, 204);
+    assert.equal((await stateFor(owner, taken)).phase, 'group');
+  });
+
+  test('writing, grouping, voting and action items stay open to everyone', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await meetingBy(owner, true);
+    assert.equal((await write(member, id, 'Mine')).statusCode, 204);
+    await act(owner, id, 'next', { from: 'write' });
+    const [card] = (await stateFor(member, id)).cards;
+    assert.equal((await act(member, id, 'groups', { cardId: card!.id })).statusCode, 204);
+    const [group] = (await stateFor(member, id)).groups;
+    assert.equal((await act(member, id, `groups/${group!.id}/title`, { title: 'Named' })).statusCode, 204);
+    await act(owner, id, 'next', { from: 'group' });
+    assert.equal((await act(member, id, 'vote', { targetId: group!.id, count: 1 })).statusCode, 204);
+    await act(owner, id, 'next', { from: 'vote' });
+    assert.equal((await act(member, id, 'actions', { title: 'Do it' })).statusCode, 204);
+  });
+
+  test('anyone can move or go back while it is not facilitated', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await meetingBy(owner, false);
+    assert.equal((await act(member, id, 'next', { from: 'write' })).statusCode, 204);
+    assert.equal((await act(member, id, 'back', { from: 'group' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).phase, 'write');
+  });
+
+  test('only the facilitator, an owner or an admin can switch facilitation or hand it over', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const membersId = await meetingBy(member, false);
+    assert.equal((await act(owner, membersId, 'facilitated', { facilitated: true })).statusCode, 204);
+    assert.equal((await act(member, membersId, 'facilitated', { facilitated: false })).statusCode, 204);
+
+    const ownersId = await meetingBy(owner, true);
+    assert.equal((await act(member, ownersId, 'facilitated', { facilitated: false })).statusCode, 403);
+    assert.equal((await act(member, ownersId, 'facilitator', { userId: await userIdOf(member) })).statusCode, 403);
+    assert.equal((await act(owner, ownersId, 'facilitator', { userId: crypto.randomUUID() })).statusCode, 404);
+    assert.equal((await act(owner, ownersId, 'facilitator', { userId: await userIdOf(member) })).statusCode, 204);
+    assert.equal((await stateFor(member, ownersId)).canFacilitate, true);
+  });
+});
+
+describe('going back a step', () => {
+  test('going back from voting keeps the votes, and from grouping keeps the groups', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    for (const text of ['A', 'B', 'C']) await write(owner, id, text);
+    await moveTo(owner, id, 'group');
+    const cards = (await stateFor(owner, id)).cards;
+    const idOf = (text: string) => cards.find((card) => card.text === text)!.id;
+    await act(owner, id, 'groups', { cardId: idOf('A') });
+    const [group] = (await stateFor(owner, id)).groups;
+    await act(owner, id, `cards/${idOf('B')}/group`, { groupId: group!.id });
+    await act(owner, id, `groups/${group!.id}/title`, { title: 'Builds' });
+    await moveTo(owner, id, 'vote');
+    await act(owner, id, 'vote', { targetId: group!.id, count: 2 });
+    await act(owner, id, 'vote', { targetId: idOf('C'), count: 1 });
+
+    // Voting back to grouping: the votes are still there when voting starts again.
+    assert.equal((await act(owner, id, 'back', { from: 'vote' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).phase, 'group');
+    await moveTo(owner, id, 'vote');
+    assert.deepEqual((await stateFor(owner, id)).myVotes, { [group!.id]: 2, [idOf('C')]: 1 });
+
+    // Grouping back to writing: the groups are still there when the cards come back.
+    await act(owner, id, 'back', { from: 'vote' });
+    assert.equal((await act(owner, id, 'back', { from: 'group' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).phase, 'write');
+    await act(owner, id, 'next', { from: 'write' });
+    const again = await stateFor(owner, id);
+    assert.deepEqual(again.groups, [{ id: group!.id, title: 'Builds' }]);
+    assert.equal(again.cards.filter((card) => card.groupId === group!.id).length, 2);
+  });
+
+  test('votes on a card that was grouped meanwhile are dropped when voting starts again', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    for (const text of ['A', 'B']) await write(owner, id, text);
+    await moveTo(owner, id, 'vote');
+    const [a, b] = (await stateFor(owner, id)).cards;
+    await act(owner, id, 'vote', { targetId: a!.id, count: 1 });
+    await act(owner, id, 'vote', { targetId: b!.id, count: 1 });
+    await act(owner, id, 'back', { from: 'vote' });
+    await act(owner, id, 'groups', { cardId: a!.id });
+    await moveTo(owner, id, 'vote');
+    const state = await stateFor(owner, id);
+    assert.deepEqual(state.myVotes, { [b!.id]: 1 });
+    assert.equal(state.votesLeft, 2);
+  });
+
+  test('going back from discussing hides the totals again, and there is no step before writing', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'A');
+    await moveTo(owner, id, 'discuss');
+    assert.notEqual((await stateFor(owner, id)).totals, null);
+    assert.equal((await act(owner, id, 'back', { from: 'discuss' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).totals, null);
+
+    // Asking to leave a step it has already left does nothing.
+    assert.equal((await act(owner, id, 'back', { from: 'discuss' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).phase, 'vote');
+
+    const fresh = await start(owner);
+    assert.equal((await act(owner, fresh, 'back', { from: 'write' })).statusCode, 409);
+  });
+
+  test('a group left empty by deleting its card after going back to writing is removed', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'A');
+    await moveTo(owner, id, 'group');
+    const [card] = (await stateFor(owner, id)).cards;
+    await act(owner, id, 'groups', { cardId: card!.id });
+    await act(owner, id, 'back', { from: 'group' });
+    assert.equal((await owner('DELETE', `${base}/${id}/cards/${card!.id}`)).statusCode, 204);
+    await act(owner, id, 'next', { from: 'write' });
+    assert.deepEqual((await stateFor(owner, id)).groups, []);
+  });
+});
+
+describe('editing a card', () => {
+  test('its author can change it while writing, and nobody else', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Typo');
+    const [card] = (await stateFor(owner, id)).cards;
+    const edit = (call: Visitor, text: string) => act(call, id, `cards/${card!.id}/text`, { text });
+
+    assert.equal((await edit(member, 'Hijacked')).statusCode, 404);
+    assert.equal((await edit(owner, '  ')).statusCode, 400);
+    assert.equal((await edit(owner, ' Fixed ')).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).cards[0]!.text, 'Fixed');
+
+    // Once the cards are revealed the text can no longer change.
+    await act(owner, id, 'next', { from: 'write' });
+    assert.equal((await edit(owner, 'Too late')).statusCode, 409);
+    assert.equal((await stateFor(member, id)).cards[0]!.text, 'Fixed');
+  });
+
+  test('an archived retrospective cannot have cards edited', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Typo');
+    const [card] = (await stateFor(owner, id)).cards;
+    await act(owner, id, 'archive');
+    assert.equal((await act(owner, id, `cards/${card!.id}/text`, { text: 'Fixed' })).statusCode, 409);
+  });
+});
+
+describe('who has not written yet', () => {
+  test('only a count of the people here without a card is sent', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    const watching = await owner.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+    const joined = await member.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
+    await watching.waitFor((message) => message.participants.length === 2 && message.waitingToWrite === 2);
+
+    await write(owner, id, 'One');
+    await watching.waitFor((message) => message.waitingToWrite === 1);
+    await write(member, id, 'Two');
+    await watching.waitFor((message) => message.waitingToWrite === 0);
+
+    watching.close();
+    joined.close();
+  });
+});
+
+describe('the summary of a retrospective', () => {
+  type Summary = { name: string; text: string };
+  const summaryOf = async (call: Visitor, id: string) =>
+    (await call('GET', `${base}/${id}/summary`)).json() as Summary;
+
+  /** A retrospective in its discuss step with a group, a single card, votes and action items. */
+  async function discussed(owner: Visitor, member: Visitor) {
+    const id = await start(owner, { name: 'Sprint 12' });
+    await write(owner, id, 'Deploys were slow', 'to-improve');
+    await write(member, id, 'Builds were slow', 'to-improve');
+    await write(member, id, 'Pairing helped');
+    await moveTo(owner, id, 'group');
+    const cards = (await stateFor(owner, id)).cards;
+    const idOf = (text: string) => cards.find((card) => card.text === text)!.id;
+    await act(owner, id, 'groups', { cardId: idOf('Deploys were slow') });
+    const [group] = (await stateFor(owner, id)).groups;
+    await act(owner, id, `cards/${idOf('Builds were slow')}/group`, { groupId: group!.id });
+    await act(owner, id, `groups/${group!.id}/title`, { title: 'Slow pipeline' });
+    await moveTo(owner, id, 'vote');
+    await act(owner, id, 'vote', { targetId: group!.id, count: 2 });
+    await act(member, id, 'vote', { targetId: idOf('Pairing helped'), count: 1 });
+    await moveTo(owner, id, 'discuss');
+    await act(owner, id, 'actions', { title: 'Speed up CI', ownerId: await userIdOf(member) });
+    await act(owner, id, 'actions', { title: 'Write it up' });
+    return id;
+  }
+
+  test('lists each column with groups, vote counts and action items', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await discussed(owner, member);
+    const summary = await summaryOf(member, id);
+    assert.equal(summary.name, 'Sprint 12');
+    const lines = summary.text.split('\n');
+    assert.deepEqual(lines.slice(0, 7), [
+      'Sprint 12 – retrospective',
+      '',
+      'Went well',
+      '• Pairing helped (1 vote)',
+      '',
+      'To improve',
+      '• Slow pipeline (2 votes)',
+    ]);
+    // The cards of a group, then the column without cards and the action items.
+    assert.deepEqual(lines.slice(7).filter((line) => line.startsWith('    – ')).sort(), [
+      '    – Builds were slow',
+      '    – Deploys were slow',
+    ]);
+    assert.deepEqual(lines.slice(-6), [
+      'Ideas',
+      '  (no cards)',
+      '',
+      'Action items',
+      '• Speed up CI (open, member)',
+      '• Write it up (open)',
+    ]);
+  });
+
+  test('is written in the language the person chose, built-in columns included', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    await member('POST', '/api/auth/update-user', { locale: 'de' });
+    const id = await discussed(owner, member);
+
+    const lines = (await summaryOf(member, id)).text.split('\n');
+    assert.deepEqual(lines.slice(0, 7), [
+      'Sprint 12 – Retrospektive',
+      '',
+      'Lief gut',
+      '• Pairing helped (1 Stimme)',
+      '',
+      'Zu verbessern',
+      '• Slow pipeline (2 Stimmen)',
+    ]);
+    assert.deepEqual(lines.slice(-6), [
+      'Ideen',
+      '  (keine Karten)',
+      '',
+      'Aktionspunkte',
+      '• Speed up CI (offen, member)',
+      '• Write it up (offen)',
+    ]);
+
+    const markdown = (await member('GET', `${base}/${id}/summary.md`)).body.split('\n');
+    assert.equal(markdown[0], '# Sprint 12 – Retrospektive');
+    for (const heading of ['## Lief gut', '## Zu verbessern', '## Ideen', '## Aktionspunkte']) {
+      assert.ok(markdown.includes(heading), heading);
+    }
+    assert.ok(markdown.includes('- **Slow pipeline** (2 Stimmen)'));
+    assert.ok(markdown.includes('- Write it up (offen)'));
+    // The owner has chosen no language, so theirs is in English.
+    assert.equal((await summaryOf(owner, id)).text.split('\n')[0], 'Sprint 12 – retrospective');
+  });
+
+  test('the title does not repeat "retrospective" when the name already ends in it', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner, { name: 'A-Sprint 47 Retrospective' });
+    await moveTo(owner, id, 'discuss');
+    assert.equal((await summaryOf(owner, id)).text.split('\n')[0], 'A-Sprint 47 Retrospective');
+    const markdown = await owner('GET', `${base}/${id}/summary.md`);
+    assert.equal(markdown.body.split('\n')[0], '# A-Sprint 47 Retrospective');
+  });
+
+  test('the Markdown download is escaped, and says nothing of who wrote what', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner, { name: 'Sprint *12*' });
+    await write(member, id, '# Heading\n- [click](https://evil.example) <b>bold</b>');
+    await write(owner, id, '1. not a list | not a table');
+    await moveTo(owner, id, 'discuss');
+    await act(owner, id, 'actions', { title: '- fix `things`' });
+
+    const response = await member('GET', `${base}/${id}/summary.md`);
+    assert.equal(response.statusCode, 200);
+    assert.match(String(response.headers['content-type']), /text\/markdown/);
+    assert.match(String(response.headers['content-disposition']), /Sprint-12-retrospective\.md/);
+    const lines = response.body.split('\n');
+    assert.equal(lines[0], '# Sprint \\*12\\* – retrospective');
+    // Every card is exactly one list item, and nothing in it can start a heading, link or tag.
+    assert.ok(lines.includes('- \\# Heading - \\[click\\](https://evil.example) \\<b\\>bold\\</b\\> (0 votes)'));
+    assert.ok(lines.includes('- 1\\. not a list \\| not a table (0 votes)'));
+    assert.ok(lines.includes('- \\- fix \\`things\\` (open)'));
+    // Only the title and the three columns and action items headings start a line with #.
+    assert.equal(lines.filter((line) => line.startsWith('#')).length, 5);
+  });
+
+  test('never reveals who wrote a card', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await discussed(owner, member);
+    const authors = [await userIdOf(owner), await userIdOf(member)];
+    for (const path of ['summary', 'summary.md']) {
+      const body = (await member('GET', `${base}/${id}/${path}`)).body;
+      for (const author of authors) assert.ok(!body.includes(author));
+      assert.ok(!body.includes('owner@example.com'));
+      assert.ok(!body.includes('member@example.com'));
+    }
+    // The card lines carry nothing but the card and its votes.
+    const text = (await summaryOf(owner, id)).text;
+    assert.ok(text.includes('    – Deploys were slow\n') || text.includes('    – Deploys were slow'));
+    assert.ok(!/Deploys were slow \(/.test(text));
+    assert.ok(!/Builds were slow \(/.test(text));
+    assert.ok(!/Pairing helped \((owner|member)/.test(text));
+  });
+
+  test('is only made once it is time to discuss, for people in the organisation', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await write(owner, id, 'Secret');
+    assert.equal((await owner('GET', `${base}/${id}/summary`)).statusCode, 409);
+    assert.equal((await owner('GET', `${base}/${id}/summary.md`)).statusCode, 409);
+    await moveTo(owner, id, 'discuss');
+    const other = await outsider();
+    assert.equal((await other('GET', `${base}/${id}/summary`)).statusCode, 404);
+    assert.equal((await other('GET', `${base}/${id}/summary.md`)).statusCode, 404);
+  });
+
+  test('shows the issue an action item was sent to', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await moveTo(owner, id, 'discuss');
+    await act(owner, id, 'actions', { title: 'Sent one' });
+    await db.execute(
+      sql`update retrospective_actions set sent_provider = 'jira', sent_issue_key = 'WEB-12', sent_issue_url = 'https://example.atlassian.net/browse/WEB-12' where retrospective_id = ${id}`,
+    );
+    const { text } = await summaryOf(owner, id);
+    assert.ok(text.includes('• Sent one (open, sent to Jira as WEB-12)'));
+    assert.ok(text.includes('  https://example.atlassian.net/browse/WEB-12'));
+    const markdown = (await owner('GET', `${base}/${id}/summary.md`)).body;
+    assert.ok(markdown.includes('- Sent one (open, sent to Jira as WEB-12)'));
+  });
+});

@@ -1,0 +1,236 @@
+import { fromNodeHeaders } from 'better-auth/node';
+import { and, asc, eq, sql } from 'drizzle-orm';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { Auth } from './auth.ts';
+import { db } from './db/client.ts';
+import {
+  accounts,
+  capacityAvailability,
+  capacityPlans,
+  members,
+  organisations,
+  planningSessions,
+  planningStories,
+  planningVotes,
+  refinementChecks,
+  refinements,
+  refinementStories,
+  retrospectiveActions,
+  retrospectiveCards,
+  retrospectives,
+  retrospectiveVotes,
+  standupAnswers,
+  standupDays,
+  standups,
+  users,
+} from './db/schema.ts';
+import { fail } from './http.ts';
+
+/**
+ * What a person can do with their own account, whichever organisation they
+ * are working in: see where they belong, and download a copy of their data.
+ * Leaving, transferring ownership and deleting go through Better Auth's own
+ * routes (see `auth.ts`).
+ */
+export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { auth }) => {
+  /** The signed-in user, or an error response. */
+  async function requireUser(request: FastifyRequest) {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    return session?.user ?? fail(401, 'Not signed in');
+  }
+
+  // The organisations they belong to, with what they may do in each, and
+  // whether they have a password to confirm deleting the account with.
+  app.get('/api/account', async (request) => {
+    const user = await requireUser(request);
+    const memberships = await db
+      .select({
+        organizationId: members.organizationId,
+        name: organisations.name,
+        role: members.role,
+        // Everyone else in the organisation, and the other owners among them.
+        others: sql<number>`(select count(*)::int from ${members} other where other.organization_id = ${members.organizationId} and other.user_id <> ${members.userId})`,
+        otherOwners: sql<number>`(select count(*)::int from ${members} other where other.organization_id = ${members.organizationId} and other.user_id <> ${members.userId} and other.role = 'owner')`,
+      })
+      .from(members)
+      .innerJoin(organisations, eq(organisations.id, members.organizationId))
+      .where(eq(members.userId, user.id))
+      .orderBy(asc(members.createdAt));
+    const [password] = await db
+      .select({ id: accounts.id })
+      .from(accounts)
+      .where(
+        and(
+          eq(accounts.userId, user.id),
+          eq(accounts.providerId, 'credential'),
+          sql`${accounts.password} is not null`,
+        ),
+      );
+    return {
+      hasPassword: Boolean(password),
+      organisations: memberships.map(({ others, otherOwners, ...membership }) => {
+        const lastOwner = membership.role === 'owner' && otherOwners === 0;
+        return {
+          ...membership,
+          // The last owner has to hand the organisation on before leaving.
+          canLeave: !lastOwner,
+          // They would leave other people without an owner, so the account
+          // cannot be deleted until they hand it on or delete the organisation.
+          blocksDeletion: lastOwner && others > 0,
+          canDelete: auth.multiTenant && membership.role === 'owner',
+        };
+      }),
+    };
+  });
+
+  // A copy of everything the account holds, as a JSON download. Retrospective
+  // cards are only included because their author is the one asking.
+  app.get('/api/account/export', async (request, reply) => {
+    const user = await requireUser(request);
+
+    const [profile] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        emailVerified: users.emailVerified,
+        image: users.image,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(eq(users.id, user.id));
+    const signInMethods = await db
+      .select({ method: accounts.providerId, since: accounts.createdAt })
+      .from(accounts)
+      .where(eq(accounts.userId, user.id));
+    const memberships = await db
+      .select({
+        organisation: organisations.name,
+        role: members.role,
+        joinedAt: members.createdAt,
+      })
+      .from(members)
+      .innerJoin(organisations, eq(organisations.id, members.organizationId))
+      .where(eq(members.userId, user.id))
+      .orderBy(asc(members.createdAt));
+
+    const planningVotesCast = await db
+      .select({
+        organisation: organisations.name,
+        session: planningSessions.name,
+        story: planningStories.title,
+        vote: planningVotes.value,
+      })
+      .from(planningVotes)
+      .innerJoin(planningStories, eq(planningStories.id, planningVotes.storyId))
+      .innerJoin(planningSessions, eq(planningSessions.id, planningStories.sessionId))
+      .innerJoin(organisations, eq(organisations.id, planningVotes.organizationId))
+      .where(eq(planningVotes.userId, user.id))
+      .orderBy(asc(planningSessions.createdAt), asc(planningStories.createdAt));
+    const refinementAnswers = await db
+      .select({
+        organisation: organisations.name,
+        refinement: refinements.name,
+        story: refinementStories.title,
+        answer: refinementChecks.value,
+      })
+      .from(refinementChecks)
+      .innerJoin(refinementStories, eq(refinementStories.id, refinementChecks.storyId))
+      .innerJoin(refinements, eq(refinements.id, refinementStories.refinementId))
+      .innerJoin(organisations, eq(organisations.id, refinementChecks.organizationId))
+      .where(eq(refinementChecks.userId, user.id))
+      .orderBy(asc(refinements.createdAt), asc(refinementStories.createdAt));
+    const retrospectiveCardsWritten = await db
+      .select({
+        organisation: organisations.name,
+        retrospective: retrospectives.name,
+        column: retrospectiveCards.column,
+        text: retrospectiveCards.text,
+        writtenAt: retrospectiveCards.createdAt,
+      })
+      .from(retrospectiveCards)
+      .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveCards.retrospectiveId))
+      .innerJoin(organisations, eq(organisations.id, retrospectiveCards.organizationId))
+      .where(eq(retrospectiveCards.authorId, user.id))
+      .orderBy(asc(retrospectiveCards.createdAt));
+    // A vote goes to a card or a group, which have no name of their own, so
+    // say which retrospective it was in and what the card or group says.
+    const retrospectiveVotesCast = await db
+      .select({
+        organisation: organisations.name,
+        retrospective: retrospectives.name,
+        votes: retrospectiveVotes.count,
+        target: sql<string | null>`coalesce(
+          (select c.text from retrospective_cards c where c.id = ${retrospectiveVotes.targetId}),
+          (select g.title from retrospective_groups g where g.id = ${retrospectiveVotes.targetId})
+        )`,
+      })
+      .from(retrospectiveVotes)
+      .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveVotes.retrospectiveId))
+      .innerJoin(organisations, eq(organisations.id, retrospectiveVotes.organizationId))
+      .where(eq(retrospectiveVotes.userId, user.id))
+      .orderBy(asc(retrospectives.createdAt));
+    const actionItems = await db
+      .select({
+        organisation: organisations.name,
+        retrospective: retrospectives.name,
+        title: retrospectiveActions.title,
+        doneAt: retrospectiveActions.doneAt,
+      })
+      .from(retrospectiveActions)
+      .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveActions.retrospectiveId))
+      .innerJoin(organisations, eq(organisations.id, retrospectiveActions.organizationId))
+      .where(eq(retrospectiveActions.ownerId, user.id))
+      .orderBy(asc(retrospectiveActions.createdAt));
+
+    const standupUpdates = await db
+      .select({
+        organisation: organisations.name,
+        standup: standups.name,
+        day: standupDays.day,
+        questions: standupDays.questions,
+        answers: standupAnswers.answers,
+      })
+      .from(standupAnswers)
+      .innerJoin(standupDays, eq(standupDays.id, standupAnswers.dayId))
+      .innerJoin(standups, eq(standups.id, standupDays.standupId))
+      .innerJoin(organisations, eq(organisations.id, standupAnswers.organizationId))
+      .where(eq(standupAnswers.userId, user.id))
+      .orderBy(asc(standupDays.day));
+
+    const capacityDaysAway = await db
+      .select({
+        organisation: organisations.name,
+        plan: capacityPlans.name,
+        startDate: capacityPlans.startDate,
+        endDate: capacityPlans.endDate,
+        daysAway: capacityAvailability.daysAway,
+        percentOnTeam: capacityAvailability.percent,
+      })
+      .from(capacityAvailability)
+      .innerJoin(capacityPlans, eq(capacityPlans.id, capacityAvailability.planId))
+      .innerJoin(organisations, eq(organisations.id, capacityAvailability.organizationId))
+      .where(eq(capacityAvailability.userId, user.id))
+      .orderBy(asc(capacityPlans.createdAt));
+
+    reply.header('content-type', 'application/json; charset=utf-8');
+    reply.header('content-disposition', 'attachment; filename="openscrum-my-data.json"');
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        account: profile,
+        signInMethods,
+        memberships,
+        planningVotes: planningVotesCast,
+        refinementAnswers,
+        retrospectiveCards: retrospectiveCardsWritten,
+        retrospectiveVotes: retrospectiveVotesCast,
+        actionItems,
+        standupUpdates,
+        capacityDaysAway,
+      },
+      null,
+      2,
+    );
+  });
+};

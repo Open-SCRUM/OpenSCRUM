@@ -1,0 +1,1 @@
+ALTER TABLE "planning_sessions" ADD COLUMN "archived_at" timestamp with time zone;

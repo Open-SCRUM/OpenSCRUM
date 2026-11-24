@@ -1,0 +1,57 @@
+# Used only with the HTTPS option (docker-compose.https.yml).
+#
+# PUBLIC_URL is the address people open in their browser, for example
+# https://scrum.example.com. For an https:// address Caddy obtains a
+# certificate from Let's Encrypt and renews it by itself, and redirects plain
+# HTTP to HTTPS. WebSocket connections are forwarded without extra settings.
+
+# Security headers, for every site served here (see "Security headers" in
+# docs/self-hosting/installation.md). A site uses them with
+#
+#   import security_headers "<what its pages may load>"
+#
+# where the text is the start of its Content-Security-Policy, ending in "; ".
+# The rest of the policy is the same everywhere: no other site may show these
+# pages in a frame, and pages cannot change their base address, load plugins
+# or send forms anywhere but back to the same site.
+(security_headers) {
+	header {
+		# Browsers use only HTTPS for this address for the next year.
+		Strict-Transport-Security "max-age=31536000"
+		# Files are only ever used as the type they are sent as.
+		X-Content-Type-Options nosniff
+		# Other sites see where a visitor came from, but not the page.
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Content-Security-Policy "{args[0]}frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'"
+		# Does not tell the world which web server this is.
+		-Server
+	}
+}
+
+{$PUBLIC_URL} {
+	encode zstd gzip
+
+	# The app loads everything from its own address. The two hashes allow the
+	# small script in apps/web/index.html that applies the saved theme before
+	# the page is drawn: the first as built from a Linux checkout, the second
+	# from a Windows one (Windows line endings). Changing that script changes
+	# its hash, and the new one goes here; the browser console names it.
+	# Styles allow 'unsafe-inline' because the interface library adds <style>
+	# elements with values it works out as it goes (to lock scrolling behind
+	# a dialog, for example), which no hash can cover. The live updates'
+	# WebSocket is named as well as 'self', which some Safari versions do not
+	# take to include it.
+	import security_headers "default-src 'self'; script-src 'self' 'sha256-RqCQbfVgaIgnTrV2zJnV9jpfies43sy8a6YT02qBTMU=' 'sha256-zUpk5jL7dNXyRStks8PnxdNidxoMFzd5CIcJkVO38qY='; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://{hostport}; "
+
+	# With zero-downtime deploys (docker-compose.bluegreen.yml) this folder holds
+	# Caddyfile.upstream, which names the copy of the app that is live and is
+	# rewritten on each deploy. Without that option the folder does not exist,
+	# nothing is imported, and the line below is what applies.
+	import /etc/caddy/upstream/*
+	reverse_proxy app:3000
+}
+
+# Further sites served alongside the app, such as the documentation
+# (docker-compose.docs.yml). With none added, this matches nothing.
+import /etc/caddy/sites/*.caddy

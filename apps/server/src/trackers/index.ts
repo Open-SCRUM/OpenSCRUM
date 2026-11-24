@@ -1,0 +1,793 @@
+import { randomBytes } from 'node:crypto';
+import {
+  type ActionDestination,
+  type RetroSendTarget,
+  chooseJiraSiteSchema,
+  connectJiraSchema,
+  connectLinearSchema,
+  estimateWriteBackSchema,
+  type EstimateWriteBack,
+  type JiraDeployment,
+  type JiraSite,
+  TRACKERS,
+  startOAuthSchema,
+  trackerNames,
+  type TrackerConnection,
+  type TrackerIssueFilterOptions,
+  type TrackerOAuthOutcome,
+  type TrackerOptions,
+  type TrackerProvider,
+  type TrackerWriteBack,
+} from '@openscrum/shared';
+import { and, asc, eq } from 'drizzle-orm';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { config } from '../config.ts';
+import { decrypt, encrypt } from '../crypto.ts';
+import { db } from '../db/client.ts';
+import { planningSessions, refinements, trackerConnections, verifications } from '../db/schema.ts';
+import { fail } from '../http.ts';
+import { clearTrackerRejection, noteTrackerRejection } from '../operator-dashboard.ts';
+import { teamTrackerDefault } from '../team-settings.ts';
+import {
+  jiraDataCenterTracker,
+  jiraTracker,
+  normaliseJiraDataCenterUrl,
+  normaliseJiraSite,
+} from './jira.ts';
+import { linearTracker } from './linear.ts';
+import {
+  authorizeUrl,
+  exchangeCode,
+  jiraSites,
+  refreshTokens,
+  revokeGrant,
+  trackerOAuthApp,
+  type OAuthTokens,
+} from './oauth.ts';
+import { TrackerError, type Tracker } from './tracker.ts';
+
+const reconnectMessage = (provider: TrackerProvider) =>
+  `${trackerNames[provider]} no longer accepts the saved details. An owner or admin needs to connect it again.`;
+
+/** Runs a request to a connected tracker, turning its failures into error responses. */
+export async function usingTracker<Result>(
+  provider: TrackerProvider,
+  request: () => Promise<Result>,
+): Promise<Result> {
+  try {
+    return await request();
+  } catch (error) {
+    if (!(error instanceof TrackerError)) throw error;
+    if (error.kind === 'rejected') fail(409, reconnectMessage(provider));
+    fail(error.kind === 'invalid' ? 400 : 502, error.message);
+  }
+}
+
+type Connection = typeof trackerConnections.$inferSelect;
+
+/** An access token is renewed once it has less than this long left. */
+const RENEW_BEFORE_MS = 5 * 60_000;
+
+const expiresSoon = (connection: Connection) =>
+  connection.expiresAt !== null && connection.expiresAt.getTime() - Date.now() < RENEW_BEFORE_MS;
+
+/**
+ * The token to use for a connection. One made with OAuth gets a new access
+ * token first if the current one is about to expire. The row is locked while
+ * that happens, so requests made together renew it once: Atlassian gives out a
+ * new refresh token each time, and the old one stops working.
+ */
+async function currentToken(connection: Connection, token: string): Promise<string> {
+  if (!connection.encryptedRefreshToken || !expiresSoon(connection)) return token;
+
+  const { provider } = connection;
+  return db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select()
+      .from(trackerConnections)
+      .where(eq(trackerConnections.id, connection.id))
+      .for('update');
+    // It was disconnected while we waited.
+    if (!locked || !locked.encryptedRefreshToken) return token;
+    if (!expiresSoon(locked)) return decrypt(locked.encryptedToken);
+
+    let renewed: OAuthTokens;
+    try {
+      renewed = await refreshTokens(provider, decrypt(locked.encryptedRefreshToken));
+    } catch (error) {
+      if (!(error instanceof TrackerError)) throw error;
+      if (error.kind === 'rejected') fail(409, reconnectMessage(provider));
+      fail(502, error.message);
+    }
+    await tx
+      .update(trackerConnections)
+      .set(storedTokens(renewed))
+      .where(eq(trackerConnections.id, locked.id));
+    return renewed.accessToken;
+  });
+}
+
+/** Reads back tokens put aside while a site is chosen. */
+function readTokens(stored: string): OAuthTokens {
+  const tokens = JSON.parse(decrypt(stored)) as Omit<OAuthTokens, 'expiresAt'> & {
+    expiresAt: string | null;
+  };
+  return { ...tokens, expiresAt: tokens.expiresAt ? new Date(tokens.expiresAt) : null };
+}
+
+/** How OAuth tokens are kept: encrypted, with when the access token runs out. */
+const storedTokens = (tokens: OAuthTokens) => ({
+  encryptedToken: encrypt(tokens.accessToken),
+  encryptedRefreshToken: tokens.refreshToken ? encrypt(tokens.refreshToken) : null,
+  expiresAt: tokens.expiresAt,
+});
+
+/** The organisation's connection to a tracker, ready to use, or undefined if it has none. */
+export async function connectedTracker(
+  organizationId: string,
+  provider: TrackerProvider,
+): Promise<Tracker | undefined> {
+  const [connection] = await db
+    .select()
+    .from(trackerConnections)
+    .where(
+      and(
+        eq(trackerConnections.organizationId, organizationId),
+        eq(trackerConnections.provider, provider),
+      ),
+    );
+  if (!connection) return undefined;
+
+  let token: string;
+  try {
+    token = decrypt(connection.encryptedToken);
+  } catch {
+    // AUTH_SECRET has changed since the token was stored, so it cannot be read.
+    await noteTrackerRejection(connection.id);
+    fail(409, reconnectMessage(provider));
+  }
+  try {
+    token = await currentToken(connection, token);
+  } catch (error) {
+    // Only a refused refresh token answers 409 here.
+    if ((error as { statusCode?: number }).statusCode === 409) await noteTrackerRejection(connection.id);
+    throw error;
+  }
+  const oauth = connection.method === 'oauth';
+  let tracker: Tracker;
+  if (provider === 'linear') tracker = linearTracker({ token, oauth });
+  else if (oauth) {
+    tracker = jiraTracker({
+      siteUrl: connection.siteUrl!,
+      cloudId: connection.cloudId!,
+      accessToken: token,
+    });
+  } else {
+    // Connections made before Data Center was supported are Jira Cloud.
+    tracker =
+      connection.deployment === 'datacenter'
+        ? jiraDataCenterTracker({ siteUrl: connection.siteUrl!, token })
+        : jiraTracker({ siteUrl: connection.siteUrl!, email: connection.email!, token });
+  }
+  return notingRejections(tracker, connection.id);
+}
+
+/**
+ * The tracker, except that when it refuses the connection's saved details the
+ * operator dashboard is told, so that it can count connections to connect again.
+ */
+function notingRejections(tracker: Tracker, connectionId: string): Tracker {
+  return new Proxy(tracker, {
+    get(target, property) {
+      const value = Reflect.get(target, property);
+      if (typeof value !== 'function') return value;
+      return async (...args: unknown[]) => {
+        try {
+          return await value.apply(target, args);
+        } catch (error) {
+          if (error instanceof TrackerError && error.kind === 'rejected') {
+            await noteTrackerRejection(connectionId).catch(() => {});
+          }
+          throw error;
+        }
+      };
+    },
+  });
+}
+
+/** How each connected tracker of an organisation is set to receive estimates. */
+export async function estimateWriteBackModes(
+  organizationId: string,
+): Promise<Partial<Record<TrackerProvider, EstimateWriteBack>>> {
+  const rows = await db
+    .select({ provider: trackerConnections.provider, mode: trackerConnections.estimateWriteBack })
+    .from(trackerConnections)
+    .where(eq(trackerConnections.organizationId, organizationId));
+  return Object.fromEntries(rows.map((row) => [row.provider, row.mode]));
+}
+
+/**
+ * Whether a connection can be used to change things in the tracker. A token
+ * connection can (it only works if the token has write access); one made with
+ * OAuth can once it was connected with write access.
+ */
+const canWrite = (connection: Pick<Connection, 'method' | 'oauthWrite'>) =>
+  connection.method === 'token' || connection.oauthWrite;
+
+/**
+ * The organisation's connection to a tracker, ready to change issues with:
+ * undefined if it has none, and 'read-only' if it was connected (with OAuth)
+ * without write access, as estimates and action items need too.
+ */
+export async function writableTracker(
+  organizationId: string,
+  provider: TrackerProvider,
+): Promise<Tracker | 'read-only' | undefined> {
+  const [connection] = await db
+    .select({ method: trackerConnections.method, oauthWrite: trackerConnections.oauthWrite })
+    .from(trackerConnections)
+    .where(
+      and(eq(trackerConnections.organizationId, organizationId), eq(trackerConnections.provider, provider)),
+    );
+  if (!connection) return undefined;
+  if (!canWrite(connection)) return 'read-only';
+  return connectedTracker(organizationId, provider);
+}
+
+/**
+ * Whether a destination chosen for a team can be used to send: a Jira one
+ * needs its issue type as well. (The organisation's is always complete.)
+ */
+const sendable = (provider: TrackerProvider, destination: ActionDestination | null) =>
+  destination && (provider === 'linear' || destination.issueTypeId) ? destination : null;
+
+/**
+ * The trackers an organisation can send retrospective action items to: those
+ * connected with write access, and where in each the issues go (null until
+ * chosen). For a retrospective of a team, where the team has chosen if it
+ * has, otherwise the organisation's.
+ */
+export async function actionTargets(
+  organizationId: string,
+  teamId: string | null = null,
+): Promise<RetroSendTarget[]> {
+  const rows = await db
+    .select()
+    .from(trackerConnections)
+    .where(eq(trackerConnections.organizationId, organizationId))
+    .orderBy(asc(trackerConnections.provider));
+  return Promise.all(
+    rows.filter(canWrite).map(async (row) => ({
+      provider: row.provider,
+      destination:
+        sendable(row.provider, await teamTrackerDefault(teamId, row.provider)) ??
+        row.actionDestination,
+    })),
+  );
+}
+
+/**
+ * Whether a Linear team or Jira project is still there for the connection to
+ * see. A tracker that cannot be reached is not taken to mean it is gone.
+ */
+export async function projectExists(tracker: Tracker, projectId: string) {
+  try {
+    return (await tracker.listProjects()).some((project) => project.id === projectId);
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The organisation's connection to a tracker, ready to create issues, and where
+ * they go; undefined if it cannot. A retrospective's team (`teamId`) sends to
+ * its own choice, unless that no longer exists in the tracker: then it is the
+ * organisation's, as if the team had not chosen.
+ */
+export async function actionTracker(
+  organizationId: string,
+  provider: TrackerProvider,
+  teamId: string | null = null,
+): Promise<{ tracker: Tracker; destination: ActionDestination | null } | undefined> {
+  const target = (await actionTargets(organizationId)).find((entry) => entry.provider === provider);
+  if (!target) return undefined;
+  const tracker = await connectedTracker(organizationId, provider);
+  if (!tracker) return undefined;
+  const own = sendable(provider, await teamTrackerDefault(teamId, provider));
+  if (own && (await projectExists(tracker, own.projectId))) return { tracker, destination: own };
+  return { tracker, destination: target.destination };
+}
+
+/**
+ * A hosted (multi-tenant) server only reaches Atlassian's own addresses. Data
+ * Center can be anywhere, so it is only for self-hosted installs.
+ */
+const jiraDataCenterAllowed = () => !config.MULTI_TENANT;
+
+/** How long someone has to finish at the tracker's consent screen, or to pick a site afterwards. */
+const CONSENT_MINUTES = 10;
+
+/** What is remembered about a sign-in that has been sent to a tracker. */
+type PendingConsent = {
+  organizationId: string;
+  userId: string;
+  provider: TrackerProvider;
+  /** Whether the admin is agreeing to OpenSCRUM changing issues (to send estimates), not only reading them. */
+  write?: boolean;
+};
+
+/** What is remembered between agreeing at Atlassian and choosing which site. */
+type PendingSite = Omit<PendingConsent, 'provider'> & { tokens: string; sites: JiraSite[] };
+
+export const trackerRoutes: FastifyPluginAsync = async (app) => {
+  // Everything here needs a signed-in member of an organisation.
+  app.addHook('preValidation', app.requireOrg);
+
+  const providerOf = (value: string) =>
+    TRACKERS.find((provider) => provider === value) ?? fail(404, 'Unknown tracker.');
+
+  const requireAdmin = (request: FastifyRequest) => {
+    if (request.org!.role !== 'owner' && request.org!.role !== 'admin') {
+      fail(403, 'Only an owner or admin can change tracker connections.');
+    }
+  };
+
+  const requireTracker = async (request: FastifyRequest, provider: TrackerProvider) =>
+    (await connectedTracker(request.org!.organizationId, provider)) ??
+    fail(404, `${trackerNames[provider]} is not connected.`);
+
+  // What the connect forms may offer.
+  app.get('/api/trackers/options', (): TrackerOptions => ({
+    jiraDataCenter: jiraDataCenterAllowed(),
+    // Only the trackers the operator has registered an OAuth app for.
+    oauth: TRACKERS.filter((provider) => trackerOAuthApp(provider)),
+  }));
+
+  // How each connected tracker is set to receive agreed estimates.
+  app.get('/api/trackers/write-back', async (request): Promise<TrackerWriteBack[]> => {
+    requireAdmin(request);
+    const rows = await db
+      .select()
+      .from(trackerConnections)
+      .where(eq(trackerConnections.organizationId, request.org!.organizationId))
+      .orderBy(asc(trackerConnections.provider));
+    return rows.map((row) => ({
+      provider: row.provider,
+      method: row.method,
+      mode: row.estimateWriteBack,
+      canWrite: canWrite(row),
+    }));
+  });
+
+  // Chooses whether agreed estimates are written back to the tracker, and
+  // whether that happens when they are saved or when someone chooses to.
+  app.put<{ Params: { provider: string } }>('/api/trackers/:provider/write-back', async (request) => {
+    const provider = providerOf(request.params.provider);
+    requireAdmin(request);
+    const body = estimateWriteBackSchema.safeParse(request.body);
+    if (!body.success) fail(400, 'Choose whether estimates are sent.');
+    const { organizationId } = request.org!;
+    const [connection] = await db
+      .select()
+      .from(trackerConnections)
+      .where(
+        and(
+          eq(trackerConnections.organizationId, organizationId),
+          eq(trackerConnections.provider, provider),
+        ),
+      );
+    if (!connection) fail(404, `${trackerNames[provider]} is not connected.`);
+    if (body.data.mode !== 'off' && connection.method === 'oauth' && !connection.oauthWrite) {
+      fail(
+        409,
+        `${trackerNames[provider]} was connected without write access. Connect it again with write access to send estimates.`,
+      );
+    }
+    await db
+      .update(trackerConnections)
+      .set({ estimateWriteBack: body.data.mode })
+      .where(eq(trackerConnections.id, connection.id));
+    return { provider, mode: body.data.mode };
+  });
+
+  // Which trackers are connected. The tokens themselves are never returned.
+  app.get('/api/trackers', (request): Promise<TrackerConnection[]> =>
+    db
+      .select({ provider: trackerConnections.provider, label: trackerConnections.label })
+      .from(trackerConnections)
+      .where(eq(trackerConnections.organizationId, request.org!.organizationId))
+      .orderBy(asc(trackerConnections.provider)),
+  );
+
+  // Connects a tracker, replacing any existing connection to it. The details
+  // are checked against the tracker before anything is saved.
+  app.put<{ Params: { provider: string } }>('/api/trackers/:provider', async (request) => {
+    const provider = providerOf(request.params.provider);
+    requireAdmin(request);
+    const { user, organizationId } = request.org!;
+
+    let details: {
+      siteUrl: string | null;
+      email: string | null;
+      token: string;
+      deployment: JiraDeployment;
+    };
+    let tracker: Tracker;
+    if (provider === 'jira') {
+      const body = connectJiraSchema.safeParse(request.body);
+      if (!body.success) fail(400, 'Enter your Jira address and access token.');
+      const { deployment, token } = body.data;
+      if (deployment === 'datacenter') {
+        if (!jiraDataCenterAllowed()) {
+          fail(400, 'Jira Data Center can only be connected when you host OpenSCRUM yourself.');
+        }
+        const siteUrl =
+          normaliseJiraDataCenterUrl(body.data.siteUrl) ??
+          fail(400, 'Enter the https address of your Jira server, such as https://jira.example.com.');
+        details = { siteUrl, email: null, token, deployment };
+        tracker = jiraDataCenterTracker({ siteUrl, token });
+      } else {
+        const { email } = body.data;
+        if (!email) fail(400, 'Enter your Jira address, email address and API token.');
+        const siteUrl =
+          normaliseJiraSite(body.data.siteUrl) ??
+          fail(400, 'Enter a Jira Cloud address, such as yourcompany.atlassian.net.');
+        details = { siteUrl, email, token, deployment };
+        tracker = jiraTracker({ siteUrl, email, token });
+      }
+    } else {
+      const body = connectLinearSchema.safeParse(request.body);
+      if (!body.success) fail(400, 'Enter your Linear API key.');
+      details = { siteUrl: null, email: null, token: body.data.token, deployment: 'cloud' };
+      tracker = linearTracker({ token: body.data.token });
+    }
+
+    let label: string;
+    try {
+      label = await tracker.verify();
+    } catch (error) {
+      if (!(error instanceof TrackerError)) throw error;
+      fail(error.kind === 'unavailable' ? 502 : 400, error.message);
+    }
+
+    await saveConnection({
+      organizationId,
+      provider,
+      label,
+      siteUrl: details.siteUrl,
+      email: details.email,
+      deployment: details.deployment,
+      method: 'token',
+      encryptedToken: encrypt(details.token),
+      encryptedRefreshToken: null,
+      expiresAt: null,
+      cloudId: null,
+      oauthWrite: false,
+      createdBy: user.id,
+    });
+    return { provider, label } satisfies TrackerConnection;
+  });
+
+  app.delete<{ Params: { provider: string } }>(
+    '/api/trackers/:provider',
+    async (request, reply) => {
+      const provider = providerOf(request.params.provider);
+      requireAdmin(request);
+      const [removed] = await db
+        .delete(trackerConnections)
+        .where(
+          and(
+            eq(trackerConnections.organizationId, request.org!.organizationId),
+            eq(trackerConnections.provider, provider),
+          ),
+        )
+        .returning();
+      if (removed) await revokeStored(removed);
+      return reply.code(204).send();
+    },
+  );
+
+  /** Saves a connection, replacing the organisation's existing one to the tracker. */
+  async function saveConnection(values: typeof trackerConnections.$inferInsert) {
+    const [previous] = await db
+      .select()
+      .from(trackerConnections)
+      .where(
+        and(
+          eq(trackerConnections.organizationId, values.organizationId),
+          eq(trackerConnections.provider, values.provider),
+        ),
+      );
+    await db
+      .insert(trackerConnections)
+      .values(values)
+      .onConflictDoUpdate({
+        target: [trackerConnections.organizationId, trackerConnections.provider],
+        set: values,
+      });
+    // What the tracker refused before was the old details.
+    if (previous) await clearTrackerRejection(previous.id);
+    // The access that was given before is no longer used, so take it back.
+    if (previous && previous.encryptedToken !== values.encryptedToken) await revokeStored(previous);
+  }
+
+  /** Revokes the access a stored OAuth connection was given, where the tracker allows. */
+  async function revokeStored(connection: Connection) {
+    if (connection.method !== 'oauth') return;
+    try {
+      await revokeGrant(connection.provider, {
+        accessToken: decrypt(connection.encryptedToken),
+        refreshToken: connection.encryptedRefreshToken ? decrypt(connection.encryptedRefreshToken) : null,
+      });
+    } catch {
+      // It cannot be read any more (AUTH_SECRET changed), so it cannot be revoked.
+    }
+  }
+
+  /** The tracker's OAuth app, or a 404 if the operator has not set one up. */
+  const oauthApp = (provider: TrackerProvider) =>
+    trackerOAuthApp(provider) ?? fail(404, `${trackerNames[provider]} cannot be connected this way here.`);
+
+  /** Remembers something about a sign-in under a one-time key, for a few minutes. */
+  async function remember(kind: string, value: object) {
+    const key = randomBytes(32).toString('base64url');
+    await db.insert(verifications).values({
+      identifier: `${kind}:${key}`,
+      value: JSON.stringify(value),
+      expiresAt: new Date(Date.now() + CONSENT_MINUTES * 60_000),
+    });
+    return key;
+  }
+
+  /** Reads what `remember` stored, and (unless it is `keep`) uses it up. */
+  async function recall<Value>(kind: string, key: string | undefined, keep = false) {
+    const identifier = `${kind}:${key ?? ''}`;
+    const [stored] = keep
+      ? await db.select().from(verifications).where(eq(verifications.identifier, identifier))
+      : await db.delete(verifications).where(eq(verifications.identifier, identifier)).returning();
+    return stored && stored.expiresAt >= new Date() ? (JSON.parse(stored.value) as Value) : undefined;
+  }
+
+  // Starts connecting with OAuth: where to send the admin to agree.
+  app.post<{ Params: { provider: string } }>('/api/trackers/:provider/oauth', async (request) => {
+    const provider = providerOf(request.params.provider);
+    requireAdmin(request);
+    oauthApp(provider);
+    const body = startOAuthSchema.safeParse(request.body ?? {});
+    if (!body.success) fail(400, 'Invalid request.');
+    const pending: PendingConsent = {
+      organizationId: request.org!.organizationId,
+      userId: request.org!.user.id,
+      provider,
+      write: body.data.write === true,
+    };
+    // The state ties the way back to this organisation and this person.
+    const state = await remember('tracker-oauth', pending);
+    return { url: authorizeUrl(provider, state, pending.write) };
+  });
+
+  // Where the tracker sends the admin back to. Saves the connection, or says
+  // what is left to do, and returns them to Settings with how it went.
+  app.get<{
+    Params: { provider: string };
+    Querystring: { code?: string; state?: string; error?: string };
+  }>('/api/trackers/:provider/oauth/callback', async (request, reply) => {
+    const provider = providerOf(request.params.provider);
+    oauthApp(provider);
+    const back = (outcome: TrackerOAuthOutcome, extra: Record<string, string> = {}) =>
+      reply.redirect(`/settings?${new URLSearchParams({ tracker: outcome, provider, ...extra })}`);
+
+    // The state is used up whatever happens, so a link cannot be replayed.
+    const pending = await recall<PendingConsent>('tracker-oauth', request.query.state);
+    const { organizationId, user } = request.org!;
+    if (
+      !pending ||
+      pending.provider !== provider ||
+      pending.userId !== user.id ||
+      pending.organizationId !== organizationId
+    ) {
+      return back('failed');
+    }
+    if (request.org!.role !== 'owner' && request.org!.role !== 'admin') return back('not_admin');
+    if (request.query.error || !request.query.code) return back('cancelled');
+
+    try {
+      const tokens = await exchangeCode(provider, request.query.code);
+      if (provider === 'linear') {
+        await connectWithOAuth({
+          organizationId,
+          userId: user.id,
+          provider,
+          tokens,
+          write: pending.write === true,
+        });
+        return back('connected');
+      }
+      const sites = await jiraSites(tokens.accessToken);
+      if (sites.length === 0) return back('no_site');
+      if (sites.length === 1) {
+        await connectWithOAuth({
+          organizationId,
+          userId: user.id,
+          provider,
+          tokens,
+          site: sites[0],
+          write: pending.write === true,
+        });
+        return back('connected');
+      }
+      // Several sites: the admin says which one.
+      const waiting: PendingSite = {
+        organizationId,
+        userId: user.id,
+        write: pending.write === true,
+        tokens: encrypt(JSON.stringify(tokens)),
+        sites,
+      };
+      return back('choose_site', { pending: await remember('tracker-oauth-site', waiting) });
+    } catch (error) {
+      request.log.warn({ err: error, provider }, 'Could not connect the tracker with OAuth');
+      return back('failed');
+    }
+  });
+
+  /** The Jira sign-in the admin is choosing a site for, if it is theirs and has not run out. */
+  async function waitingSites(request: FastifyRequest, pending: string | undefined) {
+    requireAdmin(request);
+    const waiting = await recall<PendingSite>('tracker-oauth-site', pending, true);
+    if (
+      !waiting ||
+      waiting.userId !== request.org!.user.id ||
+      waiting.organizationId !== request.org!.organizationId
+    ) {
+      fail(404, 'That sign-in has run out. Connect Jira again.');
+    }
+    return waiting;
+  }
+
+  // The sites an admin can choose between after agreeing at Atlassian.
+  app.get<{ Querystring: { pending?: string } }>(
+    '/api/trackers/jira/oauth/sites',
+    async (request): Promise<JiraSite[]> =>
+      (await waitingSites(request, request.query.pending)).sites,
+  );
+
+  // Finishes connecting Jira with the site the admin chose.
+  app.post('/api/trackers/jira/oauth/site', async (request): Promise<TrackerConnection> => {
+    const body = chooseJiraSiteSchema.safeParse(request.body);
+    if (!body.success) fail(400, 'Choose a Jira site.');
+    const waiting = await waitingSites(request, body.data.pending);
+    const site = waiting.sites.find((entry) => entry.id === body.data.cloudId);
+    if (!site) fail(400, 'Choose a Jira site.');
+    // A sign-in can only be finished once.
+    if (!(await recall('tracker-oauth-site', body.data.pending))) {
+      fail(404, 'That sign-in has run out. Connect Jira again.');
+    }
+    return connectWithOAuth({
+      organizationId: waiting.organizationId,
+      userId: waiting.userId,
+      provider: 'jira',
+      tokens: readTokens(waiting.tokens),
+      site,
+      write: waiting.write === true,
+    });
+  });
+
+  /** Checks tokens from a consent screen against the tracker, and saves them as the connection. */
+  async function connectWithOAuth(details: {
+    organizationId: string;
+    userId: string;
+    provider: TrackerProvider;
+    tokens: OAuthTokens;
+    /** Jira only: the site that was chosen. */
+    site?: JiraSite;
+    /** Whether the admin agreed to OpenSCRUM changing issues, not only reading them. */
+    write: boolean;
+  }): Promise<TrackerConnection> {
+    const { organizationId, userId, provider, tokens, site, write } = details;
+    const tracker =
+      provider === 'linear'
+        ? linearTracker({ token: tokens.accessToken, oauth: true })
+        : jiraTracker({ siteUrl: site!.url, cloudId: site!.id, accessToken: tokens.accessToken });
+    const label = await tracker.verify();
+    await saveConnection({
+      organizationId,
+      provider,
+      label,
+      siteUrl: site?.url ?? null,
+      email: null,
+      deployment: 'cloud',
+      method: 'oauth',
+      cloudId: site?.id ?? null,
+      oauthWrite: write,
+      // Connecting again without write access takes back the access estimates were sent with.
+      ...(write ? {} : { estimateWriteBack: 'off' as const }),
+      createdBy: userId,
+      ...storedTokens(tokens),
+    });
+    return { provider, label };
+  }
+
+  /**
+   * The Linear team or Jira project the team of a meeting has chosen to import
+   * from, or null. `meeting` is the address stories are imported to, such as
+   * /api/planning/sessions/{id}/import. The page checks it against the
+   * projects the tracker lists, which is how it notices one that is gone.
+   */
+  app.get<{ Params: { provider: string }; Querystring: { meeting?: string } }>(
+    '/api/trackers/:provider/team-default',
+    async (request): Promise<{ projectId: string; projectName: string } | null> => {
+      const provider = providerOf(request.params.provider);
+      const { organizationId } = request.org!;
+      const match = /^\/api\/(planning\/sessions|refinements)\/([0-9a-f-]{36})\/import$/.exec(
+        request.query.meeting ?? '',
+      );
+      if (!match) return null;
+      const table = match[1] === 'refinements' ? refinements : planningSessions;
+      const [meeting] = await db
+        .select({ teamId: table.teamId })
+        .from(table)
+        .where(and(eq(table.id, match[2]!), eq(table.organizationId, organizationId)));
+      const chosen = await teamTrackerDefault(meeting?.teamId ?? null, provider);
+      return chosen && { projectId: chosen.projectId, projectName: chosen.projectName };
+    },
+  );
+
+  app.get<{ Params: { provider: string } }>('/api/trackers/:provider/projects', async (request) => {
+    const provider = providerOf(request.params.provider);
+    const tracker = await requireTracker(request, provider);
+    return usingTracker(provider, () => tracker.listProjects());
+  });
+
+  app.get<{
+    Params: { provider: string };
+    Querystring: { project?: string; search?: string; sprint?: string; status?: string; jql?: string };
+  }>('/api/trackers/:provider/issues', async (request) => {
+    const provider = providerOf(request.params.provider);
+    const tracker = await requireTracker(request, provider);
+    const { project = '', search = '', sprint = '', status = '', jql = '' } = request.query;
+    // Only Jira has JQL.
+    if (provider !== 'jira' && jql.trim()) fail(400, `${trackerNames[provider]} has no JQL.`);
+    return usingTracker(provider, () =>
+      tracker.listIssues(project, {
+        search: search.trim().slice(0, 100) || undefined,
+        sprint: sprint.trim().slice(0, 100) || undefined,
+        status: status.trim().slice(0, 100) || undefined,
+        jql: jql.trim().slice(0, 2000) || undefined,
+      }),
+    );
+  });
+
+  // What the issues of a project or team can be filtered by: its current and
+  // next sprint or cycle, and its statuses.
+  app.get<{ Params: { provider: string }; Querystring: { project?: string } }>(
+    '/api/trackers/:provider/issue-filters',
+    async (request): Promise<TrackerIssueFilterOptions> => {
+      const provider = providerOf(request.params.provider);
+      const tracker = await requireTracker(request, provider);
+      const { project = '' } = request.query;
+      return usingTracker(provider, async () => {
+        // The same lookup as capacity planning. A Jira project with several
+        // scrum boards has the sprints of them all; one with none has none.
+        const listing = await tracker.listSprints({ projectId: project });
+        const listings =
+          listing.kind === 'choose-board'
+            ? await Promise.all(
+                listing.boards.slice(0, 5).map((board) => tracker.listSprints({ projectId: project, boardId: board.id })),
+              )
+            : [listing];
+        const sprints = listings.flatMap((each) => (each.kind === 'sprints' ? each.sprints : []));
+        const choice = (state: 'active' | 'future') => {
+          const sprint = sprints.find((each) => each.state === state);
+          return sprint ? { id: sprint.id, name: sprint.name } : null;
+        };
+        const current = choice('active');
+        const next = choice('future');
+        return {
+          sprints: current || next ? { current, next } : null,
+          statuses: await tracker.listStatuses(project),
+        };
+      });
+    },
+  );
+};

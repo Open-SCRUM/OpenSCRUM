@@ -1,0 +1,372 @@
+import { INSTANCE_SETTINGS, type InstanceSettingKey, type InstanceSettingsView } from '@openscrum/shared';
+import { Check, Copy, TriangleAlert } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { api } from '../../api.ts';
+import { ErrorMessage } from '../../ui.tsx';
+
+// The forms of the instance settings page. The first-run wizard (pages/setup)
+// uses the same ones, so a setting is edited the same way in both places.
+
+/** What the person has changed in a form and not yet saved: a new value, or null to remove one. */
+type Draft = Partial<Record<InstanceSettingKey, string | null>>;
+
+type FieldOptions = { label: string; hint?: ReactNode; placeholder?: string };
+
+/** What a form lets its contents do. */
+type FormTools = {
+  field: (key: InstanceSettingKey, options: FieldOptions) => ReactNode;
+  /** Marks a setting to be removed when saved, or forgets a change to it. */
+  remove: (key: InstanceSettingKey) => void;
+  forget: (key: InstanceSettingKey) => void;
+};
+
+/** An address to copy into another service's settings, with a button that copies it. */
+function CopyValue({ label, value }: { label: string; value: string }) {
+  const { t } = useTranslation('instance');
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="space-y-1.5">
+      <Label>{label}</Label>
+      <div className="flex gap-2">
+        <code
+          className="min-w-0 flex-1 truncate rounded-md border bg-muted px-3 py-2 text-sm"
+          title={value}
+        >
+          {value}
+        </code>
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={t('form.copyLabel', { label })}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(value);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            } catch {
+              // Browsers only allow copying on HTTPS or localhost. On a plain
+              // HTTP address, show the address so it can be copied by hand.
+              prompt(t('form.copyPrompt'), value);
+            }
+          }}
+        >
+          {copied ? <Check /> : <Copy />}
+          {copied ? t('form.copied') : t('form.copy')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A group of settings with one Save button. A setting the server's
+ * environment sets is shown as that and cannot be edited. Nothing is sent for
+ * a setting that has not been touched, and a secret is never shown again once
+ * saved: leaving it empty keeps it.
+ */
+export function SettingsForm({
+  view,
+  keys,
+  onSaved,
+  children,
+}: {
+  view: InstanceSettingsView;
+  keys: InstanceSettingKey[];
+  onSaved: (view: InstanceSettingsView) => void;
+  children: (tools: FormTools) => ReactNode;
+}) {
+  const { t } = useTranslation('instance');
+  const [draft, setDraft] = useState<Draft>({});
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  // A secret left empty is one the person has not touched.
+  const values = Object.fromEntries(
+    keys
+      .filter((key) => draft[key] !== undefined && !(INSTANCE_SETTINGS[key].secret && draft[key] === ''))
+      .map((key) => [key, draft[key]]),
+  );
+
+  const change = (key: InstanceSettingKey, value: string | null | undefined) => {
+    setDraft((current) => {
+      const { [key]: _, ...rest } = current;
+      return value === undefined ? rest : { ...rest, [key]: value };
+    });
+    setSaved(false);
+  };
+
+  const field = (key: InstanceSettingKey, { label, hint, placeholder }: FieldOptions) => {
+    const state = view.settings[key];
+    const secret = INSTANCE_SETTINGS[key].secret;
+    if (state.source === 'environment') {
+      return (
+        <div key={key} className="space-y-1.5">
+          <Label>{label}</Label>
+          <p className="text-sm text-muted-foreground">
+            {state.last4 ? t('form.fromEnvironmentEnding', { last4: state.last4 }) : t('form.fromEnvironment')}
+          </p>
+        </div>
+      );
+    }
+    const removing = draft[key] === null;
+    return (
+      <div key={key} className="space-y-1.5">
+        <Label htmlFor={key}>{label}</Label>
+        <div className="flex gap-2">
+          <Input
+            id={key}
+            className="min-w-0 flex-1"
+            type={secret ? 'password' : 'text'}
+            autoComplete="off"
+            value={removing ? '' : (draft[key] ?? (secret ? '' : (state.value ?? '')))}
+            placeholder={
+              removing
+                ? t('form.willBeRemoved')
+                : secret && state.source
+                  ? state.last4
+                    ? t('form.secretSetEnding', { last4: state.last4 })
+                    : t('form.secretSet')
+                  : placeholder
+            }
+            readOnly={removing}
+            onChange={(event) => change(key, event.target.value)}
+          />
+          {secret && state.source === 'app' && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => change(key, removing ? undefined : null)}
+            >
+              {removing ? t('form.keep') : t('form.remove')}
+            </Button>
+          )}
+        </div>
+        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+      </div>
+    );
+  };
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={async (event) => {
+        event.preventDefault();
+        setPending(true);
+        try {
+          onSaved(await api<InstanceSettingsView>('PUT', '/api/instance/settings', { values }));
+          setDraft({});
+          setError(undefined);
+          setSaved(true);
+        } catch (failure) {
+          setError((failure as Error).message);
+          setSaved(false);
+        }
+        setPending(false);
+      }}
+    >
+      {children({ field, remove: (key) => change(key, null), forget: (key) => change(key, undefined) })}
+      <ErrorMessage>{error}</ErrorMessage>
+      <div className="flex items-center gap-3">
+        <Button type="submit" disabled={pending || Object.keys(values).length === 0}>
+          {t('form.save')}
+        </Button>
+        {saved && <span className="text-sm text-muted-foreground">{t('form.saved')}</span>}
+      </div>
+    </form>
+  );
+}
+
+type EmailProvider = 'none' | 'resend' | 'smtp';
+
+export function EmailSection({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  const { RESEND_API_KEY: resend, SMTP_URL: smtp, EMAIL_FROM: from } = view.settings;
+  // A provider the environment sets cannot be changed, so then it is the only one shown.
+  const fixed: EmailProvider | undefined =
+    resend.source === 'environment' ? 'resend' : smtp.source === 'environment' ? 'smtp' : undefined;
+  const saved: EmailProvider = fixed ?? (resend.source ? 'resend' : smtp.source ? 'smtp' : 'none');
+  const [provider, setProvider] = useState<EmailProvider>(saved);
+  const [test, setTest] = useState<{ ok: boolean; message: string }>();
+  const [testing, setTesting] = useState(false);
+
+  return (
+    <div className="space-y-6">
+      <SettingsForm
+        view={view}
+        keys={['EMAIL_FROM', 'RESEND_API_KEY', 'SMTP_URL']}
+        onSaved={(next) => {
+          onSaved(next);
+          setTest(undefined);
+        }}
+      >
+        {({ field, remove, forget }) => (
+          <>
+            {!fixed && (
+              <div className="space-y-1.5">
+                <Label htmlFor="email-provider">{t('email.provider')}</Label>
+                <NativeSelect
+                  id="email-provider"
+                  value={provider}
+                  onChange={(event) => {
+                    const chosen = event.target.value as EmailProvider;
+                    setProvider(chosen);
+                    // Choosing one provider removes the other, and none removes both.
+                    const others = {
+                      RESEND_API_KEY: chosen !== 'resend' && resend.source,
+                      SMTP_URL: chosen !== 'smtp' && smtp.source,
+                      EMAIL_FROM: chosen === 'none' && from.source,
+                    } as const;
+                    for (const [key, removed] of Object.entries(others)) {
+                      (removed ? remove : forget)(key as InstanceSettingKey);
+                    }
+                  }}
+                >
+                  <NativeSelectOption value="none">{t('email.providers.none')}</NativeSelectOption>
+                  <NativeSelectOption value="resend">{t('email.providers.resend')}</NativeSelectOption>
+                  <NativeSelectOption value="smtp">{t('email.providers.smtp')}</NativeSelectOption>
+                </NativeSelect>
+              </div>
+            )}
+            {provider === 'resend' && field('RESEND_API_KEY', { label: t('email.resendKey'), placeholder: 're_…' })}
+            {provider === 'smtp' &&
+              field('SMTP_URL', {
+                label: t('email.smtpAddress'),
+                placeholder: 'smtps://user:password@smtp.example.com:465',
+                hint: t('email.smtpHint'),
+              })}
+            {provider !== 'none' &&
+              field('EMAIL_FROM', {
+                label: t('email.sendFrom'),
+                placeholder: 'OpenSCRUM <noreply@scrum.example.com>',
+              })}
+          </>
+        )}
+      </SettingsForm>
+      {saved !== 'none' && (
+        <div className="space-y-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={testing}
+            onClick={async () => {
+              setTesting(true);
+              try {
+                const { sentTo } = await api<{ sentTo: string }>('POST', '/api/instance/settings/test-email');
+                setTest({ ok: true, message: t('email.testSent', { address: sentTo }) });
+              } catch (failure) {
+                setTest({ ok: false, message: (failure as Error).message });
+              }
+              setTesting(false);
+            }}
+          >
+            {t('email.sendTest')}
+          </Button>
+          <p className="text-sm text-muted-foreground">{t('email.testHint')}</p>
+          {test && (test.ok ? <p className="text-sm">{test.message}</p> : <ErrorMessage>{test.message}</ErrorMessage>)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where the documentation explains how to register each app, which lives on the project's own site so it works from any install. */
+const DOCS = 'https://docs.open-scrum.com/self-hosting/configuration';
+const APP_DOCS = {
+  MICROSOFT: `${DOCS}#sign-in-with-microsoft`,
+  GOOGLE: `${DOCS}#sign-in-with-google`,
+  LINEAR: `${DOCS}#connect-with-linear`,
+  JIRA: `${DOCS}#connect-with-jira`,
+};
+
+/** An app registered with a provider: its redirect addresses to copy, a guide to registering it, and its client ID and secret. */
+export function AppSettings({
+  name,
+  prefix,
+  redirects,
+  view,
+  onSaved,
+}: {
+  name: string;
+  prefix: 'MICROSOFT' | 'GOOGLE' | 'LINEAR' | 'JIRA';
+  redirects: string[];
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{name}</h3>
+      <p className="text-sm text-muted-foreground">
+        <a
+          className="text-brand-text underline underline-offset-4"
+          href={APP_DOCS[prefix]}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('app.register', { name })}
+        </a>
+      </p>
+      {redirects.map((url, index) => (
+        <CopyValue
+          key={url}
+          label={redirects.length > 1 ? t('app.redirectAddressNumbered', { number: index + 1 }) : t('app.redirectAddress')}
+          value={url}
+        />
+      ))}
+      <SettingsForm
+        view={view}
+        keys={[`${prefix}_CLIENT_ID`, `${prefix}_CLIENT_SECRET`]}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field(`${prefix}_CLIENT_ID`, { label: t('app.clientId') })}
+            {field(`${prefix}_CLIENT_SECRET`, { label: t('app.clientSecret') })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/** Where people open the app, which the server only takes from its environment. */
+export function PublicAddress({ publicUrl }: { publicUrl: string }) {
+  const { t } = useTranslation('instance');
+  const mismatch = new URL(publicUrl).origin !== location.origin;
+  return (
+    <div className="space-y-4">
+      <CopyValue label={t('publicAddress.label')} value={publicUrl} />
+      <div className="space-y-1.5">
+        <Label>{t('publicAddress.browserAddress')}</Label>
+        <code className="block truncate rounded-md border bg-muted px-3 py-2 text-sm" title={location.origin}>
+          {location.origin}
+        </code>
+      </div>
+      {mismatch ? (
+        <Alert>
+          <TriangleAlert />
+          <AlertDescription>
+            {t('publicAddress.mismatch', { publicUrl, origin: location.origin })}
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('publicAddress.match')}</p>
+      )}
+      <p className="text-sm text-muted-foreground">{t('publicAddress.environmentOnly')}</p>
+    </div>
+  );
+}
+

@@ -1,0 +1,1029 @@
+import {
+  MAX_REFINEMENT_NOTES_LENGTH,
+  MAX_SPLIT_STORIES,
+  REFINEMENT_OUTCOMES,
+  SESSION_DELETED_CLOSE_CODE,
+  UNDERSTANDING_VALUES,
+  trackerNames,
+  type RefinementOutcome,
+  type RefinementState,
+  type StorySync,
+  type Understanding,
+} from '@openscrum/shared';
+import { Check, FilePlus2, ListChecks, LoaderCircle, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { Fragment, useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { Link, useNavigate, useParams } from 'react-router';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-socket';
+import { cn } from '@/lib/utils';
+import { api, errorMessage } from '../../api.ts';
+import { initials, useOrganisation } from '../../organisation.ts';
+import { Button, ConfirmButton, ErrorMessage, InlineForm } from '../../ui.tsx';
+import { ImportStories } from '../ImportStories.tsx';
+import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
+import { usePresenting } from '../meeting/presenting.ts';
+import { useReveal, useSettled } from '../meeting/reveal.ts';
+import { cardShape, TurningCard } from '../meeting/stage/card.tsx';
+import { ParticipantTiles } from '../meeting/stage/ParticipantTiles.tsx';
+import { progressCount, StageProgress } from '../meeting/stage/StageProgress.tsx';
+import { Verdict } from '../meeting/stage/Verdict.tsx';
+import { Timer } from '../meeting/Timer.tsx';
+import { understandingOf } from '../meeting/verdict.ts';
+import { StoryDetails } from '../StoryDetails.tsx';
+import { splitsToCreate } from '../tracker/story-sync.ts';
+import { CreateInTracker, useTrackerList } from '../tracker/StoryTracker.tsx';
+import { useStorySync } from '../tracker/useStorySync.ts';
+import { RefinementSummary } from './RefinementSummary.tsx';
+
+/**
+ * Keeps the meeting's state up to date over a WebSocket, reconnecting if the
+ * connection drops. `state` is undefined while loading and null if the meeting
+ * cannot be opened. If someone deletes the meeting, goes back to the list of
+ * meetings and says so.
+ */
+function useRefinement(id: string) {
+  const { t } = useTranslation('refinement');
+  const navigate = useNavigate();
+  return useLiveSocket<RefinementState>(
+    `/ws/refinements/${id}`,
+    `/api/refinements/${id}`,
+    (event) => {
+      if (event.code !== SESSION_DELETED_CLOSE_CODE) return false;
+      navigate('/refinement', {
+        replace: true,
+        state: { notice: t('deleted') },
+      });
+      return true;
+    },
+  );
+}
+
+/** Thumbs up, sideways or down. */
+function Thumb({ value, className }: { value: Understanding; className?: string }) {
+  if (value === 'down') return <ThumbsDown aria-hidden className={className} />;
+  return <ThumbsUp aria-hidden className={cn(value === 'sideways' && '-rotate-90', className)} />;
+}
+
+/**
+ * The outcome's badge colours, so a glance down the list shows how far the
+ * team has got: ready and needs work in their state's colour, a split in the
+ * meeting's own, since it is neither.
+ */
+const outcomeStyle: Record<RefinementOutcome, string> = {
+  ready: 'border-transparent bg-success-soft text-success-text',
+  'needs-work': 'border-transparent bg-warning-soft text-warning-text',
+  split: 'border-transparent bg-meeting-soft text-meeting-text',
+};
+
+type Story = RefinementState['stories'][number];
+
+/** Where an answer sorts among revealed ones: understanding it first, then partly, then not yet, then no answer. */
+const rankOf = (value: Understanding | null) =>
+  value ? UNDERSTANDING_VALUES.indexOf(value) : UNDERSTANDING_VALUES.length;
+
+/** Notes and decisions on the story. Shows what the team has saved until you start typing. */
+function Notes({
+  saved,
+  onSave,
+  readOnly,
+}: {
+  saved: string;
+  onSave: (notes: string) => Promise<void>;
+  /** An archived meeting's notes can be read but not changed. */
+  readOnly: boolean;
+}) {
+  const { t } = useTranslation('refinement');
+  // undefined while you have not changed anything, so changes from others show up.
+  const [draft, setDraft] = useState<string>();
+  const dirty = draft !== undefined && draft !== saved;
+
+  const save = async () => {
+    if (draft === undefined) return;
+    if (dirty) await onSave(draft);
+    setDraft(undefined);
+  };
+
+  if (readOnly) {
+    return saved ? (
+      <p className="text-sm whitespace-pre-wrap wrap-anywhere">{saved}</p>
+    ) : (
+      <p className="text-sm text-muted-foreground">{t('notes.none')}</p>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      <Textarea
+        aria-label={t('notes.title')}
+        placeholder={t('notes.placeholder')}
+        maxLength={MAX_REFINEMENT_NOTES_LENGTH}
+        className="max-h-80 min-h-24"
+        value={draft ?? saved}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+      />
+      {dirty && (
+        <Button size="sm" onClick={save}>
+          {t('notes.save')}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The ready / needs work / split choice, with the titles a split makes. With
+ * `sync`, each new story shows its issue once one is created, and creating
+ * those that have none is offered.
+ */
+function Outcome({
+  story,
+  outcome,
+  splitTitles,
+  canChange,
+  onChange,
+  base,
+  sync,
+  onSync,
+}: {
+  story: Story;
+  outcome: RefinementOutcome | null;
+  splitTitles: string[];
+  /** Whether the viewer may record the outcome. Others are only shown it. */
+  canChange: boolean;
+  onChange: (outcome: RefinementOutcome | null, splitTitles?: string[]) => Promise<void>;
+  /** The story's API address. */
+  base: string;
+  sync: StorySync | undefined;
+  onSync: (sync: StorySync) => void;
+}) {
+  const { t } = useTranslation('refinement');
+  const trackerList = useTrackerList();
+  const [splitting, setSplitting] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const toCreate = sync ? splitsToCreate(sync, splitTitles) : [];
+  const canCreate = Boolean(sync?.canSend) && sync!.targets.length > 0 && toCreate.length > 0;
+  const underway = sync?.splits.some((split) => split.creating) ?? false;
+
+  return (
+    <div className="space-y-3">
+      {!canChange && (
+        <p className="text-sm">
+          {outcome ? (
+            <Badge variant="outline" className={outcomeStyle[outcome]}>
+              {t(`outcome.${outcome}`)}
+            </Badge>
+          ) : (
+            <span className="text-muted-foreground">{t('outcome.notDecidedYet')}</span>
+          )}
+        </p>
+      )}
+      {canChange && (
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t('outcome.label')}>
+          {REFINEMENT_OUTCOMES.map((value) => (
+            <Button
+              key={value}
+              variant={outcome === value ? 'default' : 'outline'}
+              aria-pressed={outcome === value}
+              onClick={() => {
+                if (value === 'split') setSplitting(true);
+                else {
+                  setSplitting(false);
+                  // Choosing the outcome it already has takes it back.
+                  onChange(outcome === value ? null : value);
+                }
+              }}
+            >
+              {t(`outcome.${value}`)}
+            </Button>
+          ))}
+        </div>
+      )}
+      {canChange && story.planned && (
+        <p className="text-sm text-muted-foreground">
+          {t('outcome.planned')}
+        </p>
+      )}
+      {outcome === 'split' && !splitting && (
+        <div className="space-y-1 text-sm">
+          <p className="text-muted-foreground">{t('splitInto')}</p>
+          <ul className="list-disc space-y-0.5 pl-5">
+            {splitTitles.map((title) => {
+              const issue = sync?.splits.find((split) => split.title === title);
+              return (
+                <li key={title} className="wrap-anywhere">
+                  {title}
+                  {issue?.externalKey && (
+                    <>
+                      {' · '}
+                      {issue.externalUrl ? (
+                        <a
+                          className="font-semibold text-brand-text underline underline-offset-2"
+                          href={issue.externalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {issue.externalKey}
+                        </a>
+                      ) : (
+                        <span className="font-semibold text-fg-muted">{issue.externalKey}</span>
+                      )}
+                    </>
+                  )}
+                  {issue?.creating && (
+                    <LoaderCircle
+                      role="img"
+                      aria-label={t('tracker.splitCreating')}
+                      className="ml-2 inline size-3.5 animate-spin text-fg-muted"
+                    />
+                  )}
+                  {issue?.error && !issue.externalKey && (
+                    <span role="alert" className="block text-danger-text">
+                      {issue.error}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {canCreate && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 mt-1"
+              disabled={underway}
+              onClick={() => setCreating(true)}
+            >
+              <FilePlus2 />
+              {t('tracker.createSplits', {
+                count: toCreate.length,
+                tracker: trackerList(sync!.targets.map((target) => target.provider)),
+              })}
+            </Button>
+          )}
+        </div>
+      )}
+      {creating && sync && (
+        <CreateInTracker
+          path={`${base}/split-issues`}
+          targets={sync.targets}
+          title={(tracker) => t('tracker.createSplitsTitle', { tracker })}
+          description={
+            // The server links back only to an issue it has an address for.
+            story.externalKey && story.externalUrl && story.source
+              ? t('tracker.createSplitsLinked', { key: story.externalKey, tracker: trackerNames[story.source] })
+              : t('tracker.createSplitsDescription')
+          }
+          submitLabel={t('tracker.createSplitsSubmit', { count: toCreate.length })}
+          onClose={() => setCreating(false)}
+          onSynced={(after) => {
+            onSync(after);
+            // Any that failed say why in the list.
+            return undefined;
+          }}
+        />
+      )}
+      {canChange && splitting && (
+        <form
+          className="space-y-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const titles = String(new FormData(event.currentTarget).get('titles') ?? '')
+              .split('\n')
+              .map((title) => title.trim())
+              .filter(Boolean);
+            if (titles.length === 0) return;
+            await onChange('split', titles);
+            setSplitting(false);
+          }}
+        >
+          <Textarea
+            name="titles"
+            aria-label={t('outcome.splitLabel')}
+            placeholder={t('outcome.splitPlaceholder', { count: MAX_SPLIT_STORIES })}
+            defaultValue={splitTitles.join('\n')}
+            className="min-h-24"
+            required
+            autoFocus
+          />
+          <div className="flex gap-2">
+            <Button type="submit" size="sm">
+              {t('outcome.saveSplit')}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setSplitting(false)}>
+              {t('cancel', { ns: 'common' })}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
+export function Refinement() {
+  const { t, i18n } = useTranslation('refinement');
+  const id = useParams().id!;
+  const navigate = useNavigate();
+  const { user } = useOrganisation();
+  const { state, connected } = useRefinement(id);
+  const [error, setError] = useState<string>();
+  const [planning, setPlanning] = useState(false);
+  const [showSummary, setShowSummary] = useState(false);
+  // On a shared screen: the story large, without the presenter's own answer.
+  const presenting = usePresenting();
+  useKeepFocus(state);
+
+  // Anyone can reveal the answers, so the reveal can land while someone else
+  // is mid-tap. Answers are locked once they are revealed, and Ask again,
+  // which lands where they were, ignores taps until the reveal has settled.
+  const currentStoryId = state?.currentStoryId;
+  const revealed = state?.revealed ?? false;
+  useEffect(() => setError(undefined), [currentStoryId]);
+  const announcement = useStoryAnnouncement(
+    state !== undefined && state !== null,
+    currentStoryId,
+    state?.stories.find((story) => story.id === currentStoryId)?.title,
+    t('nowDiscussing'),
+  );
+  // The reveal itself, when it happens with the page open: the answers turn
+  // over, the verdict settles, and focus moves to it, as in planning.
+  const revealRoot = useRef<HTMLDivElement>(null);
+  const verdictHeading = useRef<HTMLHeadingElement>(null);
+  const announceVerdict = useReveal(
+    revealed,
+    state ? (currentStoryId ?? null) : undefined,
+    revealRoot,
+    verdictHeading,
+  );
+  const settled = useSettled(revealed, currentStoryId);
+  // Whether the current story's title is being fixed; a new story starts without.
+  const [editingTitle, setEditingTitle] = useState(false);
+  useEffect(() => setEditingTitle(false), [currentStoryId]);
+  // Where the story being discussed stands with its tracker, fetched again
+  // whenever anything that could be sent changes. Not on the shared screen,
+  // nor in an archived meeting, where nothing can be sent.
+  const currentStory = state?.stories.find((story) => story.id === currentStoryId);
+  const [sync, setSync] = useStorySync(
+    state && currentStoryId && !state.archived && !presenting
+      ? `/api/refinements/${id}/stories/${currentStoryId}`
+      : undefined,
+    JSON.stringify([
+      currentStory?.title,
+      currentStory?.externalKey,
+      currentStory?.outcome,
+      state?.currentStoryDetails,
+      state?.notes,
+      state?.criteria,
+      state?.splitTitles,
+    ]),
+  );
+
+  if (state === undefined) return <MeetingLoading />;
+
+  if (state === null) {
+    return (
+      <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <h1 className="text-2xl font-semibold tracking-tight">{t('unavailable.title')}</h1>
+        <p className="text-muted-foreground">
+          {t('unavailable.description')}
+        </p>
+        <Button asChild variant="outline">
+          <Link to="/refinement">{t('unavailable.back')}</Link>
+        </Button>
+      </div>
+    );
+  }
+
+  const base = `/api/refinements/${id}`;
+  /** Sends an action to the server. The new state arrives over the WebSocket. */
+  const send = async (method: 'POST' | 'DELETE', path: string, body?: object) => {
+    setError(await errorMessage(api(method, `${base}/${path}`, body)));
+  };
+
+  // An archived meeting can be looked at but not changed until it is restored.
+  const readOnly = state.archived;
+  // In a facilitated meeting only the facilitator gets the controls that move
+  // the meeting on; everyone else does not see them.
+  const facilitating = !readOnly && state.canFacilitate;
+  const current = state.stories.find((story) => story.id === state.currentStoryId);
+  const answerOf = (userId: string) => state.understanding.find((answer) => answer.userId === userId);
+  const myAnswer = answerOf(user.id)?.value;
+  // Everyone here now, plus anyone who answered and then left.
+  const people = [
+    ...state.participants,
+    ...state.understanding.filter(
+      (answer) => !state.participants.some((person) => person.userId === answer.userId),
+    ),
+  ];
+  const toAnswer = Math.max(people.length, state.understanding.length);
+
+  /** What the revealed answers come to, said as the verdict's heading and the line under it. */
+  const understood = state.revealed
+    ? understandingOf(state.understanding.flatMap((answer) => answer.value ?? []))
+    : null;
+  const verdictSays = !understood
+    ? []
+    : understood.answers === 0
+      ? [t('understand.noAnswers')]
+      : understood.agreed
+        ? [t('understand.everyone')]
+        : understood.counts.map(({ value, count }) => t(`understand.count.${value}`, { count }));
+  // After a split, who to hear from: those who only partly understand it, or not yet.
+  const verdictWho = !understood?.split
+    ? []
+    : understood.counts
+        .filter(({ value }) => value !== 'up')
+        .map(({ value }) =>
+          t(`understand.who.${value}`, {
+            names: new Intl.ListFormat(i18n.resolvedLanguage, { style: 'long', type: 'conjunction' }).format(
+              state.understanding.filter((answer) => answer.value === value).map((answer) => answer.name),
+            ),
+          }),
+        );
+  /** Parts of the verdict, such as "3 understand" and "1 partly", each kept on one line where it fits. */
+  const parts = (texts: string[]) =>
+    texts.map((text, index) => (
+      <Fragment key={text}>
+        {index > 0 && ' · '}
+        <span className="inline-block">{text}</span>
+      </Fragment>
+    ));
+  /** Each person's answer once revealed, from understanding it to not yet, then those who did not answer. */
+  const revealedAnswers = [...people]
+    .map((person) => ({ ...person, value: answerOf(person.userId)?.value ?? null }))
+    .sort((a, b) => rankOf(a.value) - rankOf(b.value));
+
+  const addStory = (
+    <InlineForm
+      label={t('stories.newLabel')}
+      placeholder={t('stories.newPlaceholder')}
+      submitLabel={t('add')}
+      action={(title) => errorMessage(api('POST', `${base}/stories`, { title }))}
+    />
+  );
+
+  const planReady = (
+    <div className="space-y-2">
+      <Button
+        disabled={planning}
+        onClick={async () => {
+          setPlanning(true);
+          try {
+            const { sessionId } = await api<{ sessionId: string }>('POST', `${base}/plan`);
+            navigate(`/planning/${sessionId}`);
+          } catch (failure) {
+            setError((failure as Error).message);
+            setPlanning(false);
+          }
+        }}
+      >
+        <ListChecks />
+        {t('plan.button', { count: state.readyToPlan })}
+      </Button>
+      <p className="text-sm text-muted-foreground">
+        {t('plan.description')}
+      </p>
+    </div>
+  );
+
+  return (
+    // Presenting takes the whole width of the screen.
+    <div
+      data-meeting="refinement"
+      data-layout={presenting ? 'wide' : undefined}
+      className={cn(presenting && 'mx-auto max-w-7xl')}
+    >
+      <MeetingHeader
+        type="refinement"
+        meeting={state}
+        basePath={base}
+        noun={t('noun')}
+        deleteDescription={t('deleteDescription')}
+        list={{ path: '/refinement', label: t('list.all') }}
+        // Presenting, the timer is drawn large in the meeting instead.
+        status={!readOnly && !presenting && <Timer kind="refinement" id={id} canControl={state.canFacilitate} />}
+        host={readOnly ? undefined : { meeting: state, userId: user.id }}
+        summary={
+          state.stories.length > 0
+            ? {
+                shown: showSummary,
+                onToggle: () => setShowSummary(!showSummary),
+                label: showSummary ? t('summary.back') : t('summary.title'),
+                icon: ListChecks,
+              }
+            : undefined
+        }
+        share={{ path: `/refinement/${id}` }}
+      />
+
+      <div className="mb-8 space-y-4 empty:hidden">
+        {/* Who is here. With a story to discuss, its stage shows them instead, as tiles. */}
+        {(showSummary || !current) && (
+          <ul className="flex flex-wrap gap-2" aria-label={t('peopleHere')}>
+            {state.participants.map((person) => (
+              <li
+                key={person.userId}
+                title={person.name}
+                className="flex items-center gap-1.5 rounded-full border border-hairline py-1 pr-2.5 pl-1 text-sm"
+              >
+                <span
+                  aria-hidden
+                  className="grid size-6 place-items-center rounded-full bg-raised text-xs font-semibold text-fg"
+                >
+                  {initials(person.name)}
+                </span>
+                <span className={cn(!presenting && 'max-w-36 truncate')}>{person.name}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {(!connected || error || readOnly) && (
+          <div className="space-y-2">
+            {readOnly && (
+              <Alert role="status">
+                <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  {t('archivedNotice')}
+                  <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
+                    {t('restore')}
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            {!connected && (
+              <Alert role="status">
+                <AlertDescription>{t('connectionLost')}</AlertDescription>
+              </Alert>
+            )}
+            <ErrorMessage>{error}</ErrorMessage>
+          </div>
+        )}
+      </div>
+
+      {showSummary && state.stories.length > 0 ? (
+        <>
+        <BackToMeeting label={t('summary.back')} onClick={() => setShowSummary(false)} />
+        <RefinementSummary
+          id={id}
+          // Anything the summary shows changes this, so it is fetched again.
+          version={JSON.stringify([
+            state.stories,
+            state.currentStoryId,
+            state.notes,
+            state.criteria,
+            state.splitTitles,
+          ])}
+        />
+        </>
+      ) : state.stories.length === 0 ? (
+        // Nothing to discuss yet, so adding a story is the whole page.
+        readOnly ? (
+          <p className="text-muted-foreground">{t('noStories')}</p>
+        ) : (
+          <div className="max-w-md space-y-5">
+            <p className="text-muted-foreground">{t('stories.addToStart')}</p>
+            {addStory}
+            <ImportStories importPath={`${base}/import`} />
+          </div>
+        )
+      ) : (
+        // The story being discussed leads; the list of stories supports it,
+        // to its left on a wide screen, as planning's queue is, and after it
+        // on a narrow one. Presenting, the story has the screen to itself.
+        <div
+          className={cn(
+            'grid items-start gap-x-10 gap-y-12',
+            !presenting && 'lg:grid-cols-[19rem_minmax(0,1fr)]',
+          )}
+        >
+          {/* A panel where there is room for one; on a phone the story has the width. */}
+          <section
+            aria-labelledby="current-story"
+            className={cn(!presenting && 'sm:rounded-xl sm:border sm:bg-card sm:p-7')}
+          >
+            <p role="status" className="sr-only">
+              {announcement}
+            </p>
+            <p role="status" className="sr-only">
+              {announceVerdict && verdictSays.length > 0
+                ? `${t('understand.revealed')} ${verdictSays.join(' · ')}.${verdictWho.length > 0 ? ` ${verdictWho.join(' · ')}.` : ''}`
+                : ''}
+            </p>
+            {presenting && !readOnly && (
+              <div className="mb-6 flex min-h-14 justify-end">
+                <Timer kind="refinement" id={id} canControl={state.canFacilitate} size="large" />
+              </div>
+            )}
+            {!current ? (
+              <p id="current-story" className="text-muted-foreground">
+                {t('stories.choose')}
+              </p>
+            ) : (
+              <div className="space-y-8">
+                <div>
+                  <h2
+                    id="current-story"
+                    className={cn(
+                      'font-semibold text-balance wrap-anywhere',
+                      presenting ? 'text-5xl leading-tight' : 'text-xl',
+                      editingTitle && !presenting && 'sr-only',
+                    )}
+                  >
+                    {current.title}
+                  </h2>
+                  {editingTitle && !presenting && (
+                    <form
+                      className="flex flex-wrap items-center gap-2"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        const title = String(new FormData(event.currentTarget).get('title') ?? '');
+                        const failure = await errorMessage(
+                          api('POST', `${base}/stories/${current.id}/title`, { title }),
+                        );
+                        setError(failure);
+                        if (!failure) setEditingTitle(false);
+                      }}
+                    >
+                      <Input
+                        name="title"
+                        aria-label={t('tracker.storyTitle')}
+                        defaultValue={current.title}
+                        maxLength={200}
+                        className="min-w-0 flex-1 basis-64"
+                        required
+                        autoFocus
+                      />
+                      <div className="flex gap-2">
+                        <Button type="submit" size="sm">
+                          {t('tracker.saveTitle')}
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setEditingTitle(false)}>
+                          {t('cancel', { ns: 'common' })}
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                  {state.currentStoryDetails && (
+                    // Keyed by story, so an edit or message left open does not
+                    // carry over to the next story.
+                    <StoryDetails
+                      key={current.id}
+                      basePath={`${base}/stories/${current.id}`}
+                      story={current}
+                      details={state.currentStoryDetails}
+                      readOnly={readOnly || presenting}
+                      sync={sync}
+                      onSync={setSync}
+                      extras={{ criteria: state.criteria, notes: state.notes }}
+                      onEditTitle={() => setEditingTitle(true)}
+                    />
+                  )}
+                </div>
+
+                <section aria-labelledby="understand-heading" className="space-y-4">
+                  <h3
+                    id="understand-heading"
+                    className={cn('font-semibold', presenting ? 'text-3xl' : 'lg:text-xl')}
+                  >
+                    {t('understand.title')}
+                  </h3>
+                  {readOnly && !state.revealed ? (
+                    <p className="text-sm text-fg-muted">{t('understand.notRevealed')}</p>
+                  ) : understood ? (
+                    // Revealed: the verdict leads, with Ask again right under
+                    // it, then each person's answer, from understanding it to
+                    // not yet. They turn over as the reveal plays.
+                    <div ref={revealRoot} className="space-y-8">
+                      <Verdict
+                        face={understood.least && <Thumb value={understood.least} className="size-[1em]" />}
+                        tone={!understood.least ? 'none' : understood.split ? 'split' : 'answer'}
+                        agreed={understood.agreed}
+                        heading={<span>{parts(verdictSays)}</span>}
+                        detail={verdictWho.length > 0 && parts(verdictWho)}
+                        headingRef={verdictHeading}
+                        presenting={presenting}
+                      >
+                        {!readOnly && (
+                          <Button
+                            variant="outline"
+                            size="lg"
+                            className={cn(presenting && 'h-12 px-6 text-base')}
+                            aria-disabled={!settled}
+                            onClick={() => settled && send('POST', 'reset')}
+                          >
+                            {t('understand.askAgain')}
+                          </Button>
+                        )}
+                      </Verdict>
+                      <ul
+                        className={cn('flex flex-wrap gap-y-5', presenting ? 'gap-x-5' : 'gap-x-3')}
+                        aria-label={t('understand.answers')}
+                      >
+                        {revealedAnswers.map((person) => (
+                          <li
+                            key={person.userId}
+                            className={cn('space-y-2 text-center', presenting ? 'w-36' : 'w-20 sm:w-24')}
+                          >
+                            <TurningCard
+                              turns={Boolean(person.value)}
+                              className={cn('mx-auto', presenting ? 'size-32' : 'size-20 sm:size-24')}
+                            >
+                              <div
+                                className={cn(
+                                  cardShape,
+                                  'size-full content-center gap-1.5 backface-hidden',
+                                  person.value
+                                    ? 'border-meeting bg-meeting-soft text-meeting-text'
+                                    : 'border-dashed text-fg-muted',
+                                )}
+                              >
+                                {person.value ? (
+                                  <Thumb value={person.value} className={presenting ? 'size-12' : 'size-6 sm:size-7'} />
+                                ) : (
+                                  <span aria-hidden className={presenting ? 'text-4xl' : 'text-xl'}>
+                                    –
+                                  </span>
+                                )}
+                                <span aria-hidden className={presenting ? 'text-xl' : 'text-xs sm:text-sm'}>
+                                  {person.value ? t(`understand.short.${person.value}`) : t('understand.noAnswer')}
+                                </span>
+                                <span className="sr-only">
+                                  {person.value ? t(`understand.${person.value}`) : t('understand.noAnswer')}
+                                </span>
+                              </div>
+                            </TurningCard>
+                            <p className={cn('text-balance wrap-break-word', presenting ? 'text-lg' : 'text-xs sm:text-sm')}>
+                              {person.name}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    <>
+                      <p className={cn('text-fg-muted', presenting ? 'text-xl' : 'text-sm')}>{t('understand.secret')}</p>
+                      {/* The presenter's own answer stays off the shared screen. */}
+                      <div
+                        hidden={presenting}
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={t('understand.yourAnswer')}
+                      >
+                        {UNDERSTANDING_VALUES.map((value) => (
+                          <Button
+                            key={value}
+                            variant="outline"
+                            size="lg"
+                            className={cn(
+                              'pointer-coarse:min-h-12',
+                              myAnswer === value &&
+                                'border-meeting bg-meeting text-on-fill hover:bg-meeting hover:text-on-fill',
+                            )}
+                            aria-pressed={myAnswer === value}
+                            onClick={() => send('POST', 'understanding', { value })}
+                          >
+                            <Thumb value={value} className="size-4" />
+                            {t(`understand.${value}`)}
+                          </Button>
+                        ))}
+                      </div>
+                      {/* Who has answered, never what: the answers stay secret until they are revealed. */}
+                      <ParticipantTiles
+                        people={people.map((person) => ({
+                          userId: person.userId,
+                          name: person.name,
+                          done: Boolean(answerOf(person.userId)),
+                        }))}
+                        you={user.id}
+                        presenting={presenting}
+                        label={t('understand.whoAnswered')}
+                        doneLabel={t('understand.answered')}
+                        pendingLabel={t('understand.thinking')}
+                        className={presenting ? 'pt-4' : 'pt-2'}
+                      />
+                      <StageProgress
+                        done={state.understanding.length}
+                        total={toAnswer}
+                        presenting={presenting}
+                        className={presenting ? 'max-w-2xl' : 'max-w-xl'}
+                      >
+                        <Trans
+                          t={t}
+                          i18nKey="understand.answeredOf"
+                          count={state.understanding.length}
+                          values={{ total: toAnswer }}
+                          components={{ count: progressCount }}
+                        />
+                      </StageProgress>
+                      <div className="pt-2">
+                        <Button
+                          size="lg"
+                          className={cn(presenting && 'h-12 px-6 text-base')}
+                          disabled={state.understanding.length === 0}
+                          onClick={() => send('POST', 'reveal')}
+                        >
+                          {t('understand.reveal')}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </section>
+
+                {/* Keyed by story, so a draft never carries over to the next one. */}
+                <section key={current.id} aria-labelledby="notes-heading" className="space-y-3">
+                  <h3 id="notes-heading" className="font-semibold">
+                    {t('notes.title')}
+                  </h3>
+                  <Notes
+                    readOnly={readOnly}
+                    saved={state.notes}
+                    onSave={async (notes) =>
+                      setError(
+                        await errorMessage(
+                          api('POST', `${base}/stories/${current.id}/notes`, { notes }),
+                        ),
+                      )
+                    }
+                  />
+                </section>
+
+                <section aria-labelledby="criteria-heading" className="space-y-3">
+                  <h3 id="criteria-heading" className="font-semibold">
+                    {t('criteria.title')}
+                  </h3>
+                  {state.criteria.length > 0 && (
+                    <ul className="space-y-1">
+                      {state.criteria.map((criterion) => (
+                        <li key={criterion.id} className="flex items-start gap-2">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-1.5 text-sm">
+                            {readOnly ? (
+                              <Check
+                                aria-hidden
+                                className={cn('mt-0.5 size-4 shrink-0', !criterion.done && 'invisible')}
+                              />
+                            ) : (
+                              <Checkbox
+                                className="mt-0.5"
+                                checked={criterion.done}
+                                onCheckedChange={(done) =>
+                                  send('POST', `criteria/${criterion.id}/done`, {
+                                    done: done === true,
+                                  })
+                                }
+                              />
+                            )}
+                            <span className={cn('wrap-anywhere', criterion.done && 'text-muted-foreground line-through')}>
+                              {criterion.text}
+                            </span>
+                          </label>
+                          {!readOnly && (
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={t('criteria.remove', { text: criterion.text })}
+                              onClick={() => send('DELETE', `criteria/${criterion.id}`)}
+                            >
+                              <X />
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {!readOnly && (
+                    <InlineForm
+                      label={t('criteria.newLabel')}
+                      placeholder={t('criteria.newPlaceholder')}
+                      submitLabel={t('add')}
+                      action={(text) =>
+                        errorMessage(api('POST', `${base}/stories/${current.id}/criteria`, { text }))
+                      }
+                    />
+                  )}
+                </section>
+
+                <section key={`outcome-${current.id}`} aria-labelledby="outcome-heading" className="space-y-3">
+                  <h3 id="outcome-heading" className="font-semibold">
+                    {t('outcome.title')}
+                  </h3>
+                  <Outcome
+                    story={current}
+                    outcome={current.outcome}
+                    splitTitles={state.splitTitles}
+                    canChange={facilitating}
+                    base={`${base}/stories/${current.id}`}
+                    sync={sync}
+                    onSync={setSync}
+                    onChange={async (outcome, splitTitles) =>
+                      setError(
+                        await errorMessage(
+                          api('POST', `${base}/stories/${current.id}/outcome`, {
+                            outcome,
+                            splitTitles,
+                          }),
+                        ),
+                      )
+                    }
+                  />
+                </section>
+              </div>
+            )}
+          </section>
+
+          <aside
+            hidden={presenting}
+            aria-labelledby="stories-heading"
+            className="space-y-5 lg:sticky lg:top-18 lg:order-first lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-hairline lg:pr-4 lg:pb-4"
+          >
+            <h2 id="stories-heading" className="font-semibold">
+              {t('stories.title')}
+            </h2>
+
+            {!readOnly && state.readyToPlan > 0 && planReady}
+
+            {/* Adding comes before the list, so it is always within reach
+                however long the list grows. */}
+            {!readOnly && (
+              <div className="space-y-3">
+                {addStory}
+                <ImportStories importPath={`${base}/import`} />
+              </div>
+            )}
+
+            <ol className="divide-y overflow-hidden rounded-lg border bg-card">
+              {state.stories.map((story) => (
+                <li
+                  key={story.id}
+                  className={cn(
+                    'flex items-start gap-2 py-1.5 pr-1.5 pl-3',
+                    story.id === current?.id && 'bg-meeting-soft',
+                  )}
+                >
+                  <div className="min-w-0 flex-1 py-1">
+                    {facilitating ? (
+                      <button
+                        className="block w-full rounded-sm text-left text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
+                        aria-current={story.id === current?.id}
+                        title={story.title}
+                        onClick={() => send('POST', 'current-story', { storyId: story.id })}
+                      >
+                        <span className="line-clamp-2 wrap-anywhere">{story.title}</span>
+                      </button>
+                    ) : (
+                      <p
+                        className="py-1 text-sm"
+                        aria-current={story.id === current?.id}
+                        title={story.title}
+                      >
+                        <span className="line-clamp-2 wrap-anywhere">{story.title}</span>
+                      </p>
+                    )}
+                    {story.externalKey &&
+                      (story.externalUrl ? (
+                        <a
+                          className="text-xs font-semibold text-brand-text underline underline-offset-2"
+                          href={story.externalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {story.externalKey}
+                        </a>
+                      ) : (
+                        <span className="text-xs font-semibold text-muted-foreground">
+                          {story.externalKey}
+                        </span>
+                      ))}
+                  </div>
+                  {story.outcome && (
+                    <Badge variant="outline" className={cn('mt-1.5', outcomeStyle[story.outcome])}>
+                      {story.planned ? t('outcome.plannedBadge') : t(`outcome.${story.outcome}`)}
+                    </Badge>
+                  )}
+                  {!readOnly && (
+                    <ConfirmButton
+                      tone="destructive"
+                      size="icon"
+                      className="size-8 shrink-0 text-muted-foreground"
+                      aria-label={t('stories.remove', { title: story.title })}
+                      title={t('stories.removeTitle', { title: story.title })}
+                      description={t('stories.removeDescription')}
+                      confirmLabel={t('stories.removeConfirm')}
+                      onConfirm={() => send('DELETE', `stories/${story.id}`)}
+                    >
+                      <X />
+                    </ConfirmButton>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

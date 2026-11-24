@@ -1,0 +1,130 @@
+{
+  "title": "Stand-ups",
+  "description": "A daily stand-up with one link to bookmark. Each day, everyone writes what they did and what is next, with their issues from the tracker beside it, then the team goes round in turn.",
+  "noun": "stand-up",
+  "allStandups": "All stand-ups",
+  "deleted": "The stand-up you had open was deleted.",
+  "deleteDescription": "Every day of it, with the answers, blockers and action items, is deleted too, for everyone.",
+  "participants": "People here now",
+  "reconnecting": "Connection lost. Reconnecting…",
+  "restore": "Restore",
+  "notAvailable": {
+    "title": "Stand-up not available",
+    "description": "This stand-up, or this day of it, does not exist, or you no longer have access to it.",
+    "back": "Back to stand-ups"
+  },
+  "start": {
+    "label": "Start a stand-up",
+    "placeholder": "e.g. Web team stand-up",
+    "submit": "Start"
+  },
+  "list": {
+    "archived": "Archived stand-ups",
+    "archivedTitle": "Archived stand-ups",
+    "archivedEmpty": "No archived stand-ups.",
+    "emptyTeam": "No stand-ups for this team yet.",
+    "empty": "No stand-ups yet. Name one above to start.",
+    "started": "Started {{date}}"
+  },
+  "questions": {
+    "yesterday": "Yesterday",
+    "today": "Today",
+    "blockers": "Blockers"
+  },
+  "day": {
+    "label": "{{weekday}} {{day}} {{month}} {{year}}",
+    "today": "Today",
+    "option": "{{day}} (today)",
+    "select": "Day"
+  },
+  "summary": {
+    "button": "Summary",
+    "back": "Back to the stand-up",
+    "title": "Summary",
+    "copy": "Copy as text",
+    "copied": "Copied",
+    "prompt": "Copy this summary:",
+    "label": "Summary text"
+  },
+  "archivedNotice": "This stand-up is archived, so nothing in it can be changed.",
+  "dayOver": "This day is over, so it can be read but not changed.",
+  "goToToday": "Go to today",
+  "menu": {
+    "questions": "Questions…"
+  },
+  "progress": {
+    "writtenOf_one": "<count>{{count}}</count> of {{total}} has written an update",
+    "writtenOf_other": "<count>{{count}}</count> of {{total}} have written an update",
+    "written": "Update written",
+    "notWritten": "No update yet"
+  },
+  "live": {
+    "upNext": "Up next",
+    "label": "Live stand-up",
+    "announce": "Now speaking",
+    "nowSpeaking": "Now speaking: {{name}}",
+    "everyone": "Everyone has had their turn.",
+    "next": "Next person",
+    "giveTurn": "Give the turn to",
+    "giveTurnOption": "Give the turn to…",
+    "stop": "Stop",
+    "start": "Start the live stand-up",
+    "startHint": "Goes round the team one person at a time, highlighting whose turn it is for everyone."
+  },
+  "order": {
+    "label": "Order: {{name}}",
+    "select": "Speaking order",
+    "alphabetical": "Alphabetical",
+    "shuffled": "Shuffled",
+    "shuffleAgain": "Shuffle again"
+  },
+  "updates": {
+    "title": "Updates",
+    "nobodyToday": "Nobody is in this stand-up yet.",
+    "nobodyPast": "Nobody wrote an update on this day."
+  },
+  "questionsForm": {
+    "label": "Questions",
+    "hint": "Between {{min}} and {{max}} questions. A change applies from the next day, or today if nobody has answered yet. Days before are not changed.",
+    "question": "Question {{number}}",
+    "remove": "Remove question {{number}}",
+    "add": "Add a question",
+    "save": "Save questions"
+  },
+  "person": {
+    "raiseBlocker": "Raise a blocker",
+    "hereNow": "Here now",
+    "speaking": "Speaking",
+    "noUpdate": "No update yet.",
+    "inProgress": "In progress",
+    "noIssues": "No issues in progress.",
+    "mention": "Mention {{key}}",
+    "mentioning": "Mentioning:",
+    "opensIssue": "(opens the issue)",
+    "opensIssueIn": "(opens the issue in {{tracker}})",
+    "saving": "Saving…",
+    "saved": "Saved"
+  },
+  "blockers": {
+    "title": "Blockers",
+    "none": "No blockers raised yet.",
+    "noneRead": "No blockers were raised.",
+    "opensIssue": "(opens the issue)",
+    "actionItem": "Action item",
+    "makeAction": "Make action item",
+    "makeActionFor": "for “{{text}}”",
+    "remove": "Remove blocker “{{text}}”",
+    "raise": "Raise blocker",
+    "label": "Something in your way",
+    "placeholder": "e.g. Waiting for access to staging",
+    "aboutIssue": "About one of your issues (optional)",
+    "noIssue": "No issue",
+    "actionsTitle": "Action items",
+    "noActions": "Nothing to do yet. Make an action item from a blocker to keep track of it.",
+    "done": "Done:",
+    "notDone": "Not done:",
+    "noOwner": "No owner",
+    "ownerOf": "Owner of “{{title}}”",
+    "removeAction": "Remove action item “{{title}}”"
+  }
+}

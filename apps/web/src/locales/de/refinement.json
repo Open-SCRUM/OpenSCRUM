@@ -1,0 +1,132 @@
+{
+  "deleted": "Das Meeting, das Sie geöffnet hatten, wurde gelöscht.",
+  "noun": "Meeting",
+  "deleteDescription": "Die zugehörigen Stories, Notizen und Antworten werden ebenfalls für alle gelöscht.",
+  "nowDiscussing": "Jetzt besprochen:",
+  "noStories": "Dieses Meeting hat keine Stories.",
+  "notDecided": "Nicht entschieden",
+  "splitInto": "Aufgeteilt in:",
+  "add": "Hinzufügen",
+  "restore": "Wiederherstellen",
+  "archivedNotice": "Dieses Meeting ist archiviert, daher kann nichts darin geändert werden.",
+  "connectionLost": "Verbindung unterbrochen. Verbindung wird wiederhergestellt …",
+  "peopleHere": "Aktuell anwesende Personen",
+  "list": {
+    "all": "Alle Refinement-Meetings",
+    "archivedTitle": "Archivierte Refinement-Meetings",
+    "archivedEmpty": "Keine archivierten Refinement-Meetings.",
+    "title": "Refinement",
+    "description": "Gehen Sie anstehende Stories gemeinsam durch, klären Sie sie und entscheiden Sie, welche bereit für die Schätzung sind.",
+    "startLabel": "Refinement-Meeting starten",
+    "startPlaceholder": "z. B. Backlog-Refinement, 24. November",
+    "start": "Starten",
+    "heading": "Refinement-Meetings",
+    "archived": "Archivierte Meetings",
+    "emptyTeam": "Für dieses Team gibt es noch keine Refinement-Meetings.",
+    "empty": "Noch keine Refinement-Meetings. Geben Sie oben einen Namen ein, um eines zu starten.",
+    "started": "Gestartet am {{date}}"
+  },
+  "summary": {
+    "title": "Zusammenfassung",
+    "back": "Zurück zum Refinement",
+    "done": "Erledigt: "
+  },
+  "notes": {
+    "none": "Keine Notizen.",
+    "title": "Notizen und Entscheidungen",
+    "placeholder": "Was gesagt und was entschieden wurde. Markdown wird unterstützt.",
+    "save": "Notizen speichern"
+  },
+  "outcome": {
+    "ready": "Bereit",
+    "needs-work": "Überarbeitung nötig",
+    "split": "Aufteilen",
+    "notDecidedYet": "Noch nicht entschieden.",
+    "label": "Ergebnis",
+    "planned": "Diese Story wurde an die Planung übergeben, daher kann ihr Ergebnis nicht mehr geändert werden.",
+    "splitLabel": "Titel der neuen Stories, einer pro Zeile",
+    "splitPlaceholder": "Ein Titel pro Zeile, bis zu {{count}}",
+    "saveSplit": "Aufteilung speichern",
+    "title": "Ist sie bereit für die Schätzung?",
+    "plannedBadge": "Geplant"
+  },
+  "unavailable": {
+    "title": "Meeting nicht verfügbar",
+    "description": "Dieses Refinement-Meeting existiert nicht, oder Sie haben keinen Zugriff mehr darauf.",
+    "back": "Zurück zum Refinement"
+  },
+  "stories": {
+    "title": "Stories",
+    "newLabel": "Neue Story",
+    "newPlaceholder": "z. B. Passwort zurücksetzen",
+    "addToStart": "Fügen Sie eine Story hinzu, um mit dem Refinement zu beginnen.",
+    "choose": "Wählen Sie eine Story zur Besprechung aus oder fügen Sie eine weitere hinzu.",
+    "remove": "{{title}} entfernen",
+    "removeTitle": "„{{title}}“ entfernen?",
+    "removeDescription": "Die Story und ihre Notizen werden aus diesem Meeting entfernt.",
+    "removeConfirm": "Entfernen"
+  },
+  "plan": {
+    "button": "Bereite Stories planen ({{count}})",
+    "description": "Startet damit eine Planning-Poker-Sitzung und übernimmt ihre Tracker-Links und Details."
+  },
+  "criteria": {
+    "title": "Akzeptanzkriterien",
+    "remove": "„{{text}}“ entfernen",
+    "newLabel": "Neues Kriterium",
+    "newPlaceholder": "z. B. Ein falsches Passwort zeigt eine Fehlermeldung"
+  },
+  "understand": {
+    "title": "Verstehen wir das?",
+    "notRevealed": "Die Antworten wurden nicht aufgedeckt.",
+    "everyones": "Die Antworten aller:",
+    "progress_one": "{{count}} von {{total}} hat geantwortet. Die Antworten bleiben geheim, bis jemand sie aufdeckt.",
+    "progress_other": "{{count}} von {{total}} haben geantwortet. Die Antworten bleiben geheim, bis jemand sie aufdeckt.",
+    "answers": "Antworten",
+    "askAgain": "Erneut fragen",
+    "answeredOf_one": "<count>{{count}}</count> von {{total}} hat geantwortet",
+    "answeredOf_other": "<count>{{count}}</count> von {{total}} haben geantwortet",
+    "secret": "Die Antworten bleiben geheim, bis jemand sie aufdeckt.",
+    "revealed": "Antworten aufgedeckt.",
+    "noAnswers": "Keine Antworten",
+    "noAnswer": "Keine Antwort",
+    "everyone": "Alle verstehen es",
+    "count": {
+      "up_one": "{{count}} versteht es",
+      "up_other": "{{count}} verstehen es",
+      "sideways_one": "{{count}} teilweise",
+      "sideways_other": "{{count}} teilweise",
+      "down_one": "{{count}} noch nicht",
+      "down_other": "{{count}} noch nicht"
+    },
+    "short": {
+      "up": "Ja",
+      "sideways": "Teilweise",
+      "down": "Noch nicht"
+    },
+    "who": {
+      "sideways": "Teilweise: {{names}}",
+      "down": "Noch nicht: {{names}}"
+    },
+    "yourAnswer": "Ihre Antwort",
+    "up": "Ja, wir verstehen es",
+    "sideways": "Teilweise",
+    "down": "Nein, noch nicht",
+    "whoAnswered": "Wer geantwortet hat",
+    "answered": "Hat geantwortet",
+    "thinking": "Überlegt …",
+    "reveal": "Antworten aufdecken"
+  },
+  "tracker": {
+    "storyTitle": "Titel der Story",
+    "saveTitle": "Speichern",
+    "splitCreating": "Ticket wird erstellt",
+    "createSplits_one": "{{count}} neue Story in {{tracker}} erstellen …",
+    "createSplits_other": "{{count}} neue Stories in {{tracker}} erstellen …",
+    "createSplitsTitle": "Die neuen Stories in {{tracker}} erstellen",
+    "createSplitsLinked": "Jede neue Story ohne Ticket wird zu einem, mit dem Hinweis, dass sie aus {{key}} in {{tracker}} aufgeteilt wurde.",
+    "createSplitsDescription": "Jede neue Story ohne Ticket wird zu einem.",
+    "createSplitsSubmit_one": "{{count}} Ticket erstellen",
+    "createSplitsSubmit_other": "{{count}} Tickets erstellen"
+  }
+}

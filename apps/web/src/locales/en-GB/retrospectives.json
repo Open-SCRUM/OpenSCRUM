@@ -1,0 +1,204 @@
+{
+  "present": {
+    "written_one": "{{count}} card written so far. Cards stay hidden until they are revealed.",
+    "written_other": "{{count}} cards written so far. Cards stay hidden until they are revealed.",
+    "voting": "Everyone votes on their own screen. Votes are secret until voting ends."
+  },
+  "title": "Retrospectives",
+  "description": "Look back on the sprint together. Everyone writes in secret, then the cards are revealed, grouped and voted on.",
+  "noun": "retrospective",
+  "allRetrospectives": "All retrospectives",
+  "deleted": "The retrospective you had open was deleted.",
+  "deleteDescription": "Its cards, groups, votes and action items are deleted too, for everyone.",
+  "participants": "People here now",
+  "steps": "Steps",
+  "stepDone": "(done)",
+  "reconnecting": "Connection lost. Reconnecting…",
+  "restore": "Restore",
+  "add": "Add",
+  "save": "Save",
+  "owner": "Owner",
+  "noOwner": "No owner",
+  "notAvailable": {
+    "title": "Retrospective not available",
+    "description": "This retrospective does not exist, or you no longer have access to it.",
+    "back": "Back to retrospectives"
+  },
+  "phases": {
+    "write": "Write",
+    "group": "Group",
+    "vote": "Vote",
+    "discuss": "Discuss"
+  },
+  "templates": {
+    "went-well": "Went well / To improve / Ideas",
+    "start-stop-continue": "Start / Stop / Continue",
+    "mad-sad-glad": "Mad / Sad / Glad",
+    "4ls": "4Ls: Liked / Learned / Lacked / Longed for",
+    "sailboat": "Sailboat: Wind / Anchors / Rocks / Island"
+  },
+  "columns": {
+    "went-well": { "name": "Went well" },
+    "to-improve": { "name": "To improve" },
+    "ideas": { "name": "Ideas" },
+    "start": { "name": "Start" },
+    "stop": { "name": "Stop" },
+    "continue": { "name": "Continue" },
+    "mad": { "name": "Mad" },
+    "sad": { "name": "Sad" },
+    "glad": { "name": "Glad" },
+    "liked": { "name": "Liked" },
+    "learned": { "name": "Learned" },
+    "lacked": { "name": "Lacked" },
+    "longed-for": { "name": "Longed for" },
+    "wind": { "name": "Wind", "prompt": "What pushes us forward?" },
+    "anchors": { "name": "Anchors", "prompt": "What holds us back?" },
+    "rocks": { "name": "Rocks", "prompt": "What risks lie ahead?" },
+    "island": { "name": "Island", "prompt": "What is our goal?" }
+  },
+  "list": {
+    "archived": "Archived retrospectives",
+    "archivedEmpty": "No archived retrospectives.",
+    "emptyTeam": "No retrospectives for this team yet.",
+    "empty": "No retrospectives yet. Name one above to start.",
+    "started": "Started {{date}}"
+  },
+  "start": {
+    "label": "Start a retrospective",
+    "placeholder": "e.g. Sprint 12 retrospective",
+    "submit": "Start",
+    "votesEach": "Votes each",
+    "board": "Board",
+    "custom": "Custom columns",
+    "columnName": "Column {{number}} name",
+    "columnPlaceholder": "Column {{number}}",
+    "columnPrompt": "Column {{number}} prompt",
+    "promptPlaceholder": "Prompt shown under it (optional)",
+    "removeColumn": "Remove column {{number}}",
+    "addColumn": "Add a column"
+  },
+  "next": {
+    "write": {
+      "label": "Reveal the cards",
+      "title": "Reveal the cards?",
+      "warning": "Everyone will see all the cards, without who wrote them. No more cards can be added. This is for everyone.",
+      "effect": "Moves everyone on: all cards are shown without names, and no more can be added."
+    },
+    "group": {
+      "label": "Start voting",
+      "title": "Start voting?",
+      "warning": "Cards can no longer be moved between groups. This is for everyone.",
+      "effect": "Moves everyone on to voting: cards can no longer move between groups."
+    },
+    "vote": {
+      "label": "End voting",
+      "title": "End voting?",
+      "warning": "Everyone will see the votes, and nobody can change theirs. This is for everyone.",
+      "effect": "Moves everyone on: the votes are shown, and nobody can change theirs."
+    },
+    "waiting_one": "{{count}} person hasn’t added a card yet. Move on anyway?",
+    "waiting_other": "{{count}} people haven’t added a card yet. Move on anyway?"
+  },
+  "stepChanged": "Now at the {{step}} step.",
+  "back": {
+    "group": "Back to writing",
+    "vote": "Back to grouping",
+    "discuss": "Back to voting"
+  },
+  "card": {
+    "text": "Card text",
+    "edit": "Edit “{{text}}”",
+    "remove": "Remove “{{text}}”",
+    "moveToGroup": "Move to group",
+    "takeOut": "Take out of its group",
+    "newGroup": "New group with this card",
+    "group": "Group {{number}}"
+  },
+  "votes": {
+    "yours": "Your votes on {{label}}",
+    "takeBack": "Take back a vote",
+    "add": "Add a vote",
+    "count_one": "{{count}} vote",
+    "count_other": "{{count}} votes"
+  },
+  "action": {
+    "done": "Done: {{title}}",
+    "notSent": "Not sent: {{error}}",
+    "opensIn": "{{key}} in {{tracker}}, opens in a new tab",
+    "sendLabel": "Send “{{title}}” to {{tracker}}",
+    "send": "Send to {{tracker}}",
+    "remove": "Remove “{{title}}”",
+    "sendAll": "Send all open to {{tracker}}",
+    "changeDestination": "Change where action items go in {{tracker}} (now {{destination}})",
+    "sentTo": "Sent to {{destination}}",
+    "destination": "{{project}}, {{issueType}}",
+    "new": "New action item",
+    "placeholder": "e.g. Fix the flaky build",
+    "title": "Action items"
+  },
+  "async": {
+    "now": "now",
+    "start": "Async: people take part in their own time",
+    "ends": "Ends",
+    "future": "Choose a time in the future.",
+    "badge": "Async · ends {{time}}",
+    "endedLive": "Async part ended {{time}}. It carries on live.",
+    "label": "Async",
+    "ending": "This is ending now.",
+    "endsAt": "Async. Ends {{time}} <muted>({{until}})</muted>",
+    "revealTitle": "Reveal now?",
+    "reveal": "Reveal now",
+    "finishedCount": "Who has finished ({{done}} of {{total}})",
+    "finished": "Finished",
+    "progressNone": "No cards written",
+    "progressCards_one": "{{count}} card written",
+    "progressCards_other": "{{count}} cards written",
+    "switchDescription": "Everyone’s cards are revealed now, and the board moves on to grouping. This is for everyone, and cannot be undone.",
+    "notFinished": "I’m not finished after all",
+    "finish": "I’ve finished writing"
+  },
+  "archivedNotice": "This retrospective is archived, so nothing in it can be changed.",
+  "previous": {
+    "title": "Open action items from {{name}}",
+    "hint": "Check on these first. Tick off what is done."
+  },
+  "write": {
+    "hiddenHosted": "Only you can see your cards until the host reveals them.",
+    "title": "Write your cards",
+    "hiddenAsync": "Only you can see your cards until the end time, or until they are revealed early.",
+    "hiddenFacilitated": "Only you can see your cards until the facilitator reveals them.",
+    "hidden": "Only you can see your cards until someone reveals them.",
+    "progress": "{{done}} of {{total}} have written",
+    "others_one": "Others have written {{count}} card so far.",
+    "others_other": "Others have written {{count}} cards so far.",
+    "addTo": "Add to {{column}}",
+    "placeholder": "Write a card"
+  },
+  "group": {
+    "title": "Group related cards",
+    "hint": "Use “Move to group” on a card to start a group or add it to one. Name a group so everyone knows what it is about.",
+    "groupTitle": "Group title",
+    "namePlaceholder": "Name this group"
+  },
+  "vote": {
+    "title": "Vote on what matters most",
+    "status_one": "You have {{left}} of {{count}} vote left. Votes are secret until voting ends, and you can change yours until then.",
+    "status_other": "You have {{left}} of {{count}} votes left. Votes are secret until voting ends, and you can change yours until then."
+  },
+  "discuss": {
+    "title": "Discuss, most votes first",
+    "hint": "Talk through each in turn, then write down what you will do."
+  },
+  "summary": {
+    "title": "Summary",
+    "download": "Download as Markdown"
+  },
+  "destination": {
+    "title": "Where should action items go in {{tracker}}?",
+    "description": "Everyone in your organisation sends to the same place, so you only choose this once.",
+    "team": "Team",
+    "project": "Project",
+    "issueType": "Issue type",
+    "tracker": "Tracker"
+  }
+}

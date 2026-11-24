@@ -1,0 +1,42 @@
+{
+  "name": "@openscrum/server",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
+    "start": "node src/index.ts",
+    "migrate": "node --env-file-if-exists=../../.env src/migrate-cli.ts",
+    "typecheck": "tsc",
+    "db:generate": "drizzle-kit generate",
+    "test": "node scripts/run-tests.mjs"
+  },
+  "dependencies": {
+    "@azure/msal-node": "^7.2.3",
+    "@better-auth/drizzle-adapter": "^1.7.27",
+    "@fastify/static": "^10.1.12",
+    "@fastify/websocket": "^11.3.7",
+    "@googleapis/admin": "^37.0.3",
+    "@linear/sdk": "^103.0.0",
+    "@microsoft/microsoft-graph-client": "^3.1.0",
+    "@openscrum/shared": "workspace:*",
+    "better-auth": "^1.7.27",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
+    "google-auth-library": "^11.3.4",
+    "jira.js": "^6.4.0",
+    "nodemailer": "^10.6.1",
+    "postgres": "^4.1.1",
+    "resend": "^6.39.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.5.16",
+    "@microsoft/microsoft-graph-types": "^2.43.1",
+    "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
+    "@types/ws": "^8.18.2",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "row": {
+    "started": "Gestartet am {{date}}",
+    "archived": "Archiviert am {{date}}"
+  },
+  "present": {
+    "button": "Präsentieren",
+    "stop": "Präsentation beenden",
+    "stopHint": "Präsentation beenden (Esc)"
+  },
+  "loading": "Wird geladen …",
+  "host": {
+    "title": "Wer moderiert",
+    "label": "Moderation: {{name}}",
+    "none": "Keine Moderation",
+    "nobody": "niemand",
+    "someone": "jemand, der nicht da ist",
+    "explain": "Mit Moderation bringt nur die moderierende Person das Meeting voran: aufdecken, auswählen, was als Nächstes kommt, zum nächsten Schritt gehen. Ohne Moderation kann das jede Person, die das Meeting geöffnet hat.",
+    "you": "Sie moderieren.",
+    "hosting": "{{name}} moderiert.",
+    "anyone": "Niemand moderiert, daher kann jede Person hier das Meeting voranbringen.",
+    "switch": "Nur die moderierende Person bringt das Meeting voran",
+    "switchHint": "{{name}} moderiert, solange das eingeschaltet ist.",
+    "handOverLabel": "Moderation an jemand anderen übergeben",
+    "takeOver": "Moderation übernehmen",
+    "done": "Fertig"
+  },
+  "share": {
+    "button": "Teilen",
+    "title": "Personen einladen",
+    "members": "Alle in {{organisation}} können über diesen Link teilnehmen.",
+    "membersAnonymous": "Alle in Ihrer Organisation können über diesen Link teilnehmen.",
+    "memberLink": "Link für Mitglieder",
+    "copy": "Link kopieren",
+    "copyByHand": "Ihr Browser konnte den Link nicht kopieren, daher ist er markiert. Kopieren Sie ihn mit Strg+C oder auf dem Mac mit ⌘C."
+  },
+  "timer": {
+    "startTitle": "Timer starten",
+    "started_one": "Timer gestartet: {{count}} Minute.",
+    "started_other": "Timer gestartet: {{count}} Minuten.",
+    "oneMinuteLeft": "Noch 1 Minute.",
+    "timesUpAnnouncement": "Die Zeit ist abgelaufen.",
+    "timesUp": "Die Zeit ist abgelaufen",
+    "paused": "Pausiert",
+    "addMinute": "1 Minute",
+    "resume": "Fortsetzen",
+    "pause": "Pausieren",
+    "stop": "Beenden",
+    "sound": "Ton bei Ablauf der Zeit",
+    "title": "Timer",
+    "preset": "{{minutes}} Min.",
+    "minutes": "Minuten",
+    "start": "Starten"
+  },
+  "archived": {
+    "intro": "Archivierte Meetings können weiterhin geöffnet, aber nicht geändert werden. Stellen Sie eines wieder her, um es erneut zu verwenden.",
+    "on": "Archiviert am {{date}}",
+    "restoreNamed": "{{name}} wiederherstellen",
+    "restore": "Wiederherstellen"
+  },
+  "facilitator": {
+    "facilitated": "Moderiert",
+    "votesToo": "Ich stimme auch ab",
+    "handOverLabel": "Moderation übergeben",
+    "handOver": "Übergeben an …",
+    "takeOver": "Moderation übernehmen"
+  },
+  "title": {
+    "renameItem": "Umbenennen …",
+    "deleted": "„{{name}}“ wurde gelöscht.",
+    "nameLabel": "Name: {{noun}}",
+    "optionsLabel": "Optionen: {{noun}}",
+    "save": "Speichern",
+    "rename": "Umbenennen",
+    "restore": "Wiederherstellen",
+    "archive": "Archivieren",
+    "delete": "Löschen …",
+    "deleteTitle": "„{{name}}“ löschen?",
+    "deleteWarning": "Das kann nicht rückgängig gemacht werden. Um es zu behalten, aber aus der Liste auszublenden, archivieren Sie es stattdessen.",
+    "deleteConfirm": "Löschen"
+  },
+  "summary": {
+    "copyPrompt": "Diese Zusammenfassung kopieren:",
+    "copied": "Kopiert",
+    "copy": "Als Text kopieren",
+    "downloadCsv": "CSV herunterladen"
+  }
+}

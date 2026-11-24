@@ -1,0 +1,130 @@
+{
+  "title": "Stand-ups",
+  "description": "Ein tägliches Stand-up mit einem Link, den Sie als Lesezeichen speichern können. Jeden Tag schreibt jede Person, was sie getan hat und was als Nächstes ansteht, mit ihren Tickets aus dem Tracker daneben. Danach geht das Team der Reihe nach durch.",
+  "noun": "Stand-up",
+  "allStandups": "Alle Stand-ups",
+  "deleted": "Das Stand-up, das Sie geöffnet hatten, wurde gelöscht.",
+  "deleteDescription": "Alle seine Tage mit den Antworten, Blockern und Aktionspunkten werden ebenfalls für alle gelöscht.",
+  "participants": "Gerade hier",
+  "reconnecting": "Verbindung verloren. Verbindung wird wiederhergestellt…",
+  "restore": "Wiederherstellen",
+  "notAvailable": {
+    "title": "Stand-up nicht verfügbar",
+    "description": "Dieses Stand-up oder dieser Tag davon existiert nicht, oder Sie haben keinen Zugriff mehr darauf.",
+    "back": "Zurück zu den Stand-ups"
+  },
+  "start": {
+    "label": "Stand-up starten",
+    "placeholder": "z. B. Stand-up des Web-Teams",
+    "submit": "Starten"
+  },
+  "list": {
+    "archived": "Archivierte Stand-ups",
+    "archivedTitle": "Archivierte Stand-ups",
+    "archivedEmpty": "Keine archivierten Stand-ups.",
+    "emptyTeam": "Für dieses Team gibt es noch keine Stand-ups.",
+    "empty": "Noch keine Stand-ups. Geben Sie oben einen Namen ein, um eines zu starten.",
+    "started": "Gestartet am {{date}}"
+  },
+  "questions": {
+    "yesterday": "Gestern",
+    "today": "Heute",
+    "blockers": "Blocker"
+  },
+  "day": {
+    "label": "{{weekday}}, {{day}}. {{month}} {{year}}",
+    "today": "Heute",
+    "option": "{{day}} (heute)",
+    "select": "Tag"
+  },
+  "summary": {
+    "button": "Zusammenfassung",
+    "back": "Zurück zum Stand-up",
+    "title": "Zusammenfassung",
+    "copy": "Als Text kopieren",
+    "copied": "Kopiert",
+    "prompt": "Diese Zusammenfassung kopieren:",
+    "label": "Text der Zusammenfassung"
+  },
+  "archivedNotice": "Dieses Stand-up ist archiviert, daher kann nichts darin geändert werden.",
+  "dayOver": "Dieser Tag ist vorbei, daher kann er gelesen, aber nicht mehr geändert werden.",
+  "goToToday": "Zu heute",
+  "menu": {
+    "questions": "Fragen…"
+  },
+  "progress": {
+    "writtenOf_one": "<count>{{count}}</count> von {{total}} hat ein Update geschrieben",
+    "writtenOf_other": "<count>{{count}}</count> von {{total}} haben ein Update geschrieben",
+    "written": "Update geschrieben",
+    "notWritten": "Noch kein Update"
+  },
+  "live": {
+    "upNext": "Als Nächstes",
+    "label": "Live-Stand-up",
+    "announce": "Jetzt spricht",
+    "nowSpeaking": "Jetzt spricht: {{name}}",
+    "everyone": "Alle waren an der Reihe.",
+    "next": "Nächste Person",
+    "giveTurn": "Das Wort geben an",
+    "giveTurnOption": "Das Wort geben an…",
+    "stop": "Beenden",
+    "start": "Live-Stand-up starten",
+    "startHint": "Geht das Team Person für Person durch und hebt für alle hervor, wer an der Reihe ist."
+  },
+  "order": {
+    "label": "Reihenfolge: {{name}}",
+    "select": "Reihenfolge der Beiträge",
+    "alphabetical": "Alphabetisch",
+    "shuffled": "Zufällig",
+    "shuffleAgain": "Neu mischen"
+  },
+  "updates": {
+    "title": "Updates",
+    "nobodyToday": "In diesem Stand-up ist noch niemand.",
+    "nobodyPast": "An diesem Tag hat niemand ein Update geschrieben."
+  },
+  "questionsForm": {
+    "label": "Fragen",
+    "hint": "Zwischen {{min}} und {{max}} Fragen. Eine Änderung gilt ab dem nächsten Tag, oder heute, wenn noch niemand geantwortet hat. Frühere Tage bleiben unverändert.",
+    "question": "Frage {{number}}",
+    "remove": "Frage {{number}} entfernen",
+    "add": "Frage hinzufügen",
+    "save": "Fragen speichern"
+  },
+  "person": {
+    "raiseBlocker": "Blocker melden",
+    "hereNow": "Gerade hier",
+    "speaking": "Spricht",
+    "noUpdate": "Noch kein Update.",
+    "inProgress": "In Arbeit",
+    "noIssues": "Keine Tickets in Arbeit.",
+    "mention": "{{key}} erwähnen",
+    "mentioning": "Erwähnt:",
+    "opensIssue": "(öffnet das Ticket)",
+    "opensIssueIn": "(öffnet das Ticket in {{tracker}})",
+    "saving": "Wird gespeichert…",
+    "saved": "Gespeichert"
+  },
+  "blockers": {
+    "title": "Blocker",
+    "none": "Noch keine Blocker gemeldet.",
+    "noneRead": "Es wurden keine Blocker gemeldet.",
+    "opensIssue": "(öffnet das Ticket)",
+    "actionItem": "Aktionspunkt",
+    "makeAction": "Aktionspunkt erstellen",
+    "makeActionFor": "für „{{text}}“",
+    "remove": "Blocker „{{text}}“ entfernen",
+    "raise": "Blocker melden",
+    "label": "Etwas, das Ihnen im Weg steht",
+    "placeholder": "z. B. Warten auf Zugang zum Staging",
+    "aboutIssue": "Zu einem Ihrer Tickets (optional)",
+    "noIssue": "Kein Ticket",
+    "actionsTitle": "Aktionspunkte",
+    "noActions": "Noch nichts zu tun. Erstellen Sie aus einem Blocker einen Aktionspunkt, um ihn im Blick zu behalten.",
+    "done": "Erledigt:",
+    "notDone": "Nicht erledigt:",
+    "noOwner": "Niemand verantwortlich",
+    "ownerOf": "Verantwortlich für „{{title}}“",
+    "removeAction": "Aktionspunkt „{{title}}“ entfernen"
+  }
+}

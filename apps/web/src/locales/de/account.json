@@ -1,0 +1,39 @@
+{
+  "title": "Konto",
+  "data": {
+    "title": "Ihre Daten",
+    "description": "Eine Kopie Ihres Kontos, Ihrer Mitgliedschaften, Stimmen, Retrospektiven-Karten, Aktionspunkte und Refinement-Antworten.",
+    "download": "Meine Daten herunterladen"
+  },
+  "organisations": {
+    "title": "Ihre Organisationen",
+    "description": "Verlassen Sie eine Organisation, mit der Sie nicht mehr arbeiten. Ihre Stimmen und Karten bleiben ohne Ihren Namen erhalten.",
+    "roles": {
+      "owner": "Inhaber",
+      "admin": "Admin",
+      "member": "Mitglied"
+    },
+    "leave": "Verlassen",
+    "leaveTitle": "{{name}} verlassen?",
+    "leaveDescription": "Sie verlieren sofort den Zugriff. Ihr Konto bleibt erhalten, und jemand dort kann Sie erneut einladen.",
+    "delete": "Organisation löschen",
+    "deleteTitle": "{{name}} löschen?",
+    "deleteDescription": "Dadurch wird die Organisation für alle Mitglieder entfernt, einschließlich aller Planungssitzungen, Retrospektiven, Refinement-Meetings, Verbindungen und Einladungen. Das kann nicht rückgängig gemacht werden.",
+    "deleteConfirm": "Geben Sie zur Bestätigung {{name}} ein"
+  },
+  "language": {
+    "title": "Sprache",
+    "description": "Die Sprache, in der OpenSCRUM angezeigt wird und in der die E-Mails an Sie geschrieben werden.",
+    "label": "Sprache",
+    "needsReview": "noch von Muttersprachlern zu prüfen",
+    "saveFailed": "Die Sprache wurde hier geändert, konnte aber nicht in Ihrem Konto gespeichert werden. Versuchen Sie es erneut."
+  },
+  "deleteAccount": {
+    "title": "Mein Konto löschen",
+    "description": "Entfernt Ihr Konto, Ihre Sitzungen und Ihre Anmeldemethoden. Was Sie beigetragen haben, bleibt für Ihr Team erhalten und wird als „Ehemaliges Mitglied“ angezeigt.",
+    "button": "Mein Konto löschen",
+    "dialogTitle": "Ihr Konto löschen?",
+    "withPassword": "Ihr Konto wird sofort gelöscht und kann nicht wiederhergestellt werden. Geben Sie zur Bestätigung Ihr Passwort ein.",
+    "withoutPassword": "Ihr Konto wird sofort gelöscht und kann nicht wiederhergestellt werden. Sie melden sich ohne Passwort an, daher funktioniert das nur, wenn Sie sich innerhalb des letzten Tages angemeldet haben. Falls es fehlschlägt, melden Sie sich ab, wieder an und versuchen Sie es erneut."
+  }
+}

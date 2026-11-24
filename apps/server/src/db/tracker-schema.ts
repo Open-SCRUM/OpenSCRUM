@@ -1,0 +1,50 @@
+import type { ActionDestination, EstimateWriteBack, JiraDeployment, TrackerProvider } from '@openscrum/shared';
+import { boolean, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { organisations, users } from './auth-schema.ts';
+
+/** An organisation's connection to an issue tracker. At most one per tracker. */
+export const trackerConnections = pgTable(
+  'tracker_connections',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    provider: text('provider').$type<TrackerProvider>().notNull(),
+    /** What it is connected to, for display: a Jira site or a Linear workspace. */
+    label: text('label').notNull(),
+    /** Jira only: the site address and the account the token belongs to. */
+    siteUrl: text('site_url'),
+    email: text('email'),
+    /** Jira only: Jira Cloud, or Jira Data Center with a personal access token (no email). */
+    deployment: text('deployment').$type<JiraDeployment>().notNull().default('cloud'),
+    /** Pasted in as a token, or connected through the tracker's consent screen (OAuth). */
+    method: text('method').$type<'token' | 'oauth'>().notNull().default('token'),
+    /** The API token, or for OAuth the access token, encrypted (see crypto.ts). Never sent to the browser. */
+    encryptedToken: text('encrypted_token').notNull(),
+    /** OAuth only: what gets a new access token, encrypted. */
+    encryptedRefreshToken: text('encrypted_refresh_token'),
+    /** OAuth only: when the access token stops working. Null if it does not expire. */
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    /** Jira OAuth only: the site's id in Atlassian's gateway (api.atlassian.com/ex/jira/{cloudId}). */
+    cloudId: text('cloud_id'),
+    /** OAuth only: whether the connection was made asking for the access to change issues. */
+    oauthWrite: boolean('oauth_write').notNull().default(false),
+    /**
+     * Whether agreed estimates are written back to the tracker's issues, and
+     * if so whether that happens when they are saved or when someone chooses.
+     * Off until an owner or admin turns it on, and never automatic by default.
+     */
+    estimateWriteBack: text('estimate_write_back').$type<EstimateWriteBack>().notNull().default('off'),
+    /** Where retrospective action items are sent in this tracker, once someone has chosen. */
+    actionDestination: jsonb('action_destination').$type<ActionDestination>(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('tracker_connections_organization_provider_idx').on(
+      table.organizationId,
+      table.provider,
+    ),
+  ],
+);

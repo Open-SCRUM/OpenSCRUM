@@ -1,0 +1,39 @@
+{
+  "title": "Account",
+  "data": {
+    "title": "Your data",
+    "description": "A copy of your account, memberships, votes, retrospective cards, action items and refinement answers.",
+    "download": "Download my data"
+  },
+  "organisations": {
+    "title": "Your organisations",
+    "description": "Leave an organisation you no longer work with. Your votes and cards stay, without your name.",
+    "roles": {
+      "owner": "Owner",
+      "admin": "Admin",
+      "member": "Member"
+    },
+    "leave": "Leave",
+    "leaveTitle": "Leave {{name}}?",
+    "leaveDescription": "You will lose access straight away. Your account is kept, and someone there can invite you again.",
+    "delete": "Delete organisation",
+    "deleteTitle": "Delete {{name}}?",
+    "deleteDescription": "This removes the organisation for everyone in it, with all its planning sessions, retrospectives, refinement meetings, connections and invitations. It cannot be undone.",
+    "deleteConfirm": "Type {{name}} to confirm"
+  },
+  "language": {
+    "title": "Language",
+    "description": "The language OpenSCRUM is shown in, and the emails it sends you are written in.",
+    "label": "Language",
+    "needsReview": "needs review by a native speaker",
+    "saveFailed": "The language is changed here, but it could not be saved to your account. Try again."
+  },
+  "deleteAccount": {
+    "title": "Delete my account",
+    "description": "Removes your account, your sessions and how you sign in. What you contributed stays for your team, shown as “Former member”.",
+    "button": "Delete my account",
+    "dialogTitle": "Delete your account?",
+    "withPassword": "Your account will be deleted straight away and cannot be brought back. Enter your password to confirm.",
+    "withoutPassword": "Your account will be deleted straight away and cannot be brought back. You sign in without a password, so this only works if you signed in within the last day; if it fails, sign out, sign in again and try again."
+  }
+}

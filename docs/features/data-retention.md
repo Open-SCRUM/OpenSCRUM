@@ -1,0 +1,57 @@
+# Data retention
+
+Retrospective cards hold candid feedback, and stories imported from Jira or Linear carry copies of issue descriptions. Many organisations have a policy on how long such data may be kept. OpenSCRUM can delete old meetings automatically, so nobody has to remember to.
+
+An **owner** or **admin** turns this on under **Settings → Keeping meetings**. Other members do not see the section at all.
+
+## What gets deleted
+
+It is **off** by default: until someone turns it on, nothing is ever deleted.
+
+When it is on, you choose how long a meeting may go without a change: 30, 90, 180 or 365 days, or any number of days from 7 up. Once a meeting has gone longer than that without a change, it is deleted once a day, together with everything in it:
+
+- [planning poker](./planning-poker) sessions, with their stories, votes and guests
+- [retrospectives](./retrospectives), with their cards, groups, votes and action items
+- [refinement](./refinement) meetings, with their stories, notes, acceptance criteria and answers
+- [team health checks](./health-checks), with their areas, votes, notes and action items
+- days of [stand-ups](./standups), with their answers, ticked issues and blockers. The stand-up itself stays, because it recurs, and so do action items that are not done yet
+
+Each organisation has its own setting, and it only ever applies to that organisation's meetings.
+
+### When a meeting counts as changed
+
+A meeting counts as changed when something is added to it or happens in it: a story, card, group, action item or guest is added, a story's votes are revealed, a story is refreshed from the tracker, planned or has its estimate sent back, an action item is ticked off, or a planning poker session is archived. If none of that has happened for longer than the period you chose, the meeting is old.
+
+Votes and notes carry no time of their own, so changing only a vote or a note long after everything else does not count as a change.
+
+### Open action items
+
+A retrospective shows the open action items of the one before it. So when an old retrospective still has open action items and a newer retrospective that is not old yet follows it, those action items are kept, and so is the old retrospective that holds them. Its cards, groups, votes and finished action items are deleted as usual. Once the newer retrospective is old too, the rest goes.
+
+## Keeping a skeleton
+
+Deleting a meeting also deletes its estimates, so later trends and velocity have nothing to work with. Choose **Keep a skeleton** to keep what those need and delete the rest.
+
+- **Planning poker sessions** keep their name, date and cards, and each story that has an agreed estimate keeps that estimate. Story titles and tracker details are cleared, stories without an estimate are deleted, and so are votes, guests and the guest link. Who started or hosted the session is cleared too.
+- **Retrospectives** keep their name and date. All the cards, groups, votes and action items go, except the open action items described above.
+- **Refinement meetings** keep their name and date. Their stories, notes and answers go.
+- **Health checks** keep their name and date. Their areas, votes, notes and action items go.
+- **Stand-up days** keep their date. Their answers, ticked issues and blockers go; action items that are not done stay.
+
+A meeting is made into a skeleton once. If you later switch off **Keep a skeleton**, the skeletons that are old enough are deleted at the next clean-up.
+
+## Before it deletes
+
+**Keeping meetings** says in plain words what will happen, and when the next clean-up is. When you turn deletion on, or make the period shorter, OpenSCRUM first counts how many meetings that would delete now and asks you to confirm before it saves. Deleted meetings cannot be brought back.
+
+## When it runs
+
+The clean-up runs once a day, starting shortly after the server starts. If you run more than one copy of the server on the same database, only one of them does each run.
+
+## Backups
+
+Deleting a meeting removes it from the database, but **database backups still hold the old data** until they are replaced. Keep that in mind if your policy covers backups too: decide how long you keep them, and see [Upgrading and backups](/self-hosting/upgrading-and-backups).
+
+## Not included
+
+There is no retention period for single meetings, no way to hold a meeting back from deletion and no deleting of people's accounts.

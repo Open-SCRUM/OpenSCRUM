@@ -1,0 +1,28 @@
+{
+  "mainNavigation": "Hauptnavigation",
+  "nav": {
+    "home": "Startseite",
+    "planning": "Planung",
+    "refinement": "Refinement",
+    "retrospectives": "Retrospektiven",
+    "healthChecks": "Health-Checks",
+    "standups": "Stand-ups",
+    "capacity": "Kapazität",
+    "team": "Team",
+    "settings": "Einstellungen"
+  },
+  "userMenu": {
+    "button": "{{name}}, Ihr Konto",
+    "account": "Konto",
+    "instanceSettings": "Instanzeinstellungen",
+    "operatorDashboard": "Betreiber-Dashboard",
+    "switchToLight": "Zum hellen Design wechseln",
+    "switchToDark": "Zum dunklen Design wechseln",
+    "terms": "Nutzungsbedingungen",
+    "privacy": "Datenschutz",
+    "support": "Support kontaktieren"
+  },
+  "meetingBar": {
+    "breadcrumb": "Wo Sie sind"
+  }
+}

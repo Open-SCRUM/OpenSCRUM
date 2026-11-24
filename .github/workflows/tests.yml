@@ -1,0 +1,55 @@
+# Checks the code: types, the server tests (against a real PostgreSQL) and
+# that the web app still builds.
+#
+# Runs on every pull request, and as the first stage of the release pipeline
+# in deploy.yml, which is what covers pushes to main.
+name: Tests
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: openscrum
+          POSTGRES_PASSWORD: openscrum
+          POSTGRES_DB: openscrum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openscrum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # Most server test files hold their own database in memory. The few that need a
+      # real server (see testing-postgres.ts) each create a throwaway one next to this.
+      DATABASE_URL: postgres://openscrum:openscrum@localhost:5432/openscrum
+      # A throwaway value for this job's temporary database. Not used anywhere real.
+      AUTH_SECRET: tests-only-secret-not-used-anywhere-real
+      PUBLIC_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the pnpm version named in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build

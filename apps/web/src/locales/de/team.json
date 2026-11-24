@@ -1,0 +1,132 @@
+{
+  "title": "Team",
+  "description": "Alle Personen in {{organisation}}.",
+  "people_one": "{{count}} Person",
+  "people_other": "{{count}} Personen",
+  "wholeOrganisation": "Gesamte Organisation",
+  "roles": {
+    "owner": "Inhaber",
+    "admin": "Admin",
+    "member": "Mitglied",
+    "teamAdmin": "Team-Admin"
+  },
+  "members": {
+    "title": "Mitglieder",
+    "roleFor": "Rolle von {{name}}",
+    "makeOwner": "Zum Inhaber machen",
+    "makeOwnerTitle": "{{name}} zum Inhaber machen?",
+    "makeOwnerDescription": "{{name}} wird Inhaber von {{organisation}}, und Sie werden Admin. Nur ein Inhaber kann die Inhaberschaft weitergeben, daher können Sie dies nicht selbst rückgängig machen.",
+    "remove": "Entfernen",
+    "removeTitle": "{{name}} entfernen?",
+    "removeDescription": "Die Person verliert sofort den Zugriff auf {{organisation}}. Ihr Konto bleibt erhalten, und Sie können sie später erneut einladen."
+  },
+  "invite": {
+    "title": "Jemanden einladen",
+    "descriptionEmail": "Wir senden der Person per E-Mail einen Link zum Beitritt. Sie können den Link auch kopieren und selbst weitergeben. Links laufen nach 48 Stunden ab.",
+    "descriptionLink": "Erstellen Sie eine Einladung und geben Sie den Link selbst weiter. Links laufen nach 48 Stunden ab.",
+    "send": "Einladung senden",
+    "create": "Einladung erstellen",
+    "waiting": "Warten auf Annahme",
+    "cancelFor": "Einladung für {{email}} zurückziehen",
+    "copyLink": "Link kopieren",
+    "copied": "Kopiert",
+    "copyLinkFor": "Einladungslink für {{email}} kopieren",
+    "copyPrompt": "Kopieren Sie diesen Einladungslink:"
+  },
+  "picker": {
+    "team": "Team"
+  },
+  "filter": {
+    "label": "Meetings anzeigen von",
+    "all": "Alle Teams",
+    "mine": "Meine Teams"
+  },
+  "meeting": {
+    "organisation": "Organisation",
+    "menuFor": "Optionen für {{name}}",
+    "changeTeam": "In Team verschieben",
+    "teamFor": "Team für {{name}}"
+  },
+  "teams": {
+    "title": "Teams",
+    "description": "Größere Organisationen können Planung, Refinement und Retrospektiven nach SCRUM-Team gruppieren. Alle in der Organisation können weiterhin jedes Meeting sehen und daran teilnehmen.",
+    "empty": "In diesem Team ist noch niemand.",
+    "roleOf": "Rolle von {{person}} in {{team}}",
+    "removeFrom": "{{person}} aus {{team}} entfernen",
+    "addTo": "Jemanden zu {{team}} hinzufügen",
+    "addSomeone": "Jemanden hinzufügen …",
+    "add": "Hinzufügen",
+    "settingsLink": "<a>Team-Einstellungen</a><muted> für die Karten, das Retrospektiven-Board, die Stimmen und den Issue-Tracker, mit denen das Team startet.</muted>",
+    "key": "Kürzel",
+    "keyOptional": "Kürzel (optional)",
+    "save": "Speichern",
+    "rename": "Umbenennen",
+    "delete": "Team löschen",
+    "deleteTitle": "{{name}} löschen?",
+    "deleteDescription": "Die Planungssitzungen, Retrospektiven und Refinement-Meetings des Teams bleiben erhalten und werden zu Meetings der gesamten Organisation {{organisation}}.",
+    "name": "Teamname",
+    "namePlaceholder": "z. B. Web",
+    "create": "Team erstellen"
+  },
+  "settings": {
+    "issueTypesFailed": "Die Vorgangstypen konnten nicht geladen werden.",
+    "title": "Einstellungen von {{name}}",
+    "description": "Alles, was auf dem Standard der Organisation bleibt, folgt diesem, wenn er sich ändert. Eine Änderung hier betrifft nie bereits bestehende Meetings.",
+    "back": "Zurück zum Team",
+    "useDefault": "Standard der Organisation verwenden",
+    "useDefaultWith": "Standard der Organisation verwenden ({{organisation}})",
+    "chooseForTeam": "Für dieses Team festlegen",
+    "cards": {
+      "title": "Planning-Poker-Karten",
+      "description": "Die Karten, mit denen neue Planungssitzungen des Teams beginnen. Wer eine Sitzung startet, kann dafür weiterhin andere wählen."
+    },
+    "board": {
+      "title": "Retrospektiven-Board",
+      "description": "Das Board, mit dem neue Retrospektiven des Teams beginnen. Wer eine Retrospektive startet, kann weiterhin ein anderes wählen.",
+      "label": "Board für das Team"
+    },
+    "votes": {
+      "title": "Stimmen pro Person",
+      "description": "Wie viele Stimmen jede Person in den neuen Retrospektiven des Teams hat.",
+      "label": "Stimmen pro Person für das Team"
+    },
+    "trackers": {
+      "title": "Issue-Tracker",
+      "description": "Woher das Team Stories importiert und wohin es Aktionspunkte aus Retrospektiven sendet. Es nutzt die Verbindung der Organisation; nur der Ort darin ist die eigene Wahl des Teams."
+    },
+    "trackerPlace_project": "{{name}}-Projekt",
+    "trackerPlace_team": "{{name}}-Team",
+    "trackerGone_project": "Das Projekt, das dieses Team gewählt hat, existiert in {{name}} nicht mehr, daher gilt der Standard der Organisation. Wählen Sie ein anderes oder belassen Sie es beim Standard der Organisation.",
+    "trackerGone_team": "Das Team, das dieses Team gewählt hat, existiert in {{name}} nicht mehr, daher gilt der Standard der Organisation. Wählen Sie ein anderes oder belassen Sie es beim Standard der Organisation.",
+    "issueType": "Issue-Typ für Aktionspunkte",
+    "issueTypeNotChosen": "Nicht gewählt: Aktionspunkte gehen an den Standard der Organisation",
+    "save": "Einstellungen speichern",
+    "saved": "Gespeichert. Bereits bestehende Meetings bleiben unverändert."
+  },
+  "import": {
+    "title": "Personen importieren",
+    "description": "Fügen Sie Personen aus Ihrem verbundenen Verzeichnis als Mitglieder hinzu. Sie melden sich darüber an und brauchen daher weder Passwort noch Einladung.",
+    "explanation": "Sie melden sich beim Anbieter als Administrator an, damit OpenSCRUM lesen kann, wer im Verzeichnis ist. Aufgelistet werden nur Personen mit einer Adresse in den verbundenen Domains Ihrer Organisation.",
+    "importFrom": "Aus {{name}} importieren",
+    "yourDirectory": "Ihrem Verzeichnis",
+    "added_one": "{{count}} Person hinzugefügt.",
+    "added_other": "{{count}} Personen hinzugefügt.",
+    "failed": "Der Import aus {{name}} hat nicht funktioniert. Versuchen Sie es erneut.",
+    "reasons": {
+      "cancelled": "Der Import aus {{name}} wurde abgebrochen.",
+      "not_admin": "Nur ein Administrator Ihres {{name}} kann Personen daraus importieren. Melden Sie sich mit einem Administratorkonto an.",
+      "wrong_tenant": "Sie haben sich bei einem anderen {{name}} angemeldet als dem, das mit dieser Organisation verbunden ist."
+    },
+    "chooseDescription": "Wählen Sie aus, wer als Mitglied hinzugefügt werden soll. Personen, die bereits in der Organisation sind, sind angehakt.",
+    "nobodyInDirectory": "Niemand in Ihrem {{name}} hat eine Adresse in den verbundenen Domains Ihrer Organisation.",
+    "search": "Namen und Adressen durchsuchen",
+    "showing": "{{shown}} von {{total}} werden angezeigt. Suchen Sie, um weitere zu finden.",
+    "clearThese": "Auswahl aufheben",
+    "chooseAll": "Alle auswählen",
+    "nobodyMatches": "Niemand passt.",
+    "alreadyMember": " · bereits Mitglied",
+    "addNone": "Personen hinzufügen",
+    "add_one": "{{count}} Person hinzufügen",
+    "add_other": "{{count}} Personen hinzufügen"
+  }
+}

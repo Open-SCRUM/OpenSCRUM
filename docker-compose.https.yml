@@ -1,0 +1,42 @@
+# HTTPS for a self-hosted install: puts Caddy in front of the app. Caddy gets
+# and renews the certificate for your domain automatically.
+#
+# To use it, add these two lines to .env (see docs/self-hosting/installation):
+#
+#   PUBLIC_URL=https://scrum.example.com
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml
+#
+# after which the usual commands (docker compose up -d, and so on) include it.
+# Requires Docker Compose 2.24 or newer.
+services:
+  app:
+    # The app is reached only through Caddy, so port 3000 is no longer published.
+    ports: !reset []
+
+  caddy:
+    image: caddy:2-alpine
+    # Same limit as the other services (see x-logging in docker-compose.yml).
+    # Caddy's log holds the address of everyone who visits.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '5'
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env to the https:// address of your site}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates live here; keeping them avoids requesting new ones on every restart.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy-data:
+  caddy-config:

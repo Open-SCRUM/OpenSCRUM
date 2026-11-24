@@ -1,0 +1,12 @@
+# Layered on the real Compose files by run.sh, so that the test can run next to
+# whatever else is on this computer: no fixed ports, and its own database.
+services:
+  db:
+    # Not on 5432, which other projects may use.
+    ports: !reset []
+
+  caddy:
+    # PUBLIC_URL is http://localhost:<port>, which makes Caddy listen on that
+    # port, so it is the one published (instead of 80 and 443).
+    ports: !override
+      - '127.0.0.1:${BG_TEST_PORT:?}:${BG_TEST_PORT:?}'

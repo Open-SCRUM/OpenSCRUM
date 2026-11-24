@@ -1,0 +1,10 @@
+# The screens that scripts/check-translations.mjs holds to the rule that no
+# words are written straight into them (see docs/contributing-translations.md).
+# One file or folder a line, relative to the repository root; a folder means
+# every screen (.tsx) under it.
+#
+# Every screen in the web app is translated, so the whole of it is listed: a
+# new page is checked from the moment it is added. Text that must stay as it
+# is goes behind an `i18n-ignore` comment with the reason.
+
+apps/web/src

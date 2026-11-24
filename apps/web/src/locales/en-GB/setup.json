@@ -1,0 +1,59 @@
+{
+  "brand": "Set up OpenSCRUM",
+  "stepLabel": "Step {{number}}: {{title}}",
+  "steps": {
+    "code": "Setup code",
+    "account": "Your account",
+    "address": "Public address",
+    "email": "Email",
+    "signIn": "Sign-in with Microsoft or Google",
+    "trackers": "Jira and Linear apps",
+    "done": "Done"
+  },
+  "code": {
+    "title": "Welcome to OpenSCRUM",
+    "description": "This takes a few minutes. First, show that you are the person who started this server.",
+    "intro": "When the server started it printed a setup code in its log, on a line beginning “Setup code:”. To see it, run <command>docker compose logs app</command> on the server. It looks like 4F7K-92QD. It stops working once the first account exists, and restarting the server makes a new one.",
+    "field": "Setup code"
+  },
+  "account": {
+    "operatorTitle": "Your operator account",
+    "title": "Your account and organisation",
+    "operatorDescription": "This account runs the server and can change its settings. Use an address listed in INSTANCE_ADMIN_EMAILS. People who sign up later create their own organisations.",
+    "description": "You become the owner of your organisation and can change the server’s settings. Everyone else joins by invitation.",
+    "submit": "Create account",
+    "name": "Your name",
+    "organisation": "Organisation name"
+  },
+  "address": {
+    "title": "Public address",
+    "description": "The address people use to open OpenSCRUM. Links in emails and the redirects when signing in are made from it."
+  },
+  "email": {
+    "title": "Email (optional)",
+    "description": "With email, people can reset a forgotten password, confirm their email address and receive invitations by email. Without it OpenSCRUM still works: you share invitation links yourself."
+  },
+  "signIn": {
+    "title": "Sign-in with Microsoft or Google (optional)",
+    "description": "Let people sign in with their Microsoft or Google work account. Passwords always work, so this is safe to skip."
+  },
+  "trackers": {
+    "title": "Jira and Linear apps (optional)",
+    "description": "These add a Connect button for Jira and Linear. Connecting with a token always works, so this is safe to skip."
+  },
+  "done": {
+    "title": "OpenSCRUM is ready",
+    "description": "Here is what is set up. Anything you skipped can be done later in the instance settings.",
+    "inviteTeam": "Invite your team",
+    "startPlanning": "Start a planning session",
+    "openInstanceSettings": "Open the instance settings"
+  },
+  "checklist": {
+    "set": "Set up",
+    "environment": "Set up in the server’s environment",
+    "skipped": "Skipped. You can set it up later.",
+    "setUp": "Set up",
+    "change": "Change"
+  },
+  "notNow": "Not now"
+}

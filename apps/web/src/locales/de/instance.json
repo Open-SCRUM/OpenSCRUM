@@ -1,0 +1,234 @@
+{
+  "settings": {
+    "title": "Instanz-Einstellungen",
+    "description": "Wie dieser OpenSCRUM-Server E-Mails versendet, die Anmeldung ermöglicht und sich mit Issue-Trackern verbindet. Eine Einstellung, die die Umgebung des Servers bereits enthält, hat Vorrang und wird als solche angezeigt.",
+    "operatorDashboard": "Betreiber-Dashboard",
+    "email": {
+      "title": "E-Mail",
+      "description": "Bestätigt Adressen, setzt Passwörter zurück und versendet Einladungen. Ohne E-Mail melden sich Personen an, ohne ihre Adresse zu bestätigen."
+    },
+    "signIn": {
+      "title": "Anmeldeanbieter",
+      "description": "Ermöglichen Sie Personen die Anmeldung mit ihrem Microsoft- oder Google-Geschäftskonto. Registrieren Sie eine App beim Anbieter, fügen Sie deren Weiterleitungsadressen hinzu und tragen Sie hier die Client-ID und das Secret ein."
+    },
+    "trackers": {
+      "title": "Tracker-Apps",
+      "description": "Zeigen Sie für Linear oder Jira eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App beim Tracker, fügen Sie deren Weiterleitungsadresse hinzu und tragen Sie hier die Client-ID und das Secret ein."
+    },
+    "webhooks": {
+      "title": "Instanz-Webhooks",
+      "description": "Benachrichtigen Sie ein anderes System, etwa einen Slack-Kanal oder ein CRM, wenn eine Organisation erstellt wird oder sich jemand registriert. Nachrichten nennen Personen, nie ihre E-Mail-Adresse, und sind mit dem Secret des Webhooks signiert. Nur Instanz-Administratoren sehen diese."
+    },
+    "publicAddress": {
+      "title": "Öffentliche Adresse"
+    }
+  },
+  "form": {
+    "copy": "Kopieren",
+    "copied": "Kopiert",
+    "copyLabel": "{{label}} kopieren",
+    "copyPrompt": "Diese Adresse kopieren:",
+    "fromEnvironment": "Von der Umgebung des Servers festgelegt",
+    "fromEnvironmentEnding": "Von der Umgebung des Servers festgelegt (endet auf {{last4}})",
+    "willBeRemoved": "Wird beim Speichern entfernt",
+    "secretSet": "Festgelegt. Geben Sie einen neuen Wert ein, um ihn zu ersetzen.",
+    "secretSetEnding": "Festgelegt, endet auf {{last4}}. Geben Sie einen neuen Wert ein, um ihn zu ersetzen.",
+    "keep": "Behalten",
+    "remove": "Entfernen",
+    "save": "Speichern",
+    "saved": "Gespeichert. Die Änderung ist jetzt in Gebrauch."
+  },
+  "email": {
+    "provider": "E-Mails senden mit",
+    "providers": {
+      "none": "Keine E-Mail",
+      "resend": "Resend",
+      "smtp": "Ein SMTP-Server"
+    },
+    "resendKey": "Resend-API-Schlüssel",
+    "smtpAddress": "Adresse des SMTP-Servers",
+    "smtpHint": "Geben Sie Benutzername und Passwort in der Adresse an.",
+    "sendFrom": "Absender",
+    "sendTest": "Test-E-Mail senden",
+    "testHint": "Wird an Ihre eigene Adresse gesendet, mit den gespeicherten Einstellungen.",
+    "testSent": "An {{address}} gesendet. Prüfen Sie, ob sie angekommen ist."
+  },
+  "app": {
+    "register": "So registrieren Sie die {{name}}-App (öffnet die Dokumentation)",
+    "redirectAddress": "Weiterleitungsadresse",
+    "redirectAddressNumbered": "Weiterleitungsadresse {{number}}",
+    "clientId": "Client-ID",
+    "clientSecret": "Client-Secret"
+  },
+  "publicAddress": {
+    "label": "Öffentliche Adresse",
+    "browserAddress": "Adresse in Ihrem Browser",
+    "mismatch": "Diese unterscheiden sich. Links in E-Mails, die Weiterleitung nach der Anmeldung und die Weiterleitungsadressen für Microsoft, Google, Linear und Jira werden alle aus der öffentlichen Adresse gebildet. Sie führen Personen daher zu {{publicUrl}}, wo OpenSCRUM möglicherweise nicht erreichbar ist. Um das zu beheben, setzen Sie PUBLIC_URL in der Umgebung des Servers (der Datei .env) auf {{origin}} und starten Sie den Server neu.",
+    "match": "Diese stimmen überein, daher funktionieren Links und Weiterleitungen bei der Anmeldung.",
+    "environmentOnly": "Diese Adresse wird in der Umgebung des Servers als PUBLIC_URL festgelegt und kann hier nicht geändert werden."
+  },
+  "operator": {
+    "title": "Betreiber-Dashboard",
+    "description": "Wie diese Installation genutzt wird und wie es ihr geht. Alle Zahlen werden aus der eigenen Datenbank dieses Servers ermittelt: Es wird nichts irgendwohin gesendet. Es handelt sich nur um Zählungen. Sie enthalten nie Story-Titel, Karten, Notizen oder Stimmen und auch nicht, was eine einzelne Person getan hat.",
+    "counted": "Gezählt {{when}}",
+    "refresh": "Aktualisieren",
+    "never": "Nie",
+    "size": {
+      "bytes_one": "{{size}} Byte",
+      "bytes_other": "{{size}} Bytes"
+    }
+  },
+  "headline": {
+    "title": "Kennzahlen",
+    "description": "Gezählt pro Tag in UTC. Der Verlauf gilt pro Tag für 7 und 30 Tage und pro Woche über die letzten 12 Wochen für „Gesamte Zeit“.",
+    "periods": {
+      "last7Days": "Letzte 7 Tage",
+      "last30Days": "Letzte 30 Tage",
+      "allTime": "Gesamte Zeit"
+    },
+    "trend": {
+      "last7Days": "{{label}}, letzte 7 Tage, pro Tag, älteste zuerst: {{values}}",
+      "last30Days": "{{label}}, letzte 30 Tage, pro Tag, älteste zuerst: {{values}}",
+      "allTime": "{{label}}, gesamte Zeit, pro Woche, älteste zuerst: {{values}}"
+    }
+  },
+  "metrics": {
+    "organisations": {
+      "label": "Organisationen",
+      "hint": "Erstellte Organisationen"
+    },
+    "people": {
+      "label": "Personen",
+      "hint": "Personen, die einer Organisation beigetreten sind"
+    },
+    "signUps": {
+      "label": "Neue Registrierungen",
+      "hint": "Erstellte Konten"
+    },
+    "activeOrganisations": {
+      "label": "Aktive Organisationen",
+      "hint": "Organisationen, die mindestens ein Meeting abgehalten haben"
+    },
+    "meetings": {
+      "label": "Abgehaltene Meetings",
+      "hint": "Planning Poker, Refinement, Retrospektiven und Health Checks"
+    }
+  },
+  "meetings": {
+    "title": "Meetings nach Art",
+    "description": "Pro Woche erstellte Meetings über die letzten 12 Wochen; die Wochen beginnen am Montag.",
+    "types": {
+      "planning": "Planning Poker",
+      "refinement": "Refinement",
+      "retrospective": "Retrospektiven",
+      "health-check": "Health Checks"
+    }
+  },
+  "features": {
+    "title": "Nutzung von Funktionen",
+    "description_one": "Ob die {{total}} Organisation jede Funktion nutzt.",
+    "description_other": "Wie viele der {{total}} Organisationen jede Funktion nutzen.",
+    "items": {
+      "teams": "Teams",
+      "guest-links": "Gastlinks für Planungssitzungen",
+      "tracker-jira-cloud": "Jira Cloud verbunden",
+      "tracker-jira-data-center": "Jira Data Center verbunden",
+      "tracker-linear": "Linear verbunden",
+      "write-back-on": "Rückschreiben von Schätzungen eingeschaltet",
+      "estimates-written": "In einen Tracker geschriebene Schätzungen",
+      "actions-sent": "An einen Tracker gesendete Maßnahmen",
+      "api-tokens": "API-Tokens",
+      "webhooks": "Webhooks"
+    }
+  },
+  "funnel": {
+    "title": "Registrierungs-Trichter",
+    "description": "Was aus den Personen wurde, die sich in einem Zeitraum registriert haben. Jeder Schritt bezieht sich auf alle, die sich registriert haben.",
+    "signUpsIn": "Registrierungen in",
+    "periods": {
+      "7": "den letzten 7 Tagen",
+      "30": "den letzten 30 Tagen",
+      "90": "den letzten 90 Tagen",
+      "all": "der gesamten Zeit"
+    },
+    "steps": {
+      "signed-up": "Registriert",
+      "confirmed": "E-Mail-Adresse bestätigt",
+      "in-organisation": "In einer Organisation",
+      "first-meeting": "Erstes Meeting abgehalten",
+      "second-week": "In einer zweiten Woche ein Meeting abgehalten"
+    }
+  },
+  "health": {
+    "title": "Zustand",
+    "description": "Ob die Installation funktioniert und was Aufmerksamkeit braucht.",
+    "email": "E-Mail",
+    "noProvider": "Nicht eingerichtet",
+    "sentFrom": "von {{sender}}",
+    "lastSent": "Zuletzt gesendete E-Mail",
+    "sinceStart": "Seit dem Start dieses Servers.",
+    "lastError": "Letzter E-Mail-Fehler",
+    "noError": "Keiner seit dem Start dieses Servers",
+    "webhooksFailing": "Aktuell fehlschlagende Webhooks",
+    "webhooksTurnedOff": "Nach Fehlschlägen abgeschaltete Webhooks",
+    "trackersToReconnect": "Tracker-Verbindungen, die erneut verbunden werden müssen",
+    "databaseSize": "Größe der Datenbank",
+    "version": "App-Version",
+    "versionNotSet": "Nicht festgelegt",
+    "serverInstances": "Server-Instanzen mit Personen in einem Meeting",
+    "jobs": {
+      "title": "Geplante Aufgaben",
+      "none": "Seit dem Hinzufügen wurde noch keine Aufgabe ausgeführt.",
+      "caption": "Der letzte Lauf jeder geplanten Aufgabe",
+      "job": "Aufgabe",
+      "lastRun": "Letzter Lauf",
+      "outcome": "Ergebnis",
+      "wentWell": "Erfolgreich",
+      "failed": "Fehlgeschlagen: {{error}}"
+    }
+  },
+  "errors": {
+    "title": "Neueste Fehler",
+    "description": "Fehler, mit denen der Server geantwortet hat, und Fehler, die Browser gemeldet haben, aus den letzten 7 Tagen. Jeder wird 30 Tage lang aufbewahrt. <a>Was erfasst wird und was nie</a>",
+    "none": "In den letzten 7 Tagen wurden keine Fehler erfasst.",
+    "sources": {
+      "server": "Server",
+      "browser": "Browser"
+    },
+    "times_one": "{{total}}-mal",
+    "times_other": "{{total}}-mal",
+    "seen": "Zuerst {{first}}, zuletzt {{last}}",
+    "route": "Bei {{route}}",
+    "release": "Release {{release}}",
+    "latestStack": "Der neueste Stack",
+    "noStack": "Es wurde kein Stack erfasst."
+  },
+  "organisations": {
+    "title": "Organisationen",
+    "description": "Nur Namen und Größen. Nichts darüber, was eine Organisation in ihren Meetings tut.",
+    "searchLabel": "Organisationen nach Namen suchen",
+    "searchPlaceholder": "Nach Namen suchen",
+    "columns": {
+      "name": "Name",
+      "createdAt": "Erstellt",
+      "members": "Mitglieder",
+      "lastMeetingAt": "Letztes Meeting"
+    },
+    "noMatch": "Keine Organisation passt.",
+    "pagesLabel": "Seiten der Organisationen",
+    "pageSummary_one": "Seite {{page}} von {{lastPage}}, {{total}} Organisation",
+    "pageSummary_other": "Seite {{page}} von {{lastPage}}, {{total}} Organisationen",
+    "previous": "Zurück",
+    "next": "Weiter"
+  },
+  "charts": {
+    "total": "{{total}} insgesamt",
+    "summary_one": "{{title}}: {{total}} in der letzten Woche. Die Tabelle darunter enthält jede Woche.",
+    "summary_other": "{{title}}: {{total}} in den letzten {{count}} Wochen. Die Tabelle darunter enthält jede Woche.",
+    "showFigures": "Zahlen anzeigen",
+    "byWeek": "{{title}} nach Woche",
+    "weekStarting": "Woche ab",
+    "meetings": "Meetings",
+    "shareOfSignUps": "({{share}} der Registrierungen)"
+  }
+}

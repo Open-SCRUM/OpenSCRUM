@@ -1,0 +1,2 @@
+ALTER TABLE "organisations" ADD COLUMN "default_retro_template" text;--> statement-breakpoint
+ALTER TABLE "retrospectives" ADD COLUMN "columns" jsonb DEFAULT '[{"key":"went-well","name":"Went well"},{"key":"to-improve","name":"To improve"},{"key":"ideas","name":"Ideas"}]'::jsonb NOT NULL;

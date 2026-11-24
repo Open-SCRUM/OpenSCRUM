@@ -1,0 +1,1006 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-24T00:57:17.851Z",
+  "title": "Design System: OpenSCRUM",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "oklch(0.17 0.007 265)",
+        "light": "oklch(0.982 0.002 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "The page."
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "oklch(0.205 0.009 265)",
+        "light": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Cards, menus, dialogs, unpicked vote cards, the timer chip."
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Raised",
+        "canonical": "oklch(0.24 0.011 265)",
+        "light": "oklch(0.958 0.004 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Hover fills, current navigation item, secondary buttons, avatar discs."
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "oklch(0.29 0.013 265)",
+        "light": "oklch(0.905 0.006 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Every border and divider."
+      },
+      "fg-muted": {
+        "role": "neutral",
+        "displayName": "Muted Ink",
+        "canonical": "oklch(0.68 0.014 265)",
+        "light": "oklch(0.5 0.014 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Hints, placeholders, breadcrumbs, disabled text."
+      },
+      "fg-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary Ink",
+        "canonical": "oklch(0.8 0.01 265)",
+        "light": "oklch(0.4 0.014 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Descriptions, ghost buttons, inactive navigation."
+      },
+      "fg": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "oklch(0.94 0.005 265)",
+        "light": "oklch(0.2 0.012 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Primary text."
+      },
+      "brand-default": {
+        "role": "primary",
+        "displayName": "Organisation Accent (default indigo)",
+        "canonical": "#6366f1",
+        "light": "#6366f1",
+        "tonalRamp": [
+          "oklch(0.18 0.064 277)",
+          "oklch(0.28 0.144 277)",
+          "oklch(0.38 0.200 277)",
+          "oklch(0.48 0.200 277)",
+          "oklch(0.6 0.200 277)",
+          "oklch(0.72 0.200 277)",
+          "oklch(0.84 0.128 277)",
+          "oklch(0.95 0.040 277)"
+        ],
+        "purpose": "Set at runtime as --brand; painted only through --primary (L 0.6-0.82 dark, 0.45-0.65 light), --primary-foreground, --primary-hover, --brand-text and --brand-soft."
+      },
+      "brand-default-ink": {
+        "role": "primary",
+        "displayName": "Accent Ink (default)",
+        "canonical": "oklch(0 0 0)",
+        "light": "oklch(0 0 0)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Black or white by relative luminance: white below Y 0.1791, black above. Black for the default indigo."
+      },
+      "on-fill": {
+        "role": "neutral",
+        "displayName": "On Fill",
+        "canonical": "oklch(1 0 0)",
+        "light": "oklch(1 0 0)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "White on meeting fills, danger and success fills."
+      },
+      "planning": {
+        "role": "secondary",
+        "displayName": "Planning Blue",
+        "canonical": "oklch(0.55 0.16 258)",
+        "light": "oklch(0.55 0.16 258)",
+        "tonalRamp": [
+          "oklch(0.18 0.051 258)",
+          "oklch(0.28 0.115 258)",
+          "oklch(0.38 0.160 258)",
+          "oklch(0.48 0.160 258)",
+          "oklch(0.6 0.160 258)",
+          "oklch(0.72 0.160 258)",
+          "oklch(0.84 0.102 258)",
+          "oklch(0.95 0.032 258)"
+        ],
+        "purpose": "Planning icon tile, bar edge, picked/revealed cards, verdict card, progress."
+      },
+      "refinement": {
+        "role": "secondary",
+        "displayName": "Refinement Violet",
+        "canonical": "oklch(0.54 0.19 295)",
+        "light": "oklch(0.54 0.19 295)",
+        "tonalRamp": [
+          "oklch(0.18 0.061 295)",
+          "oklch(0.28 0.137 295)",
+          "oklch(0.38 0.190 295)",
+          "oklch(0.48 0.190 295)",
+          "oklch(0.6 0.190 295)",
+          "oklch(0.72 0.190 295)",
+          "oklch(0.84 0.122 295)",
+          "oklch(0.95 0.038 295)"
+        ],
+        "purpose": "Refinement meetings."
+      },
+      "retrospective": {
+        "role": "secondary",
+        "displayName": "Retrospective Orange",
+        "canonical": "oklch(0.58 0.17 45)",
+        "light": "oklch(0.58 0.17 45)",
+        "tonalRamp": [
+          "oklch(0.18 0.054 45)",
+          "oklch(0.28 0.122 45)",
+          "oklch(0.38 0.170 45)",
+          "oklch(0.48 0.170 45)",
+          "oklch(0.6 0.170 45)",
+          "oklch(0.72 0.170 45)",
+          "oklch(0.84 0.109 45)",
+          "oklch(0.95 0.034 45)"
+        ],
+        "purpose": "Retrospectives."
+      },
+      "health-check": {
+        "role": "secondary",
+        "displayName": "Health Check Magenta",
+        "canonical": "oklch(0.55 0.2 325)",
+        "light": "oklch(0.55 0.2 325)",
+        "tonalRamp": [
+          "oklch(0.18 0.064 325)",
+          "oklch(0.28 0.144 325)",
+          "oklch(0.38 0.200 325)",
+          "oklch(0.48 0.200 325)",
+          "oklch(0.6 0.200 325)",
+          "oklch(0.72 0.200 325)",
+          "oklch(0.84 0.128 325)",
+          "oklch(0.95 0.040 325)"
+        ],
+        "purpose": "Health checks. Magenta-violet, so the meeting that rates things green, amber or red is none of them."
+      },
+      "standup": {
+        "role": "secondary",
+        "displayName": "Stand-up Pink",
+        "canonical": "oklch(0.56 0.19 355)",
+        "light": "oklch(0.56 0.19 355)",
+        "tonalRamp": [
+          "oklch(0.18 0.061 355)",
+          "oklch(0.28 0.137 355)",
+          "oklch(0.38 0.190 355)",
+          "oklch(0.48 0.190 355)",
+          "oklch(0.6 0.190 355)",
+          "oklch(0.72 0.190 355)",
+          "oklch(0.84 0.122 355)",
+          "oklch(0.95 0.038 355)"
+        ],
+        "purpose": "Stand-ups."
+      },
+      "capacity": {
+        "role": "secondary",
+        "displayName": "Capacity Teal",
+        "canonical": "oklch(0.53 0.09 195)",
+        "light": "oklch(0.53 0.09 195)",
+        "tonalRamp": [
+          "oklch(0.18 0.029 195)",
+          "oklch(0.28 0.065 195)",
+          "oklch(0.38 0.090 195)",
+          "oklch(0.48 0.090 195)",
+          "oklch(0.6 0.090 195)",
+          "oklch(0.72 0.090 195)",
+          "oklch(0.84 0.058 195)",
+          "oklch(0.95 0.018 195)"
+        ],
+        "purpose": "Capacity plans."
+      },
+      "planning-text": {
+        "role": "secondary",
+        "displayName": "Planning Text",
+        "canonical": "oklch(0.78 0.11 258)",
+        "light": "oklch(0.47 0.16 258)",
+        "tonalRamp": [
+          "oklch(0.18 0.051 258)",
+          "oklch(0.28 0.115 258)",
+          "oklch(0.38 0.160 258)",
+          "oklch(0.48 0.160 258)",
+          "oklch(0.6 0.160 258)",
+          "oklch(0.72 0.160 258)",
+          "oklch(0.84 0.102 258)",
+          "oklch(0.95 0.032 258)"
+        ],
+        "purpose": "Planning hue as text and lines on the ramp."
+      },
+      "refinement-text": {
+        "role": "secondary",
+        "displayName": "Refinement Text",
+        "canonical": "oklch(0.78 0.12 295)",
+        "light": "oklch(0.47 0.19 295)",
+        "tonalRamp": [
+          "oklch(0.18 0.061 295)",
+          "oklch(0.28 0.137 295)",
+          "oklch(0.38 0.190 295)",
+          "oklch(0.48 0.190 295)",
+          "oklch(0.6 0.190 295)",
+          "oklch(0.72 0.190 295)",
+          "oklch(0.84 0.122 295)",
+          "oklch(0.95 0.038 295)"
+        ],
+        "purpose": "Refinement hue as text."
+      },
+      "retrospective-text": {
+        "role": "secondary",
+        "displayName": "Retrospective Text",
+        "canonical": "oklch(0.78 0.12 50)",
+        "light": "oklch(0.49 0.15 45)",
+        "tonalRamp": [
+          "oklch(0.18 0.054 45)",
+          "oklch(0.28 0.122 45)",
+          "oklch(0.38 0.170 45)",
+          "oklch(0.48 0.170 45)",
+          "oklch(0.6 0.170 45)",
+          "oklch(0.72 0.170 45)",
+          "oklch(0.84 0.109 45)",
+          "oklch(0.95 0.034 45)"
+        ],
+        "purpose": "Retrospective hue as text."
+      },
+      "health-check-text": {
+        "role": "secondary",
+        "displayName": "Health Check Text",
+        "canonical": "oklch(0.78 0.14 325)",
+        "light": "oklch(0.47 0.2 325)",
+        "tonalRamp": [
+          "oklch(0.18 0.064 325)",
+          "oklch(0.28 0.144 325)",
+          "oklch(0.38 0.200 325)",
+          "oklch(0.48 0.200 325)",
+          "oklch(0.6 0.200 325)",
+          "oklch(0.72 0.200 325)",
+          "oklch(0.84 0.128 325)",
+          "oklch(0.95 0.040 325)"
+        ],
+        "purpose": "Health check hue as text."
+      },
+      "standup-text": {
+        "role": "secondary",
+        "displayName": "Stand-up Text",
+        "canonical": "oklch(0.78 0.12 355)",
+        "light": "oklch(0.48 0.18 355)",
+        "tonalRamp": [
+          "oklch(0.18 0.061 355)",
+          "oklch(0.28 0.137 355)",
+          "oklch(0.38 0.190 355)",
+          "oklch(0.48 0.190 355)",
+          "oklch(0.6 0.190 355)",
+          "oklch(0.72 0.190 355)",
+          "oklch(0.84 0.122 355)",
+          "oklch(0.95 0.038 355)"
+        ],
+        "purpose": "Stand-up hue as text."
+      },
+      "capacity-text": {
+        "role": "secondary",
+        "displayName": "Capacity Text",
+        "canonical": "oklch(0.8 0.09 195)",
+        "light": "oklch(0.47 0.09 195)",
+        "tonalRamp": [
+          "oklch(0.18 0.029 195)",
+          "oklch(0.28 0.065 195)",
+          "oklch(0.38 0.090 195)",
+          "oklch(0.48 0.090 195)",
+          "oklch(0.6 0.090 195)",
+          "oklch(0.72 0.090 195)",
+          "oklch(0.84 0.058 195)",
+          "oklch(0.95 0.018 195)"
+        ],
+        "purpose": "Capacity hue as text."
+      },
+      "column-1": {
+        "role": "tertiary",
+        "displayName": "Column 1 Blue",
+        "canonical": "oklch(0.7 0.13 250)",
+        "light": "oklch(0.56 0.14 250)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 250)",
+          "oklch(0.28 0.101 250)",
+          "oklch(0.38 0.140 250)",
+          "oklch(0.48 0.140 250)",
+          "oklch(0.6 0.140 250)",
+          "oklch(0.72 0.140 250)",
+          "oklch(0.84 0.090 250)",
+          "oklch(0.95 0.028 250)"
+        ],
+        "purpose": "The first column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-2": {
+        "role": "tertiary",
+        "displayName": "Column 2 Orchid",
+        "canonical": "oklch(0.7 0.13 320)",
+        "light": "oklch(0.56 0.14 320)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 320)",
+          "oklch(0.28 0.101 320)",
+          "oklch(0.38 0.140 320)",
+          "oklch(0.48 0.140 320)",
+          "oklch(0.6 0.140 320)",
+          "oklch(0.72 0.140 320)",
+          "oklch(0.84 0.090 320)",
+          "oklch(0.95 0.028 320)"
+        ],
+        "purpose": "The second column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-3": {
+        "role": "tertiary",
+        "displayName": "Column 3 Cyan",
+        "canonical": "oklch(0.7 0.11 200)",
+        "light": "oklch(0.56 0.09 200)",
+        "tonalRamp": [
+          "oklch(0.18 0.029 200)",
+          "oklch(0.28 0.065 200)",
+          "oklch(0.38 0.090 200)",
+          "oklch(0.48 0.090 200)",
+          "oklch(0.6 0.090 200)",
+          "oklch(0.72 0.090 200)",
+          "oklch(0.84 0.058 200)",
+          "oklch(0.95 0.018 200)"
+        ],
+        "purpose": "The third column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-4": {
+        "role": "tertiary",
+        "displayName": "Column 4 Periwinkle",
+        "canonical": "oklch(0.7 0.13 285)",
+        "light": "oklch(0.56 0.14 285)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 285)",
+          "oklch(0.28 0.101 285)",
+          "oklch(0.38 0.140 285)",
+          "oklch(0.48 0.140 285)",
+          "oklch(0.6 0.140 285)",
+          "oklch(0.72 0.140 285)",
+          "oklch(0.84 0.090 285)",
+          "oklch(0.95 0.028 285)"
+        ],
+        "purpose": "The fourth column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-5": {
+        "role": "tertiary",
+        "displayName": "Column 5 Rose",
+        "canonical": "oklch(0.7 0.13 345)",
+        "light": "oklch(0.56 0.14 345)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 345)",
+          "oklch(0.28 0.101 345)",
+          "oklch(0.38 0.140 345)",
+          "oklch(0.48 0.140 345)",
+          "oklch(0.6 0.140 345)",
+          "oklch(0.72 0.140 345)",
+          "oklch(0.84 0.090 345)",
+          "oklch(0.95 0.028 345)"
+        ],
+        "purpose": "The fifth column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-6": {
+        "role": "tertiary",
+        "displayName": "Column 6 Sky",
+        "canonical": "oklch(0.7 0.13 230)",
+        "light": "oklch(0.56 0.11 230)",
+        "tonalRamp": [
+          "oklch(0.18 0.035 230)",
+          "oklch(0.28 0.079 230)",
+          "oklch(0.38 0.110 230)",
+          "oklch(0.48 0.110 230)",
+          "oklch(0.6 0.110 230)",
+          "oklch(0.72 0.110 230)",
+          "oklch(0.84 0.070 230)",
+          "oklch(0.95 0.022 230)"
+        ],
+        "purpose": "The sixth column of a retrospective board: its dot and edge. Never a state colour."
+      },
+      "column-1-text": {
+        "role": "tertiary",
+        "displayName": "Column 1 Text",
+        "canonical": "oklch(0.8 0.1 250)",
+        "light": "oklch(0.48 0.13 250)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 250)",
+          "oklch(0.28 0.101 250)",
+          "oklch(0.38 0.140 250)",
+          "oklch(0.48 0.140 250)",
+          "oklch(0.6 0.140 250)",
+          "oklch(0.72 0.140 250)",
+          "oklch(0.84 0.090 250)",
+          "oklch(0.95 0.028 250)"
+        ],
+        "purpose": "Column 1 hue as text."
+      },
+      "column-2-text": {
+        "role": "tertiary",
+        "displayName": "Column 2 Text",
+        "canonical": "oklch(0.8 0.11 320)",
+        "light": "oklch(0.48 0.14 320)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 320)",
+          "oklch(0.28 0.101 320)",
+          "oklch(0.38 0.140 320)",
+          "oklch(0.48 0.140 320)",
+          "oklch(0.6 0.140 320)",
+          "oklch(0.72 0.140 320)",
+          "oklch(0.84 0.090 320)",
+          "oklch(0.95 0.028 320)"
+        ],
+        "purpose": "Column 2 hue as text."
+      },
+      "column-3-text": {
+        "role": "tertiary",
+        "displayName": "Column 3 Text",
+        "canonical": "oklch(0.8 0.11 200)",
+        "light": "oklch(0.48 0.08 200)",
+        "tonalRamp": [
+          "oklch(0.18 0.029 200)",
+          "oklch(0.28 0.065 200)",
+          "oklch(0.38 0.090 200)",
+          "oklch(0.48 0.090 200)",
+          "oklch(0.6 0.090 200)",
+          "oklch(0.72 0.090 200)",
+          "oklch(0.84 0.058 200)",
+          "oklch(0.95 0.018 200)"
+        ],
+        "purpose": "Column 3 hue as text."
+      },
+      "column-4-text": {
+        "role": "tertiary",
+        "displayName": "Column 4 Text",
+        "canonical": "oklch(0.8 0.1 285)",
+        "light": "oklch(0.48 0.14 285)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 285)",
+          "oklch(0.28 0.101 285)",
+          "oklch(0.38 0.140 285)",
+          "oklch(0.48 0.140 285)",
+          "oklch(0.6 0.140 285)",
+          "oklch(0.72 0.140 285)",
+          "oklch(0.84 0.090 285)",
+          "oklch(0.95 0.028 285)"
+        ],
+        "purpose": "Column 4 hue as text."
+      },
+      "column-5-text": {
+        "role": "tertiary",
+        "displayName": "Column 5 Text",
+        "canonical": "oklch(0.8 0.11 345)",
+        "light": "oklch(0.48 0.14 345)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 345)",
+          "oklch(0.28 0.101 345)",
+          "oklch(0.38 0.140 345)",
+          "oklch(0.48 0.140 345)",
+          "oklch(0.6 0.140 345)",
+          "oklch(0.72 0.140 345)",
+          "oklch(0.84 0.090 345)",
+          "oklch(0.95 0.028 345)"
+        ],
+        "purpose": "Column 5 hue as text."
+      },
+      "column-6-text": {
+        "role": "tertiary",
+        "displayName": "Column 6 Text",
+        "canonical": "oklch(0.8 0.11 230)",
+        "light": "oklch(0.48 0.09 230)",
+        "tonalRamp": [
+          "oklch(0.18 0.035 230)",
+          "oklch(0.28 0.079 230)",
+          "oklch(0.38 0.110 230)",
+          "oklch(0.48 0.110 230)",
+          "oklch(0.6 0.110 230)",
+          "oklch(0.72 0.110 230)",
+          "oklch(0.84 0.070 230)",
+          "oklch(0.95 0.022 230)"
+        ],
+        "purpose": "Column 6 hue as text."
+      },
+      "success": {
+        "role": "tertiary",
+        "displayName": "Success Green",
+        "canonical": "oklch(0.54 0.14 155)",
+        "light": "oklch(0.54 0.14 155)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 155)",
+          "oklch(0.28 0.101 155)",
+          "oklch(0.38 0.140 155)",
+          "oklch(0.48 0.140 155)",
+          "oklch(0.6 0.140 155)",
+          "oklch(0.72 0.140 155)",
+          "oklch(0.84 0.090 155)",
+          "oklch(0.95 0.028 155)"
+        ],
+        "purpose": "Agreed verdicts, voted checks."
+      },
+      "success-text": {
+        "role": "tertiary",
+        "displayName": "Success Text",
+        "canonical": "oklch(0.78 0.14 155)",
+        "light": "oklch(0.46 0.12 155)",
+        "tonalRamp": [
+          "oklch(0.18 0.045 155)",
+          "oklch(0.28 0.101 155)",
+          "oklch(0.38 0.140 155)",
+          "oklch(0.48 0.140 155)",
+          "oklch(0.6 0.140 155)",
+          "oklch(0.72 0.140 155)",
+          "oklch(0.84 0.090 155)",
+          "oklch(0.95 0.028 155)"
+        ],
+        "purpose": "Success as text."
+      },
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Warning Amber",
+        "canonical": "oklch(0.8 0.15 80)",
+        "light": "oklch(0.8 0.15 80)",
+        "tonalRamp": [
+          "oklch(0.18 0.048 80)",
+          "oklch(0.28 0.108 80)",
+          "oklch(0.38 0.150 80)",
+          "oklch(0.48 0.150 80)",
+          "oklch(0.6 0.150 80)",
+          "oklch(0.72 0.150 80)",
+          "oklch(0.84 0.096 80)",
+          "oklch(0.95 0.030 80)"
+        ],
+        "purpose": "A light fill: carries dark ink."
+      },
+      "warning-foreground": {
+        "role": "tertiary",
+        "displayName": "Warning Ink",
+        "canonical": "oklch(0.2 0.012 265)",
+        "light": "oklch(0.2 0.012 265)",
+        "tonalRamp": [
+          "oklch(0.17 0.007 265)",
+          "oklch(0.205 0.009 265)",
+          "oklch(0.24 0.011 265)",
+          "oklch(0.29 0.013 265)",
+          "oklch(0.68 0.014 265)",
+          "oklch(0.8 0.01 265)",
+          "oklch(0.94 0.005 265)",
+          "oklch(1 0 0)"
+        ],
+        "purpose": "Ink on the warning fill."
+      },
+      "warning-text": {
+        "role": "tertiary",
+        "displayName": "Warning Text",
+        "canonical": "oklch(0.84 0.13 85)",
+        "light": "oklch(0.5 0.12 70)",
+        "tonalRamp": [
+          "oklch(0.18 0.048 80)",
+          "oklch(0.28 0.108 80)",
+          "oklch(0.38 0.150 80)",
+          "oklch(0.48 0.150 80)",
+          "oklch(0.6 0.150 80)",
+          "oklch(0.72 0.150 80)",
+          "oklch(0.84 0.096 80)",
+          "oklch(0.95 0.030 80)"
+        ],
+        "purpose": "Warning as text."
+      },
+      "danger": {
+        "role": "tertiary",
+        "displayName": "Danger Red",
+        "canonical": "oklch(0.55 0.2 27)",
+        "light": "oklch(0.55 0.2 27)",
+        "tonalRamp": [
+          "oklch(0.18 0.064 27)",
+          "oklch(0.28 0.144 27)",
+          "oklch(0.38 0.200 27)",
+          "oklch(0.48 0.200 27)",
+          "oklch(0.6 0.200 27)",
+          "oklch(0.72 0.200 27)",
+          "oklch(0.84 0.128 27)",
+          "oklch(0.95 0.040 27)"
+        ],
+        "purpose": "Destructive actions, time up. Hover mixes 15% towards black."
+      },
+      "danger-text": {
+        "role": "tertiary",
+        "displayName": "Danger Text",
+        "canonical": "oklch(0.74 0.15 25)",
+        "light": "oklch(0.5 0.19 27)",
+        "tonalRamp": [
+          "oklch(0.18 0.064 27)",
+          "oklch(0.28 0.144 27)",
+          "oklch(0.38 0.200 27)",
+          "oklch(0.48 0.200 27)",
+          "oklch(0.6 0.200 27)",
+          "oklch(0.72 0.200 27)",
+          "oklch(0.84 0.128 27)",
+          "oklch(0.95 0.040 27)"
+        ],
+        "purpose": "Danger as text, invalid field borders."
+      }
+    },
+    "typographyMeta": {
+      "presenter-display": {
+        "displayName": "Presenter Display",
+        "purpose": "The verdict on a shared screen; story title on an xl presenter screen."
+      },
+      "presenter-headline": {
+        "displayName": "Presenter Headline",
+        "purpose": "The story title in the presenter view."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "The story under estimate on a wide screen."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The reveal verdict at sm and up."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Page titles; the verdict on a phone."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Section and card titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI text."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, navigation, meeting bar."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Badges, key hints, small metadata."
+      },
+      "figures": {
+        "displayName": "Figures",
+        "purpose": "Counts, estimates, card faces and timers: Geist Mono, tabular, slashed zero."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 8px 24px oklch(0 0 0 / 0.45), 0 2px 6px oklch(0 0 0 / 0.3)",
+        "light": "0 8px 24px oklch(0.2 0.012 265 / 0.12), 0 2px 6px oklch(0.2 0.012 265 / 0.08)",
+        "purpose": "The only shadow: menus, dialogs, popovers and the story sheet."
+      },
+      {
+        "name": "drop-indicator",
+        "value": "inset 0 2px 0 0 var(--color-meeting)",
+        "purpose": "Not elevation: the line showing where a dragged story will land (inset top or bottom)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "100ms",
+        "purpose": "Colour, background and border changes on buttons, links, fields and navigation."
+      },
+      {
+        "name": "card-lift",
+        "value": "150ms ease-out",
+        "purpose": "Vote cards lifting 2px on hover and 6px when picked; chevrons rotating."
+      },
+      {
+        "name": "overlay-enter",
+        "value": "150ms ease-out; fade + zoom from 0.98; 2px slide from trigger",
+        "purpose": "Menus, dialogs, popovers."
+      },
+      {
+        "name": "sheet-enter",
+        "value": "200ms ease-out; slide from left",
+        "purpose": "The story queue sheet on a phone."
+      },
+      {
+        "name": "progress",
+        "value": "width 300ms ease-out",
+        "purpose": "The vote progress bar."
+      },
+      {
+        "name": "ease-settle",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The reveal: quick to start, slow to settle, never a bounce."
+      },
+      {
+        "name": "reveal-turn",
+        "value": "300ms, rotateY(180deg) to 0, stagger 60ms capped at 200ms total",
+        "purpose": "Each revealed card turns over from its meeting-hue back; rows tip in from rotateX(-70deg)."
+      },
+      {
+        "name": "reveal-verdict",
+        "value": "300ms after a 300ms delay; from opacity 0, translateY(-0.75rem) scale(1.04) blur(6px)",
+        "purpose": "The verdict settles as the first cards land; about 600ms in all. fill: backwards, so nothing is hidden if it does not play."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "reveal skipped; all animation and transition durations 0.01ms",
+        "purpose": "prefers-reduced-motion: reduce."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "pointer-coarse",
+        "value": "(pointer: coarse)",
+        "purpose": "Every target at least 40px."
+      }
+    ],
+    "shortcuts": [
+      {
+        "keys": "1-9",
+        "action": "Pick the first nine cards of the deck"
+      },
+      {
+        "keys": "?",
+        "action": "Pick ?"
+      },
+      {
+        "keys": "C",
+        "action": "Pick the break card"
+      },
+      {
+        "keys": "R",
+        "action": "Reveal votes (host)"
+      },
+      {
+        "keys": "Escape",
+        "action": "Leave the presenter view, unless closing a layer or typing"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action in view, in the organisation accent with luminance-chosen ink.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Reveal votes <kbd class=\"ds-kbd\">R</kbd></button>",
+      "css": ".ds-btn { display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:6px; border:1px solid transparent; font:500 14px/20px \"Geist Variable\", ui-sans-serif, system-ui, sans-serif; cursor:pointer; transition:color .1s, background-color .1s, border-color .1s; } .ds-btn:focus-visible { outline:2px solid var(--ring, #a5a8f8); outline-offset:2px; } .ds-btn-primary { background:var(--primary, #6366f1); color:var(--primary-foreground, #000); } .ds-btn-primary:hover { background:var(--primary-hover, #7a7cf4); } .ds-kbd { display:grid; place-items:center; height:20px; min-width:20px; padding:0 4px; border:1px solid currentColor; border-radius:4px; font-size:12px; font-weight:400; opacity:.8; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "A secondary action beside the primary, such as Vote again.",
+      "html": "<button class=\"ds-btn-outline\">Vote again</button>",
+      "css": ".ds-btn-outline { height:32px; padding:0 12px; border-radius:6px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:transparent; color:var(--fg, oklch(0.94 0.005 265)); font:500 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; transition:background-color .1s; cursor:pointer; } .ds-btn-outline:hover { background:var(--raised, oklch(0.24 0.011 265)); } .ds-btn-outline:focus-visible { outline:2px solid var(--ring, #a5a8f8); outline-offset:2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Toolbar and meeting-bar actions.",
+      "html": "<button class=\"ds-btn-ghost\">Share</button>",
+      "css": ".ds-btn-ghost { height:32px; padding:0 12px; border-radius:6px; border:1px solid transparent; background:transparent; color:var(--fg-secondary, oklch(0.8 0.01 265)); font:500 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; transition:color .1s, background-color .1s; cursor:pointer; } .ds-btn-ghost:hover { background:var(--raised, oklch(0.24 0.011 265)); color:var(--fg, oklch(0.94 0.005 265)); } .ds-btn-ghost:focus-visible { outline:2px solid var(--ring, #a5a8f8); outline-offset:2px; }"
+    },
+    {
+      "name": "Disabled Button",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Flat and legible, never dimmed.",
+      "html": "<button class=\"ds-btn-disabled\" disabled>Reveal votes</button>",
+      "css": ".ds-btn-disabled { height:32px; padding:0 12px; border-radius:6px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:var(--raised, oklch(0.24 0.011 265)); color:var(--fg-muted, oklch(0.68 0.014 265)); font:500 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "32px field on the field colour with a hairline; ring on focus.",
+      "html": "<input class=\"ds-input\" placeholder=\"e.g. Password reset\">",
+      "css": ".ds-input { height:32px; width:240px; padding:4px 10px; border-radius:6px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:var(--field, oklch(0.17 0.007 265)); color:var(--fg, oklch(0.94 0.005 265)); font:400 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; transition:border-color .1s; } .ds-input::placeholder { color:var(--fg-muted, oklch(0.68 0.014 265)); } .ds-input:focus-visible { border-color:var(--ring, #a5a8f8); outline:1px solid var(--ring, #a5a8f8); outline-offset:0; }"
+    },
+    {
+      "name": "Meeting Bar",
+      "kind": "nav",
+      "refersTo": "meeting-tile",
+      "description": "Slim 48px bar edged in the meeting hue: tile, breadcrumb, timer chip, actions.",
+      "html": "<header class=\"ds-bar\"><span class=\"ds-edge\"></span><span class=\"ds-tile\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.25\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z\"/><path d=\"m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65\"/><path d=\"m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65\"/></svg></span><nav class=\"ds-crumbs\"><a href=\"#\">Northwind</a><span>/</span><a href=\"#\">Platform</a><span>/</span><b>Sprint 48 planning</b></nav><span class=\"ds-chip\"><i></i>04:32</span></header>",
+      "css": ".ds-bar { position:relative; display:flex; align-items:center; gap:12px; height:48px; padding:0 16px; background:var(--ground, oklch(0.17 0.007 265)); border-bottom:1px solid var(--hairline, oklch(0.29 0.013 265)); font:400 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; color:var(--fg, oklch(0.94 0.005 265)); } .ds-edge { position:absolute; inset:0 0 auto 0; height:2px; background:var(--planning, oklch(0.55 0.16 258)); } .ds-tile { display:grid; place-items:center; width:24px; height:24px; border-radius:6px; background:var(--planning, oklch(0.55 0.16 258)); color:#fff; } .ds-crumbs { display:flex; gap:6px; flex:1; color:var(--fg-muted, oklch(0.68 0.014 265)); } .ds-crumbs a { color:inherit; text-decoration:none; transition:color .1s; } .ds-crumbs a:hover { color:var(--fg, oklch(0.94 0.005 265)); } .ds-crumbs b { color:var(--fg, oklch(0.94 0.005 265)); font-weight:600; } .ds-chip { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 10px; border-radius:6px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:var(--panel, oklch(0.205 0.009 265)); font:500 14px/20px \"Geist Mono Variable\", ui-monospace, monospace; font-variant-numeric:tabular-nums slashed-zero; } .ds-chip i { width:8px; height:8px; border-radius:50%; background:var(--planning, oklch(0.55 0.16 258)); }"
+    },
+    {
+      "name": "Badge",
+      "kind": "chip",
+      "refersTo": "badge",
+      "description": "20px tinted marks: secondary, accent, success, warning, destructive.",
+      "html": "<span class=\"ds-badge\">Guest</span> <span class=\"ds-badge ds-badge-success\">Agreed</span>",
+      "css": ".ds-badge { display:inline-flex; align-items:center; height:20px; padding:0 6px; border-radius:4px; background:var(--raised, oklch(0.24 0.011 265)); color:var(--fg-secondary, oklch(0.8 0.01 265)); font:500 12px/16px \"Geist Variable\", ui-sans-serif, sans-serif; } .ds-badge-success { background:color-mix(in oklch, oklch(0.54 0.14 155) 14%, transparent); color:var(--success-text, oklch(0.78 0.14 155)); }"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Panel on ground, hairline, 8px corners, 16px padding, no shadow.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Sprint 48 planning</div><div class=\"ds-card-desc\">5 stories, 4 people</div></div>",
+      "css": ".ds-card { width:280px; padding:16px; border-radius:8px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:var(--panel, oklch(0.205 0.009 265)); color:var(--fg, oklch(0.94 0.005 265)); font:400 14px/20px \"Geist Variable\", ui-sans-serif, sans-serif; } .ds-card-title { font-size:16px; line-height:24px; font-weight:600; } .ds-card-desc { color:var(--fg-muted, oklch(0.68 0.014 265)); }"
+    },
+    {
+      "name": "Vote Card",
+      "kind": "custom",
+      "refersTo": "vote-card",
+      "description": "Deck cards: panel at rest, lift on hover, meeting fill and 6px lift when picked.",
+      "html": "<div class=\"ds-deck\"><button class=\"ds-vcard\"><kbd>1</kbd>1</button><button class=\"ds-vcard\" aria-pressed=\"true\"><kbd>2</kbd>3</button><button class=\"ds-vcard\"><kbd>3</kbd>5</button></div>",
+      "css": ".ds-deck { display:flex; gap:8px; padding-top:8px; } .ds-vcard { position:relative; display:grid; place-items:center; width:56px; height:80px; border-radius:8px; border:1px solid var(--hairline, oklch(0.29 0.013 265)); background:var(--panel, oklch(0.205 0.009 265)); color:var(--fg, oklch(0.94 0.005 265)); font:600 20px/28px \"Geist Mono Variable\", ui-monospace, monospace; font-variant-numeric:tabular-nums; cursor:pointer; transition:translate .15s ease-out, background-color .15s ease-out, border-color .15s ease-out, color .15s ease-out; } .ds-vcard:hover { translate:0 -2px; border-color:var(--fg-muted, oklch(0.68 0.014 265)); } .ds-vcard[aria-pressed=\"true\"] { translate:0 -6px; background:var(--planning, oklch(0.55 0.16 258)); border-color:var(--planning, oklch(0.55 0.16 258)); color:#fff; } .ds-vcard:focus-visible { outline:2px solid var(--ring, #a5a8f8); outline-offset:2px; } .ds-vcard kbd { position:absolute; top:6px; left:8px; font:400 12px/16px \"Geist Variable\", sans-serif; opacity:.6; }"
+    },
+    {
+      "name": "Reveal Verdict",
+      "kind": "custom",
+      "refersTo": "verdict-card",
+      "description": "The verdict that leads after a reveal: suggested card in the meeting hue, heading, and the next step under it.",
+      "html": "<div class=\"ds-verdict\"><div class=\"ds-vc\">5</div><div><div class=\"ds-vh\">Votes 5–8</div><div class=\"ds-vs\">Suggested estimate: 5</div></div></div>",
+      "css": ".ds-verdict { display:flex; align-items:center; gap:24px; font-family:\"Geist Variable\", ui-sans-serif, sans-serif; color:var(--fg, oklch(0.94 0.005 265)); animation:ds-settle .3s cubic-bezier(0.16, 1, 0.3, 1) backwards; } .ds-vc { display:grid; place-items:center; width:68px; height:96px; border-radius:8px; background:var(--planning, oklch(0.55 0.16 258)); color:#fff; font:600 36px/40px \"Geist Mono Variable\", ui-monospace, monospace; } .ds-vh { font-size:32px; line-height:40px; letter-spacing:-0.02em; font-weight:600; } .ds-vs { margin-top:4px; font-size:16px; line-height:24px; color:var(--fg-secondary, oklch(0.8 0.01 265)); } @keyframes ds-settle { from { opacity:0; transform:translateY(-0.75rem) scale(1.04); filter:blur(6px); } } @media (prefers-reduced-motion: reduce) { .ds-verdict { animation:none; } }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Room, with a Moment",
+    "overview": "OpenSCRUM is a calm, conventional work tool held to the craft of Linear and GitHub: a dark-first neutral ramp, Geist at small sizes, 1px hairlines, 6 to 8px corners and almost no ornament. Lists, settings and admin are dense and quiet. The system's personality is spent in one place only: the meeting. Each kind of meeting owns a hue, the meeting bar is edged in it, and the planning reveal lands as a single large verdict with real motion. A host sharing their screen switches to a presenter view that scales the same page up to read across a room.\n\nThe organisation chooses its own accent, so the system never depends on one brand colour. The accent is derived at runtime into safe fills and text colours (see Colors) and kept for the one primary action in view, the OS mark, checked controls, links and the focus ring. Meeting hues and state colours carry everything else that needs colour.\n\nWarm and lively, never a game: no points, badges, streaks or confetti, and no themed costume. Liveliness comes from the meeting hues, the reveal and the clarity of the verdict.",
+    "keyCharacteristics": [
+      "Dark by default (`.dark` on `<html>`), with a mirrored light scheme; every text/surface pair is 4.5:1 or more in both.",
+      "One seven-step neutral ramp per theme, a cool blue-grey at hue 265; nothing grey outside it.",
+      "Six meeting hues, each the same fill in both themes, each with a theme-specific text tint.",
+      "Geist for words, Geist Mono tabular figures for counts, estimates and timers.",
+      "4px grid, 1px hairlines, flat surfaces; the single shadow is reserved for overlays.",
+      "Motion is quick (100 to 150ms) for state, and weighted only for the reveal; reduced motion removes it entirely."
+    ],
+    "rules": [
+      {
+        "name": "The One Ramp Rule",
+        "body": "Every grey is one of the seven ramp steps. A surface is lifted by moving one step up the ramp, never by a new grey, a gradient or a shadow.",
+        "section": "colors"
+      },
+      {
+        "name": "The Accent Is for Acting Rule",
+        "body": "The organisation's accent fills only the one primary action in view (plus the OS tile and checked controls). Where you are inside a meeting is marked in the meeting's hue (the current story is `meeting` border on `meeting-soft`); where you are in the app is marked with `raised`.",
+        "section": "colors"
+      },
+      {
+        "name": "The Luminance Switch Rule",
+        "body": "Text on the accent is black or white chosen by relative luminance, not lightness: below Y 0.1791 it is white, above it black, which guarantees 4.5:1 for any accent the organisation picks. The accent is clipped to sRGB first, because that is what is painted. Never pick ink for a user colour by OKLCH L.",
+        "section": "colors"
+      },
+      {
+        "name": "The State Colours Are Kept Rule",
+        "body": "Green, amber and red mean state only. No meeting hue is one of them: the health check, the meeting that rates things green, amber or red, is magenta-violet. Retrospective columns never use state colours either; they take the neutral column hues by position.",
+        "section": "colors"
+      },
+      {
+        "name": "The Figures Rule",
+        "body": "A number that changes or is compared is set in Geist Mono with tabular figures: cards, estimates and timers. A number inside a sentence (\"0 of 2 voted\") stays in Geist with tabular figures, so that a phrase never mixes two fonts. Words are never mono, not even \"Time's up\". Every text size is a step on the scale; the smallest is Caption at 0.75rem, which initials and badges use.",
+        "section": "typography"
+      },
+      {
+        "name": "The Weight Ceiling Rule",
+        "body": "Hierarchy comes from size and the ramp, with weights 400, 500 and 600 only. No uppercase, tracked-out labels above headings.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Page Rule",
+        "body": "Resting surfaces (cards, tiles, vote cards, the meeting bar) have no drop shadow. A 2px inset line in the meeting's hue is permitted as the drop indicator when reordering stories; it is a line, not elevation.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take every grey from the seven-step ramp, and lift a surface by one ramp step with a 1px hairline.",
+      "**Do** derive anything drawn in the organisation's accent from `--brand` through `--primary`, `--primary-foreground`, `--brand-text` and `--brand-soft`, so any accent stays legible in both themes.",
+      "**Do** choose ink on a user-chosen colour by relative luminance (the Y 0.1791 switch), never by OKLCH lightness.",
+      "**Do** put `data-meeting=\"<type>\"` on a meeting's container and use `meeting`, `meeting-text` and `meeting-soft` inside it.",
+      "**Do** set counts, estimates, card faces and timers in Geist Mono with tabular figures.",
+      "**Do** keep every interactive target at least 40px under a coarse pointer.",
+      "**Do** keep state motion at 100 to 150ms and let the reveal be the only weighted motion, with nothing hidden if it does not play.",
+      "**Do** make disabled buttons and fields flat and legible (raised fill, hairline, muted text), and use `aria-disabled` when a button only pauses."
+    ],
+    "donts": [
+      "**Don't** put the organisation's accent on anything but the primary action, the OS tile, checked controls, links and focus; it is not a decoration colour.",
+      "**Don't** use green, amber or red for anything but state.",
+      "**Don't** add drop shadows to resting surfaces; the overlay shadow is for menus, dialogs, popovers and sheets.",
+      "**Don't** round anything beyond 8px except true circles.",
+      "**Don't** add points, badges, streaks, confetti or any game mechanic; liveliness comes from the meeting hues and the reveal.",
+      "**Don't** add uppercase tracked eyebrows or kickers above headings.",
+      "**Don't** use emoji as interface marks; the break card is a Lucide coffee icon.",
+      "**Don't** show the presenter's own cards, votes or keyboard hints on the shared screen.",
+    "**Don't** dim anything with `opacity` to show it is disabled.",
+    "**Don't** set words in Geist Mono, or add a text size that is not on the scale."
+    ]
+  }
+}

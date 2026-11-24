@@ -1,0 +1,3127 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "OpenSCRUM API",
+    "version": "1.0.0",
+    "description": "The REST API behind OpenSCRUM. Make a personal API token under Account → API tokens and send it as `Authorization: Bearer os_…`. A token acts as its owner, in the organisation it was made in, with the same permissions. A read token can only make GET requests. Errors are JSON with an `error` or `message` field."
+  },
+  "servers": [
+    {
+      "url": "https://app.open-scrum.com",
+      "description": "The hosted service. Use your own address if you self-host."
+    }
+  ],
+  "security": [
+    {
+      "token": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "Planning poker"
+    },
+    {
+      "name": "Retrospectives"
+    },
+    {
+      "name": "Refinement"
+    }
+  ],
+  "paths": {
+    "/api/planning/sessions": {
+      "get": {
+        "summary": "List planning sessions",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "Set to `true` to list archived sessions instead.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sessions: id, name, createdAt and archivedAt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      },
+      "post": {
+        "summary": "Start a planning session",
+        "tags": [
+          "Planning poker"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "cards": {
+                    "maxItems": 100,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 100
+                    }
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new session’s `id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}": {
+      "get": {
+        "summary": "Get a session with its stories, votes and estimates",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The session as people see it: its cards, its stories with their estimates, and the current story. Votes are only included once revealed, apart from the token owner’s own.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a session",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/summary": {
+      "get": {
+        "summary": "Get a session’s summary",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The name, a row per story with its estimate and how the votes spread, the total, and the titles of stories without an estimate.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/planning/sessions/{id}/summary.csv": {
+      "get": {
+        "summary": "Download a session’s summary as CSV",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary as CSV.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/planning/sessions/{id}/archive": {
+      "post": {
+        "summary": "Archive a session",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/restore": {
+      "post": {
+        "summary": "Restore an archived session",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories": {
+      "post": {
+        "summary": "Add a story",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/bulk": {
+      "post": {
+        "summary": "Add many stories at once",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "titles": {
+                    "maxItems": 1000,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 1000
+                    }
+                  }
+                },
+                "required": [
+                  "titles"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/title": {
+      "post": {
+        "summary": "Change a story’s title",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/description": {
+      "post": {
+        "summary": "Change a story’s description",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/labels": {
+      "post": {
+        "summary": "Change a story’s labels",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                },
+                "required": [
+                  "labels"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      },
+      "get": {
+        "summary": "List the labels a story can be given",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "For a typed-in story: `jira` or `linear`. An imported story’s is its own.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "For a typed-in story: the Linear team (or Jira project) it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels: `provider`, `labels`, and `freeText`, true for Jira, whose labels can be typed in. A Linear story can only have its team’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/tracker": {
+      "get": {
+        "summary": "Get where a story stands with its tracker",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The story’s link to its issue, what was changed here and not sent (`unsent`), when it was last sent, the last error, and the trackers connected with write access with where a new issue goes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/send": {
+      "post": {
+        "summary": "Send a story’s changes to its issue",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the story stands after sending. Only what changed is sent, and the issue is read again first: if it changed in the tracker since it was last read or refreshed, nothing is written and `error` says what changed. The tracker’s refusals are in `error` too, and kept on the story. The host only, in a hosted meeting; the connection needs write access.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}/create-issue": {
+      "post": {
+        "summary": "Create a typed-in story as an issue in a tracker",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "jira",
+                      "linear"
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "issueTypeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "provider"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the story stands, linked to the new issue. The issue goes where the request says, or the team’s tracker default, else the organisation’s. It is only ever created once, however many requests arrive together.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/stories/{storyId}": {
+      "delete": {
+        "summary": "Delete a story",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "storyId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/current-story": {
+      "post": {
+        "summary": "Choose the story being estimated",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "storyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/next-story": {
+      "post": {
+        "summary": "Move on to the next story without an estimate",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/vote": {
+      "post": {
+        "summary": "Vote on the current story as the token’s owner",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8
+                  }
+                },
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/reveal": {
+      "post": {
+        "summary": "Reveal the votes on the current story",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/reset": {
+      "post": {
+        "summary": "Clear the votes and vote again",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/planning/sessions/{id}/estimate": {
+      "post": {
+        "summary": "Save the agreed estimate of the current story",
+        "tags": [
+          "Planning poker"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8
+                  }
+                },
+                "required": [
+                  "value"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives": {
+      "get": {
+        "summary": "List retrospectives",
+        "tags": [
+          "Retrospectives"
+        ],
+        "responses": {
+          "200": {
+            "description": "The retrospectives: id, name, phase and createdAt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      },
+      "post": {
+        "summary": "Start a retrospective",
+        "tags": [
+          "Retrospectives"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "votesPerPerson": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 20
+                  },
+                  "template": {
+                    "type": "string",
+                    "enum": [
+                      "went-well",
+                      "start-stop-continue",
+                      "mad-sad-glad",
+                      "4ls",
+                      "sailboat",
+                      "custom"
+                    ]
+                  },
+                  "columns": {
+                    "minItems": 2,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 40
+                        },
+                        "prompt": {
+                          "type": "string",
+                          "maxLength": 120
+                        }
+                      },
+                      "required": [
+                        "name"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new retrospective’s `id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}": {
+      "get": {
+        "summary": "Get a retrospective with its cards, groups, votes and action items",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The retrospective as people see it. Other people’s cards are only included once they are revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/retrospectives/{id}/next": {
+      "post": {
+        "summary": "Move the retrospective on to its next phase",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "from": {
+                    "type": "string",
+                    "enum": [
+                      "write",
+                      "group",
+                      "vote",
+                      "discuss"
+                    ]
+                  }
+                },
+                "required": [
+                  "from"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/cards": {
+      "post": {
+        "summary": "Write a card",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "column",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/cards/{itemId}": {
+      "delete": {
+        "summary": "Delete one of your cards",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/vote": {
+      "post": {
+        "summary": "Put votes on a card or group",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "targetId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "count": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 20
+                  }
+                },
+                "required": [
+                  "targetId",
+                  "count"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/actions": {
+      "post": {
+        "summary": "Add an action item",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "ownerId": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/actions/{itemId}/done": {
+      "post": {
+        "summary": "Tick an action item off, or reopen it",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "done": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "done"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/retrospectives/{id}/actions/{itemId}": {
+      "delete": {
+        "summary": "Delete an action item",
+        "tags": [
+          "Retrospectives"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements": {
+      "get": {
+        "summary": "List refinement meetings",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "Set to `true` to list archived meetings instead.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The meetings: id, name, createdAt and archivedAt.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      },
+      "post": {
+        "summary": "Start a refinement meeting",
+        "tags": [
+          "Refinement"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "name"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The new meeting’s `id`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}": {
+      "get": {
+        "summary": "Get a meeting with its stories, notes, criteria and outcomes",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The meeting as people see it. Other people’s answers are only included once revealed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a meeting",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/summary": {
+      "get": {
+        "summary": "Get a meeting’s summary",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The name and a row per story with its outcome.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/refinements/{id}/summary.csv": {
+      "get": {
+        "summary": "Download a meeting’s summary as CSV",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The summary as CSV.",
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/refinements/{id}/archive": {
+      "post": {
+        "summary": "Archive a meeting",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/restore": {
+      "post": {
+        "summary": "Restore an archived meeting",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories": {
+      "post": {
+        "summary": "Add a story",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}": {
+      "delete": {
+        "summary": "Delete a story",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/title": {
+      "post": {
+        "summary": "Change a story’s title",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/description": {
+      "post": {
+        "summary": "Change a story’s description",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "description"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/labels": {
+      "post": {
+        "summary": "Change a story’s labels",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "labels": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 255
+                    }
+                  }
+                },
+                "required": [
+                  "labels"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      },
+      "get": {
+        "summary": "List the labels a story can be given",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "provider",
+            "in": "query",
+            "description": "For a typed-in story: `jira` or `linear`. An imported story’s is its own.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "project",
+            "in": "query",
+            "description": "For a typed-in story: the Linear team (or Jira project) it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The labels: `provider`, `labels`, and `freeText`, true for Jira, whose labels can be typed in. A Linear story can only have its team’s.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/notes": {
+      "post": {
+        "summary": "Save the notes on a story",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                },
+                "required": [
+                  "notes"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/tracker": {
+      "get": {
+        "summary": "Get where a story stands with its tracker",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The story’s link to its issue, what was changed here and not sent (`unsent`), when it was last sent, the last error, and the trackers connected with write access with where a new issue goes. With `splits`: the stories a Split listed, and their issues.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        }
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/send": {
+      "post": {
+        "summary": "Send a story’s changes, acceptance criteria and notes to its issue",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Where the story stands after sending. Only what changed is sent, and the issue is read again first: if it changed in the tracker since it was last read or refreshed, nothing is written and `error` says what changed. The tracker’s refusals are in `error` too, and kept on the story. The host only, in a hosted meeting; the connection needs write access. The acceptance criteria are written into the description as a checklist section, replaced when sent again; the notes are one comment on the issue, changed in place when sent again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/create-issue": {
+      "post": {
+        "summary": "Create a typed-in story as an issue in a tracker",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "jira",
+                      "linear"
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "issueTypeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "provider"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the story stands, linked to the new issue. The issue goes where the request says, or the team’s tracker default, else the organisation’s. It is only ever created once, however many requests arrive together. Its acceptance criteria go into the description, and its notes are posted as a comment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/split-issues": {
+      "post": {
+        "summary": "Create the stories a Split listed as issues in a tracker",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "provider": {
+                    "type": "string",
+                    "enum": [
+                      "jira",
+                      "linear"
+                    ]
+                  },
+                  "projectId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "issueTypeId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "provider"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Where the story stands with its tracker, with each of the Split’s stories and its issue (or why it could not be created) under `splits`. Each is only ever created once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/stories/{itemId}/outcome": {
+      "post": {
+        "summary": "Set a story’s outcome: Ready, Needs work or Split",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "itemId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "outcome": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ready",
+                          "needs-work",
+                          "split"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "splitTitles": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    }
+                  }
+                },
+                "required": [
+                  "outcome"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    },
+    "/api/refinements/{id}/current-story": {
+      "post": {
+        "summary": "Choose the story being discussed",
+        "tags": [
+          "Refinement"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "storyId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "required": [
+                  "storyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "400": {
+            "description": "The request was not valid."
+          },
+          "401": {
+            "description": "The token is missing, wrong, expired or revoked."
+          },
+          "403": {
+            "description": "The token’s owner may not do this, or the token can only read."
+          },
+          "404": {
+            "description": "Not found in the token’s organisation."
+          },
+          "429": {
+            "description": "More than 600 requests in a minute."
+          }
+        },
+        "x-requires-scope": "write"
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A personal API token, starting `os_`."
+      }
+    }
+  }
+}

@@ -1,0 +1,144 @@
+import {
+  boolean,
+  index,
+  jsonb,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
+import { RETRO_COLUMNS, type RetroColumn, type TrackerProvider } from '@openscrum/shared';
+import { organisations, users } from './auth-schema.ts';
+import { teams } from './team-schema.ts';
+
+const organizationId = () =>
+  uuid('organization_id')
+    .notNull()
+    .references(() => organisations.id, { onDelete: 'cascade' });
+
+const retrospectiveId = () =>
+  uuid('retrospective_id')
+    .notNull()
+    .references(() => retrospectives.id, { onDelete: 'cascade' });
+
+/** A retrospective: a team writes, groups and votes on cards, then agrees action items. */
+export const retrospectives = pgTable(
+  'retrospectives',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    name: text('name').notNull(),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /** The step it is on: write, group, vote or discuss. */
+    phase: text('phase').notNull().default('write'),
+    votesPerPerson: integer('votes_per_person').notNull().default(3),
+    /**
+     * The board's columns, copied here when it is started so that a later change
+     * to a template never alters it. Retrospectives from before templates got
+     * the original three through this default.
+     */
+    columns: jsonb('columns').$type<RetroColumn[]>().notNull().default(RETRO_COLUMNS),
+    /**
+     * Whether only the facilitator reveals the cards and moves between steps.
+     * Writing, voting and action items stay open to everyone either way.
+     */
+    facilitated: boolean('facilitated').notNull().default(false),
+    /** Who facilitates. Whoever starts a retrospective is its facilitator. */
+    facilitatorId: uuid('facilitator_id').references(() => users.id, { onDelete: 'set null' }),
+    /** When it was archived: hidden from the main list and read-only. */
+    /** The team the meeting belongs to; null for the whole organisation. */
+    teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * For a retrospective started as async: when writing ends and the board
+     * moves on. Null for a live one. It is async while this is set and
+     * `asyncRevealedAt` is not.
+     */
+    asyncEndsAt: timestamp('async_ends_at', { withTimezone: true }),
+    /** When the cards were revealed, at the end time or earlier. It is live from then on. */
+    asyncRevealedAt: timestamp('async_revealed_at', { withTimezone: true }),
+    /** When the reminder email went out, so that it only ever does once. */
+    asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
+    /** Who has said they have finished writing. Only used for the progress the facilitator sees. */
+    asyncFinishedBy: uuid('async_finished_by').array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('retrospectives_organization_id_idx').on(table.organizationId)],
+);
+
+export const retrospectiveGroups = pgTable('retrospective_groups', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  organizationId: organizationId(),
+  retrospectiveId: retrospectiveId(),
+  title: text('title').notNull().default(''),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const retrospectiveCards = pgTable(
+  'retrospective_cards',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    retrospectiveId: retrospectiveId(),
+    /** The key of one of the retrospective's columns, such as went-well. */
+    column: text('column').notNull(),
+    text: text('text').notNull(),
+    /** Who wrote it. Only used to hide the card from others; never sent to anyone. */
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    groupId: uuid('group_id').references(() => retrospectiveGroups.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('retrospective_cards_retrospective_id_idx').on(table.retrospectiveId)],
+);
+
+/**
+ * How many votes a person has put on a card or group. The target is not a
+ * foreign key because it is one of two tables; cards and groups do not change
+ * once voting starts, and the votes go with the retrospective.
+ */
+export const retrospectiveVotes = pgTable(
+  'retrospective_votes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    retrospectiveId: retrospectiveId(),
+    // Null once the person has deleted their account; the votes stay.
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    targetId: uuid('target_id').notNull(),
+    count: integer('count').notNull(),
+  },
+  (table) => [
+    uniqueIndex('retrospective_votes_unique').on(
+      table.retrospectiveId,
+      table.userId,
+      table.targetId,
+    ),
+  ],
+);
+
+export const retrospectiveActions = pgTable(
+  'retrospective_actions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    organizationId: organizationId(),
+    retrospectiveId: retrospectiveId(),
+    title: text('title').notNull(),
+    ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+    /**
+     * Sending to a tracker: the row is claimed first (`sendClaimedAt`), so two
+     * requests at once create one issue, and the issue is recorded once it
+     * exists. A failed attempt releases the claim and keeps what went wrong.
+     */
+    sendClaimedAt: timestamp('send_claimed_at', { withTimezone: true }),
+    sentProvider: text('sent_provider').$type<TrackerProvider>(),
+    sentIssueKey: text('sent_issue_key'),
+    sentIssueUrl: text('sent_issue_url'),
+    sendError: text('send_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('retrospective_actions_retrospective_id_idx').on(table.retrospectiveId)],
+);

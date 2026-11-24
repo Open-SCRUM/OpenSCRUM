@@ -1,0 +1,21 @@
+{
+  "title": "Startseite",
+  "descriptionTeams": "Was gerade in {{teams}} und für ganz {{organisation}} läuft.",
+  "descriptionAll": "Was gerade in {{organisation}} läuft.",
+  "loadFailed": "Die Startseite konnte nicht geladen werden.",
+  "tryAgain": "Erneut versuchen",
+  "live": {
+    "heading": "Gerade live",
+    "none": "Gerade ist nichts live.",
+    "noneHint": "Sobald jemand ein Meeting öffnet, erscheint es hier, mit allen, die dabei sind. Starten Sie eines:",
+    "summary_one": "{{count}} Person dabei: {{names}}. Läuft seit {{duration}}.",
+    "summary_other": "{{count}} Personen dabei: {{names}}. Läuft seit {{duration}}.",
+    "since": "Live seit {{time}}",
+    "justStarted": "Gerade eben"
+  },
+  "recent": {
+    "heading": "Zuletzt",
+    "none": "Noch keine Meetings.",
+    "noOthers": "Noch keine weiteren Meetings."
+  }
+}

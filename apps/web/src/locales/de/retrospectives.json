@@ -1,0 +1,204 @@
+{
+  "present": {
+    "written_one": "Bisher {{count}} Karte geschrieben. Die Karten bleiben verborgen, bis sie aufgedeckt werden.",
+    "written_other": "Bisher {{count}} Karten geschrieben. Die Karten bleiben verborgen, bis sie aufgedeckt werden.",
+    "voting": "Alle stimmen auf ihrem eigenen Bildschirm ab. Die Stimmen bleiben geheim, bis die Abstimmung endet."
+  },
+  "title": "Retrospektiven",
+  "description": "Blicken Sie gemeinsam auf den Sprint zurück. Alle schreiben anonym, dann werden die Karten aufgedeckt, gruppiert und bewertet.",
+  "noun": "Retrospektive",
+  "allRetrospectives": "Alle Retrospektiven",
+  "deleted": "Die Retrospektive, die Sie geöffnet hatten, wurde gelöscht.",
+  "deleteDescription": "Ihre Karten, Gruppen, Stimmen und Aktionspunkte werden ebenfalls für alle gelöscht.",
+  "participants": "Gerade hier",
+  "steps": "Schritte",
+  "stepDone": "(erledigt)",
+  "reconnecting": "Verbindung verloren. Verbindung wird wiederhergestellt…",
+  "restore": "Wiederherstellen",
+  "add": "Hinzufügen",
+  "save": "Speichern",
+  "owner": "Verantwortlich",
+  "noOwner": "Niemand verantwortlich",
+  "notAvailable": {
+    "title": "Retrospektive nicht verfügbar",
+    "description": "Diese Retrospektive existiert nicht, oder Sie haben keinen Zugriff mehr darauf.",
+    "back": "Zurück zu den Retrospektiven"
+  },
+  "phases": {
+    "write": "Schreiben",
+    "group": "Gruppieren",
+    "vote": "Abstimmen",
+    "discuss": "Besprechen"
+  },
+  "templates": {
+    "went-well": "Lief gut / Zu verbessern / Ideen",
+    "start-stop-continue": "Starten / Stoppen / Weitermachen",
+    "mad-sad-glad": "Wütend / Traurig / Froh",
+    "4ls": "4Ls: Gefallen / Gelernt / Gefehlt / Gewünscht",
+    "sailboat": "Segelboot: Wind / Anker / Felsen / Insel"
+  },
+  "columns": {
+    "went-well": { "name": "Lief gut" },
+    "to-improve": { "name": "Zu verbessern" },
+    "ideas": { "name": "Ideen" },
+    "start": { "name": "Starten" },
+    "stop": { "name": "Stoppen" },
+    "continue": { "name": "Weitermachen" },
+    "mad": { "name": "Wütend" },
+    "sad": { "name": "Traurig" },
+    "glad": { "name": "Froh" },
+    "liked": { "name": "Gefallen" },
+    "learned": { "name": "Gelernt" },
+    "lacked": { "name": "Gefehlt" },
+    "longed-for": { "name": "Gewünscht" },
+    "wind": { "name": "Wind", "prompt": "Was bringt uns voran?" },
+    "anchors": { "name": "Anker", "prompt": "Was hält uns zurück?" },
+    "rocks": { "name": "Felsen", "prompt": "Welche Risiken liegen vor uns?" },
+    "island": { "name": "Insel", "prompt": "Was ist unser Ziel?" }
+  },
+  "list": {
+    "archived": "Archivierte Retrospektiven",
+    "archivedEmpty": "Keine archivierten Retrospektiven.",
+    "emptyTeam": "Für dieses Team gibt es noch keine Retrospektiven.",
+    "empty": "Noch keine Retrospektiven. Geben Sie oben einen Namen ein, um eine zu starten.",
+    "started": "Gestartet am {{date}}"
+  },
+  "start": {
+    "label": "Retrospektive starten",
+    "placeholder": "z. B. Retrospektive zu Sprint 12",
+    "submit": "Starten",
+    "votesEach": "Stimmen pro Person",
+    "board": "Board",
+    "custom": "Eigene Spalten",
+    "columnName": "Name der Spalte {{number}}",
+    "columnPlaceholder": "Spalte {{number}}",
+    "columnPrompt": "Leitfrage der Spalte {{number}}",
+    "promptPlaceholder": "Leitfrage unter der Spalte (optional)",
+    "removeColumn": "Spalte {{number}} entfernen",
+    "addColumn": "Spalte hinzufügen"
+  },
+  "next": {
+    "write": {
+      "label": "Karten aufdecken",
+      "title": "Karten aufdecken?",
+      "warning": "Alle sehen alle Karten, ohne zu erfahren, wer sie geschrieben hat. Es können keine Karten mehr hinzugefügt werden. Das gilt für alle.",
+      "effect": "Bringt alle weiter: Alle Karten werden ohne Namen gezeigt, und es können keine mehr hinzugefügt werden."
+    },
+    "group": {
+      "label": "Abstimmung starten",
+      "title": "Abstimmung starten?",
+      "warning": "Karten können nicht mehr zwischen Gruppen verschoben werden. Das gilt für alle.",
+      "effect": "Bringt alle zur Abstimmung: Karten lassen sich nicht mehr zwischen Gruppen verschieben."
+    },
+    "vote": {
+      "label": "Abstimmung beenden",
+      "title": "Abstimmung beenden?",
+      "warning": "Alle sehen die Stimmen, und niemand kann seine ändern. Das gilt für alle.",
+      "effect": "Bringt alle weiter: Die Stimmen werden gezeigt, und niemand kann seine ändern."
+    },
+    "waiting_one": "{{count}} Person hat noch keine Karte hinzugefügt. Trotzdem weitermachen?",
+    "waiting_other": "{{count}} Personen haben noch keine Karte hinzugefügt. Trotzdem weitermachen?"
+  },
+  "stepChanged": "Jetzt im Schritt „{{step}}“.",
+  "back": {
+    "group": "Zurück zum Schreiben",
+    "vote": "Zurück zum Gruppieren",
+    "discuss": "Zurück zum Abstimmen"
+  },
+  "card": {
+    "text": "Text der Karte",
+    "edit": "„{{text}}“ bearbeiten",
+    "remove": "„{{text}}“ entfernen",
+    "moveToGroup": "In Gruppe verschieben",
+    "takeOut": "Aus der Gruppe nehmen",
+    "newGroup": "Neue Gruppe mit dieser Karte",
+    "group": "Gruppe {{number}}"
+  },
+  "votes": {
+    "yours": "Ihre Stimmen für {{label}}",
+    "takeBack": "Eine Stimme zurücknehmen",
+    "add": "Eine Stimme hinzufügen",
+    "count_one": "{{count}} Stimme",
+    "count_other": "{{count}} Stimmen"
+  },
+  "action": {
+    "done": "Erledigt: {{title}}",
+    "notSent": "Nicht gesendet: {{error}}",
+    "opensIn": "{{key}} in {{tracker}}, öffnet sich in einem neuen Tab",
+    "sendLabel": "„{{title}}“ an {{tracker}} senden",
+    "send": "An {{tracker}} senden",
+    "remove": "„{{title}}“ entfernen",
+    "sendAll": "Alle offenen an {{tracker}} senden",
+    "changeDestination": "Ändern, wohin Aktionspunkte in {{tracker}} gehen (derzeit {{destination}})",
+    "sentTo": "Gesendet an {{destination}}",
+    "destination": "{{project}}, {{issueType}}",
+    "new": "Neuer Aktionspunkt",
+    "placeholder": "z. B. Den instabilen Build beheben",
+    "title": "Aktionspunkte"
+  },
+  "async": {
+    "now": "jetzt",
+    "start": "Asynchron: Alle nehmen in ihrer eigenen Zeit teil",
+    "ends": "Endet",
+    "future": "Wählen Sie einen Zeitpunkt in der Zukunft.",
+    "badge": "Asynchron · endet {{time}}",
+    "endedLive": "Der asynchrone Teil endete {{time}}. Es geht live weiter.",
+    "label": "Asynchron",
+    "ending": "Das endet gerade.",
+    "endsAt": "Asynchron. Endet {{time}} <muted>({{until}})</muted>",
+    "revealTitle": "Jetzt aufdecken?",
+    "reveal": "Jetzt aufdecken",
+    "finishedCount": "Wer fertig ist ({{done}} von {{total}})",
+    "finished": "Fertig",
+    "progressNone": "Keine Karten geschrieben",
+    "progressCards_one": "{{count}} Karte geschrieben",
+    "progressCards_other": "{{count}} Karten geschrieben",
+    "switchDescription": "Die Karten aller werden jetzt aufgedeckt, und das Board geht zum Gruppieren über. Das gilt für alle und kann nicht rückgängig gemacht werden.",
+    "notFinished": "Ich bin doch noch nicht fertig",
+    "finish": "Ich bin mit dem Schreiben fertig"
+  },
+  "archivedNotice": "Diese Retrospektive ist archiviert, daher kann nichts darin geändert werden.",
+  "previous": {
+    "title": "Offene Aktionspunkte aus {{name}}",
+    "hint": "Prüfen Sie diese zuerst. Haken Sie ab, was erledigt ist."
+  },
+  "write": {
+    "hiddenHosted": "Nur Sie sehen Ihre Karten, bis die Moderation sie aufdeckt.",
+    "title": "Schreiben Sie Ihre Karten",
+    "hiddenAsync": "Nur Sie sehen Ihre Karten, bis die Endzeit erreicht ist oder sie vorzeitig aufgedeckt werden.",
+    "hiddenFacilitated": "Nur Sie sehen Ihre Karten, bis die Moderation sie aufdeckt.",
+    "hidden": "Nur Sie sehen Ihre Karten, bis jemand sie aufdeckt.",
+    "progress": "{{done}} von {{total}} haben geschrieben",
+    "others_one": "Andere haben bisher {{count}} Karte geschrieben.",
+    "others_other": "Andere haben bisher {{count}} Karten geschrieben.",
+    "addTo": "Zu „{{column}}“ hinzufügen",
+    "placeholder": "Karte schreiben"
+  },
+  "group": {
+    "title": "Zusammengehörige Karten gruppieren",
+    "hint": "Nutzen Sie „In Gruppe verschieben“ bei einer Karte, um eine Gruppe zu beginnen oder die Karte einer Gruppe hinzuzufügen. Benennen Sie eine Gruppe, damit alle wissen, worum es geht.",
+    "groupTitle": "Titel der Gruppe",
+    "namePlaceholder": "Gruppe benennen"
+  },
+  "vote": {
+    "title": "Stimmen Sie ab, was am wichtigsten ist",
+    "status_one": "Sie haben noch {{left}} von {{count}} Stimme. Die Stimmen bleiben geheim, bis die Abstimmung endet, und Sie können Ihre bis dahin ändern.",
+    "status_other": "Sie haben noch {{left}} von {{count}} Stimmen. Die Stimmen bleiben geheim, bis die Abstimmung endet, und Sie können Ihre bis dahin ändern."
+  },
+  "discuss": {
+    "title": "Besprechen, meiste Stimmen zuerst",
+    "hint": "Gehen Sie jede der Reihe nach durch und schreiben Sie dann auf, was Sie tun werden."
+  },
+  "summary": {
+    "title": "Zusammenfassung",
+    "download": "Als Markdown herunterladen"
+  },
+  "destination": {
+    "title": "Wohin sollen Aktionspunkte in {{tracker}} gehen?",
+    "description": "Alle in Ihrer Organisation senden an denselben Ort, daher wählen Sie dies nur einmal aus.",
+    "team": "Team",
+    "project": "Projekt",
+    "issueType": "Ticket-Typ",
+    "tracker": "Tracker"
+  }
+}

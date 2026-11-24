@@ -1,0 +1,75 @@
+# Self-hosting:  docker compose up -d        (app on http://localhost:3000)
+# Development:   docker compose up -d db     (database only; run the app with pnpm dev)
+# HTTPS:         see docker-compose.https.yml, which adds Caddy in front of the app
+#
+# Settings are read from a .env file next to this one. See the documentation
+# (docs/self-hosting) for what each one does.
+# Keeps each container's log to at most 5 files of 10 MB, so the oldest lines,
+# and the visitor IP addresses in them, are deleted. Docker otherwise keeps
+# them for as long as the container exists. Every service has this.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '5'
+
+services:
+  db:
+    image: postgres:18-alpine
+    logging: *logging
+    # Come back up after a crash or a server reboot.
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: openscrum
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-openscrum}
+      POSTGRES_DB: openscrum
+    ports:
+      - '127.0.0.1:5432:5432'
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U openscrum']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    logging: *logging
+    restart: unless-stopped
+    # Time to finish what is under way when stopped (see SHUTDOWN_TIMEOUT),
+    # before Docker kills the app. Keep it above SHUTDOWN_TIMEOUT.
+    stop_grace_period: 30s
+    environment:
+      DATABASE_URL: postgres://openscrum:${POSTGRES_PASSWORD:-openscrum}@db:5432/openscrum
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (generate one with "openssl rand -base64 32")}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+      MULTI_TENANT: ${MULTI_TENANT:-false}
+      INSTANCE_ADMIN_EMAILS: ${INSTANCE_ADMIN_EMAILS:-}
+      SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-}
+      # Optional: links to the service's terms and privacy policy, and a support address.
+      TERMS_URL: ${TERMS_URL:-}
+      PRIVACY_URL: ${PRIVACY_URL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      # Optional: email, for address verification and password reset.
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SMTP_URL: ${SMTP_URL:-}
+      # Optional: sign-in with Microsoft and Google.
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Optional: "Connect with" buttons for Linear and Jira.
+      LINEAR_CLIENT_ID: ${LINEAR_CLIENT_ID:-}
+      LINEAR_CLIENT_SECRET: ${LINEAR_CLIENT_SECRET:-}
+      JIRA_CLIENT_ID: ${JIRA_CLIENT_ID:-}
+      JIRA_CLIENT_SECRET: ${JIRA_CLIENT_SECRET:-}
+    ports:
+      - '3000:3000'
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  db-data:

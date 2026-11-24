@@ -1,0 +1,78 @@
+# Zero-downtime updates for a self-hosted install: runs the app twice, as a
+# "blue" and a "green" copy, behind Caddy. An update starts the idle copy on the
+# new version, waits until it is healthy, points Caddy at it, and only then
+# stops the old copy, which finishes what it is doing first. Nobody in a
+# meeting has to be dropped. See docs/self-hosting/scaling.md.
+#
+# It builds on the HTTPS option (it needs Caddy) and on a published image, so
+# put it after docker-compose.https.yml in COMPOSE_FILE in .env, and share the
+# live state between the copies through PostgreSQL:
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml:docker-compose.image.yml:docker-compose.bluegreen.yml
+#   REALTIME=postgres
+#
+# Then update with scripts/deploy-blue-green.sh (see there), not with
+# `docker compose up -d`. Requires Docker Compose 2.24 or newer.
+#
+# Compose has no way to remove a service, so a profile is used instead: a
+# service in a profile that is not switched on is left alone by `up`, `pull`,
+# `down` and the like. Naming it, as the deploy script does, switches its
+# profile on for that one command. So:
+#   - the plain `app` is put in a profile nobody switches on, and so is not
+#     started while this file is used;
+#   - the two copies are in a profile too, so that a stray `docker compose up -d`
+#     cannot start the idle one, or restart the live one onto a different
+#     image. Only the deploy script starts and stops them.
+x-colour: &colour
+  # Everything else, such as the database address and the settings in .env, is
+  # taken from `app` in docker-compose.yml, so the three never differ.
+  extends:
+    file: docker-compose.yml
+    service: app
+  profiles: [bluegreen]
+  # The copies are reached only through Caddy.
+  ports: !reset []
+  build: !reset null
+  # Time to finish what is under way when stopped (see SHUTDOWN_TIMEOUT),
+  # before Docker kills the app. Keep it above SHUTDOWN_TIMEOUT.
+  stop_grace_period: 30s
+  # Asks the same thing as the image's own check, but often, so that the deploy
+  # script does not wait half a minute to learn that a new copy is up.
+  healthcheck:
+    test:
+      - CMD
+      - node
+      - -e
+      - "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+    interval: 3s
+    timeout: 5s
+    retries: 10
+    start_period: 30s
+
+services:
+  app:
+    profiles: [single-instance]
+
+  # Each copy takes its image from OPENSCRUM_IMAGE_BLUE or OPENSCRUM_IMAGE_GREEN,
+  # which the deploy script sets from what it has recorded, and otherwise from
+  # OPENSCRUM_IMAGE like docker-compose.image.yml.
+  app_blue:
+    <<: *colour
+    image: ${OPENSCRUM_IMAGE_BLUE:-${OPENSCRUM_IMAGE:-ghcr.io/open-scrum/openscrum:latest}}
+    environment:
+      # Several copies run side by side, so live state goes through the database.
+      REALTIME: postgres
+
+  app_green:
+    <<: *colour
+    image: ${OPENSCRUM_IMAGE_GREEN:-${OPENSCRUM_IMAGE:-ghcr.io/open-scrum/openscrum:latest}}
+    environment:
+      REALTIME: postgres
+
+  caddy:
+    volumes:
+      # Which copy Caddy sends people to. The deploy script rewrites this file
+      # in place when it switches, then tells Caddy to reload.
+      - ./Caddyfile.upstream:/etc/caddy/upstream/Caddyfile.upstream:ro
+    # Caddy no longer waits for the plain `app`. It starts whichever copy is live.
+    depends_on: !override []

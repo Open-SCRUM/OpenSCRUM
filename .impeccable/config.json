@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-11-21T21:32:52.251Z",
+        "reason": "Brief (Linear OPE-6) pins the default OpenSCRUM design scheme; Geist is the app's font in apps/web/src/index.css"
+      }
+    ]
+  }
+}

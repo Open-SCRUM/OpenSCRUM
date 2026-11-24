@@ -1,0 +1,15 @@
+{
+  "cancel": "Cancel",
+  "close": "Close",
+  "continue": "Continue",
+  "signOut": "Sign out",
+  "or": "or",
+  "email": "Email",
+  "password": "Password",
+  "name": "Name",
+  "back": "Back",
+  "somethingWentWrong": "Something went wrong.",
+  "passwordHint_one": "At least {{count}} character.",
+  "passwordHint_other": "At least {{count}} characters.",
+  "options": "Options"
+}

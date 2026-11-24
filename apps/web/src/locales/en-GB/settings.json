@@ -1,0 +1,241 @@
+{
+  "places": {
+    "label": "Sections",
+    "jump": "Go to section"
+  },
+  "save": "Save",
+  "undo": "Undo",
+  "delete": "Delete",
+  "revoke": "Revoke",
+  "copy": "Copy",
+  "copied": "Copied",
+  "copiedIt": "I have copied it",
+  "disconnect": "Disconnect",
+  "connected": "Connected",
+  "notConnected": "Not connected",
+  "connectedTo": "Connected to {{label}}",
+  "off": "Off",
+  "page": {
+    "descriptionConnections": "What {{name}} is connected to.",
+    "personal": "Your own theme and language are under <a>Account</a>.",
+    "title": "Settings",
+    "descriptionManage": "How {{name}} looks, how its people sign in and what it connects to.",
+    "descriptionMember": "Your preferences."
+  },
+  "accent": {
+    "title": "Accent colour",
+    "description": "Your organisation's colour for buttons, links and highlights, for everyone in it. Very light or very dark colours are adjusted slightly so they stay readable.",
+    "suggested": "Suggested colours",
+    "custom": "Or choose any colour",
+    "save": "Save colour",
+    "presets": {
+      "indigo": "Indigo",
+      "blue": "Blue",
+      "teal": "Teal",
+      "green": "Green",
+      "amber": "Amber",
+      "orange": "Orange",
+      "rose": "Rose",
+      "purple": "Purple"
+    }
+  },
+  "cards": {
+    "title": "Planning poker cards",
+    "description": "The cards new sessions start with. Whoever starts a session can choose others, and they can be changed during it.",
+    "save": "Save cards"
+  },
+  "retroBoard": {
+    "title": "Retrospective board",
+    "description": "The board new retrospectives start with. Whoever starts one can choose another, or type their own columns.",
+    "label": "Retrospective board"
+  },
+  "retroTemplates": {
+    "went-well": "Went well / To improve / Ideas",
+    "start-stop-continue": "Start / Stop / Continue",
+    "mad-sad-glad": "Mad / Sad / Glad",
+    "4ls": "4Ls: Liked / Learned / Lacked / Longed for",
+    "sailboat": "Sailboat: Wind / Anchors / Rocks / Island"
+  },
+  "guestLinks": {
+    "title": "Guest links",
+    "description": "Whoever starts a planning poker session, and owners and admins, can turn on a link that lets people join it with just a name, without an account. Guests can vote and see the session's stories, including the tracker details shown in it, and nothing else.",
+    "label": "Allow guest links",
+    "offTitle": "Turn off guest links?",
+    "offConfirm": "Every guest link in the organisation stops working. Every guest who joined by one is removed from their session, and their votes with them. Turning guest links on again does not bring them back.",
+    "offLabel": "Turn off guest links",
+    "onHint": "Turning this off switches off every guest link in the organisation and removes the guests who joined by them.",
+    "offHint": "Guest links are off, so sessions cannot be joined without an account."
+  },
+  "theme": {
+    "title": "Your theme",
+    "description": "Dark is the default. This choice is yours alone and is remembered in this browser.",
+    "label": "Theme",
+    "dark": "Dark",
+    "light": "Light"
+  },
+  "retention": {
+    "title": "Keeping meetings",
+    "description": "Retrospective cards hold candid feedback, and imported stories copy issue descriptions. Choose how long your organisation keeps its meetings. Off, nothing is ever deleted.",
+    "enable": "Delete meetings that have not changed for a while",
+    "after": "Delete meetings not changed for more than",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "anotherNumber": "Another number of days",
+    "numberOfDays": "Number of days",
+    "atLeast_one": "At least {{count}}.",
+    "atLeast_other": "At least {{count}}.",
+    "skeleton": "Keep a skeleton",
+    "skeletonHint": "Keep each meeting's name and date and its stories' agreed estimates, so velocity and trends still work, and delete the rest.",
+    "describeDelete_one": "Planning sessions, retrospectives and refinement meetings that nobody has changed for more than {{count}} day are deleted once a day, with all their stories, votes, cards, notes and answers. Open action items that the next retrospective still shows are kept until it is old too.",
+    "describeDelete_other": "Planning sessions, retrospectives and refinement meetings that nobody has changed for more than {{count}} days are deleted once a day, with all their stories, votes, cards, notes and answers. Open action items that the next retrospective still shows are kept until it is old too.",
+    "describeSkeleton_one": "Planning sessions, retrospectives and refinement meetings that nobody has changed for more than {{count}} day are emptied once a day. Their name and date stay, and so do the agreed estimates of their stories. Everything else goes: story details, votes and who cast them, cards, notes, answers and action items. Open action items that the next retrospective still shows are kept.",
+    "describeSkeleton_other": "Planning sessions, retrospectives and refinement meetings that nobody has changed for more than {{count}} days are emptied once a day. Their name and date stay, and so do the agreed estimates of their stories. Everything else goes: story details, votes and who cast them, cards, notes, answers and action items. Open action items that the next retrospective still shows are kept.",
+    "nextCleanUp": "The next clean-up is {{when}}.",
+    "dailyCleanUp": "The clean-up runs once a day.",
+    "confirmDeleteTitle_one": "Delete {{count}} meeting?",
+    "confirmDeleteTitle_other": "Delete {{count}} meetings?",
+    "confirmEmptyTitle_one": "Empty {{count}} meeting?",
+    "confirmEmptyTitle_other": "Empty {{count}} meetings?",
+    "confirmDeleteDescription_one": "{{count}} meeting has not changed for more than {{days}} days. At the next clean-up they will be deleted, with everything in them. This cannot be undone.",
+    "confirmDeleteDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up they will be deleted, with everything in them. This cannot be undone.",
+    "confirmEmptyDescription_one": "{{count}} meeting has not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone.",
+    "confirmEmptyDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone."
+  },
+  "trackers": {
+    "loadFailed": "The trackers could not be loaded.",
+    "title": "Issue trackers",
+    "descriptionManage": "Connect Jira or Linear to import issues into planning poker as stories.",
+    "descriptionMember": "Issues from these can be imported into planning poker as stories.",
+    "disconnectTitle": "Disconnect {{name}}?",
+    "disconnectDescription": "Stories that were already imported are kept, with their links.",
+    "sendEstimatesTo": "Send agreed estimates to {{name}}",
+    "sending": {
+      "off": "Don't send estimates",
+      "manual": "Send when someone chooses",
+      "automatic": "Send as soon as an estimate is saved"
+    },
+    "sendingNote": {
+      "jira": {
+        "oauth": "OpenSCRUM only changes the story points of the issue, and only for stories imported from {{name}}.",
+        "token": "Needs a token that can edit issues in {{name}}. OpenSCRUM only changes the story points of the issue, and only for stories imported from {{name}}."
+      },
+      "linear": {
+        "oauth": "OpenSCRUM only changes the estimate of the issue, and only for stories imported from {{name}}.",
+        "token": "Needs a key that can edit issues in {{name}}. OpenSCRUM only changes the estimate of the issue, and only for stories imported from {{name}}."
+      }
+    },
+    "connectAgainNote": "To send agreed estimates to {{name}}, connect again and agree to OpenSCRUM changing issues.",
+    "connectAgain": "Connect again to send estimates",
+    "outcome": {
+      "connected": "{{name}} is connected.",
+      "cancelled": "Connecting {{name}} was cancelled.",
+      "notAdmin": "Only an owner or admin can connect {{name}}.",
+      "noSite": "That Atlassian account cannot reach any Jira Cloud site. Sign in with one that can.",
+      "failed": "Connecting {{name}} did not work. Try again."
+    },
+    "pasteInstead": "Or paste a token instead.",
+    "connect": "Connect {{name}}",
+    "connectWith": "Connect with {{name}}",
+    "jiraEdition": "Jira edition",
+    "jiraAddress": "Jira address",
+    "jiraAddressHint": "The address you open Jira at. Include any path, such as https://intranet.example.com/jira.",
+    "personalAccessToken": "Personal access token",
+    "personalAccessTokenHint": "Create one in Jira under your profile, Personal Access Tokens. Everyone in your organisation will be able to import the issues this account can see.",
+    "jiraEmail": "Your Jira email address",
+    "apiToken": "API token",
+    "apiTokenHint": "Create a token in your <a>Atlassian account settings</a>. Everyone in your organisation will be able to import the issues this account can see.",
+    "apiKey": "API key",
+    "apiKeyHint": "Create a personal API key in Linear's settings, under Security & access. Everyone in your organisation will be able to import the issues this account can see.",
+    "signInExpired": "That sign-in has run out. Connect Jira again.",
+    "jiraSite": "Jira site"
+  },
+  "webhooks": {
+    "title": "Webhooks",
+    "description": "Tell another system when something happens here, such as when a planning session ends or an action item is agreed. Each message is signed with the webhook’s secret.",
+    "copySecret": "Copy the signing secret now. It is not shown again. Use it to check that a message came from OpenSCRUM.",
+    "address": "Address",
+    "addressHint": "Where OpenSCRUM sends the messages. It must start with https://.",
+    "events": "Events",
+    "eventNames": {
+      "organisation_created": "An organisation is created",
+      "user_signed_up": "Someone signs up, once they have confirmed their address where that is asked for",
+      "meeting_created": "A meeting is started",
+      "meeting_archived": "A meeting is archived",
+      "meeting_revealed": "An async meeting is revealed, at its end time or earlier",
+      "estimate_agreed": "An estimate is agreed in planning poker",
+      "action_item_created": "An action item is added in a retrospective or health check",
+      "refinement_outcome_recorded": "A story’s outcome is recorded in refinement"
+    },
+    "add": "Add webhook",
+    "lastDeliveries": "Last deliveries",
+    "sendTest": "Send a test event",
+    "nothingSent": "Nothing has been sent yet.",
+    "status": {
+      "delivered": "Delivered",
+      "pending": "Waiting to retry",
+      "failed": "Failed"
+    },
+    "tries_one": "{{count}} try",
+    "tries_other": "{{count}} tries",
+    "nextTry": "Next try {{when}}",
+    "redeliver": "Redeliver",
+    "secretAndAdded": "Secret <code>{{hint}}</code> · Added {{when}}",
+    "enabled": "Enabled",
+    "failingSince": "Deliveries have been failing since {{when}}. It is turned off if they fail for 3 days.",
+    "edit": "Edit",
+    "deliveries": "Deliveries",
+    "hideDeliveries": "Hide deliveries",
+    "newSecretTitle": "Make a new signing secret?",
+    "newSecretDescription": "The current secret stops working at once. Update whatever checks the signature before the next message arrives.",
+    "newSecret": "New secret",
+    "deleteTitle": "Delete this webhook?",
+    "deleteDescription": "Nothing more is sent to it, and its log of deliveries is deleted. This cannot be undone."
+  },
+  "apiTokens": {
+    "title": "API tokens",
+    "description": "A token lets a script act as you in this organisation, with what you are allowed to do. Treat it like a password.",
+    "organisationDescription": "The personal API tokens people have made in this organisation. Revoke any you do not recognise, or that someone no longer needs.",
+    "none": "Nobody has made a token yet.",
+    "scopes": {
+      "read": "Read only",
+      "write": "Read and write"
+    },
+    "expiries": {
+      "never": "Never",
+      "in30Days": "In 30 days",
+      "in90Days": "In 90 days",
+      "inAYear": "In a year"
+    },
+    "expired": "Expired",
+    "lastUsed": "Last used {{when}}",
+    "neverUsed": "Never used",
+    "expires": "Expires {{when}}",
+    "revokeTitle": "Revoke “{{name}}”?",
+    "revokeDescription": "Anything using this token stops working straight away. This cannot be undone.",
+    "copyToken": "Copy your new token now. It is not shown again.",
+    "nameHint": "What it is for, such as “CI”.",
+    "whatItCanDo": "What it can do",
+    "expiresLabel": "Expires",
+    "create": "Create token"
+  },
+  "signIn": {
+    "title": "Sign-in",
+    "description": "Connect your organisation's Microsoft Entra ID or Google Workspace. Everyone with an address at its verified domains then signs in with it instead of a password.",
+    "signsInWith": "Signs in with {{provider}}",
+    "disconnectTitle": "Disconnect {{name}}?",
+    "disconnectDescription": "People at these domains go back to signing in with a password. Anyone who has never set one will need to reset it, which needs email to be set up.",
+    "connectNote": "You sign in at {{provider}} as an administrator of your {{name}}, so OpenSCRUM can read its verified domains.",
+    "connect": "Connect {{name}}",
+    "outcome": {
+      "connected": "{{name}} is connected.",
+      "connectedDomains": "{{name}} is connected. People at {{domains}} now sign in with {{provider}}.",
+      "cancelled": "Connecting {{name}} was cancelled.",
+      "notAdmin": "Only an administrator of your {{name}} can connect it. Sign in at {{provider}} with an administrator account.",
+      "noDomains": "Your {{name}} has no verified domains, so there is nobody to send to it.",
+      "tenantTaken": "That {{name}} is already connected to another OpenSCRUM organisation.",
+      "domainTaken": "{{domain}} already belongs to another sign-in connection, so {{name}} could not be connected.",
+      "aDomainTaken": "One of its domains already belongs to another sign-in connection, so {{name}} could not be connected.",
+      "failed": "Connecting {{name}} did not work. Try again."
+    }
+  }
+}

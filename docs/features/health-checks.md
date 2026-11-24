@@ -1,0 +1,130 @@
+# Team health checks
+
+A team health check is a way to find out how the team really feels. Everyone rates a set of areas, such as teamwork, speed and fun, as **green**, **amber** or **red**, in secret. When the votes are revealed the team sees where it agrees and where it does not, and talks about the areas that stand out. The areas with the most red, or the most disagreement, come first.
+
+It follows the "Squad Health Check" model that Spotify made popular. Like the other meetings, everything updates live for everyone who has the health check open, and it works on a phone as well as a laptop.
+
+## Starting a health check
+
+1. On the **Health checks** page, under **Start a health check**, enter a name such as "Health check, Q4".
+2. If your organisation uses [teams](./accounts-and-organisations#teams), choose the team it is for.
+3. Choose **Start**.
+4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already.
+
+The meeting bar, at the top of a health check's page and edged in the health check's green, works as in [planning poker](./planning-poker#meeting-bar): where you are and the health check's name, who [hosts](#facilitating-a-health-check) it, **Summary** once it is being discussed, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
+
+Health checks are listed on the **Health checks** page, newest first, and can be filtered by team.
+
+## Choosing the areas
+
+A health check starts with eleven areas. Each has a line on what green looks like and what red looks like, so that everyone is rating the same thing:
+
+| Area | Green looks like | Red looks like |
+|---|---|---|
+| Delivering value | We deliver great stuff. We are proud of it and our stakeholders are happy. | We deliver poor stuff. We are embarrassed by it and our stakeholders are unhappy. |
+| Easy to release | Releasing is simple, safe and painless, and mostly automatic. | Releasing is risky and painful, with lots of manual work, and takes a long time. |
+| Fun | We enjoy going to work and have fun working together. | Work is boring and nobody looks forward to it. |
+| Health of codebase | We are proud of our code. It is clean, easy to read and well tested. | Our code is a mess. It is hard to change and technical debt is slowing us down. |
+| Learning | We are learning interesting things all the time. | We never have the time or the chance to learn anything new. |
+| Mission | We know exactly why we are here, and we are excited about it. | We have no idea why we are here, or what our work is for. |
+| Pawns or players | We are in control of our own destiny. We decide what to build and how. | We are just pawns, with no say in what we build or how we build it. |
+| Speed | We get things done quickly, with no waiting or delays. | Nothing ever seems to get done. We keep getting stuck or interrupted. |
+| Suitable process | Our way of working fits us perfectly. | Our way of working gets in the way. |
+| Support | We always get great help and support when we ask for it. | We keep getting stuck because we cannot get the help and support we ask for. |
+| Teamwork | We are a great team with awesome collaboration. | We are a bunch of individuals who neither know nor care what the others are doing. |
+
+Before voting starts, whoever started the health check (and the host, an owner or an admin) can remove areas the team does not need, and add its own with **New area**. A new area can have its own "what green looks like" and "what red looks like" lines. A health check can have up to 20 areas. Everyone else sees the list while it is being chosen.
+
+Choose **Start voting** when the areas are right. From then on the areas cannot be changed.
+
+## Voting
+
+For each area, choose **Green**, **Amber** or **Red**. Each choice is tinted in its colour from the start, and the one you choose is filled in and ticked, so it shows without the colour too. Once you have, you can also say which way you think the area is heading: **Getting better**, **The same** or **Getting worse**. The trend is optional, and **No view** takes it back.
+
+- On a phone you see one area at a time, with **Previous area** and **Next area** buttons and, between them, which area you are on, such as "Area 1 of 11". On a larger screen all the areas are on the page, in one column in the middle, the same width as a [stand-up](./standups)'s.
+- You can change a vote until the votes are revealed. Your votes are saved as you choose them.
+- You can use the keyboard throughout: move between the choices with the arrow keys.
+
+### Votes are secret, and anonymous
+
+Until the votes are revealed, the other votes are **not sent to your browser at all**: you see only your own, and how many people have voted so far. Nobody can see who has voted on which area.
+
+The votes stay anonymous after the reveal too. The result of an area is only how many people chose each colour and each trend. Nothing on the page, in the summary, in the download or in the data the server sends says who voted what. The one thing the server does keep is which person cast each vote, so that you can change your own vote and see it when you come back; it is never sent to anyone.
+
+## Revealing the votes
+
+Choose **Reveal votes** when everyone has voted. Unless the health check is [hosted](#facilitating-a-health-check), anyone can. It asks first, because it cannot be undone: after the reveal nobody can vote or change their vote.
+
+Each area then shows how the votes spread: a bar split into green, amber and red, and the counts in words ("2 green, 1 amber, 3 red"), with the trend most people chose. If only one person has voted, revealing shows that person's votes, so wait until everyone has.
+
+The areas are listed so that the ones most worth talking about are first: the most red votes, then the widest disagreement, then the order they were listed in.
+
+The reveal lands the same way for everyone: the areas' results tip into place down the list, one after the other, and then the first area's **verdict** settles, all in about half a second. The verdict is a large tile in the colour that best stands for the votes, with the colour written in it, beside the area's name. If your device is set to reduce motion, everything simply appears. For someone using a screen reader, the reveal moves the focus to the first area and its verdict, such as "Speed: Red", or announces it if they were busy elsewhere on the page.
+
+## Discussing the areas
+
+The team goes through the areas one at a time, starting with the first. Choose an area in the list, to the left of the area being discussed on a wide screen (where planning poker keeps its stories) and under it on a narrower one, to move the whole team to it; unless the health check is hosted, anyone can.
+
+For each area the team can:
+
+- **Write notes.** They are saved when you click away or choose **Save notes**, and everyone sees them.
+- **Add action items.** Each has a title and an optional owner, and can be ticked off as done. The owner can be changed later, and an action item can be removed. All the action items are listed under the list of areas.
+
+## Presenter view {#presenter-view}
+
+Whoever shares their screen in the call can choose **Present** in the meeting bar. The health check then takes the whole width of the screen, at a size the call can read:
+
+- while voting, every area with what green and red look like for it, and how many people have voted so far, but none of your own votes;
+- after the reveal, the area being discussed with its verdict large, and the results of every area, most red first.
+
+**Reveal votes**, choosing the area to discuss, notes and action items stay, for whoever may use them. Press **Esc**, or choose **Stop presenting**, to leave it. It is a setting of your device, not of the health check: nobody else's screen changes, and your browser remembers it until you leave it. See [planning poker](./planning-poker#presenter-view).
+
+## Trends over time
+
+A health check shows how the team did **last time**, next to this time's result, for each area. "Last time" is the team's most recent earlier health check whose votes were revealed. If the health check is for a team, that means the same team's; if it is for the whole organisation, it is the previous health check for the whole organisation. Areas are matched by name, so an area you added shows no previous result until it has been used twice.
+
+Choose **History** on the **Health checks** page to see each area over the team's past health checks, oldest first (up to the last 12). Choose the team above the grid. Each dot is the colour most of the team chose. The grid is a picture, so a list that says the same in words ("Speed: Amber, then Red, then Red.") is there for screen readers.
+
+## Renaming, archiving and deleting
+
+Choose **⋯** in the meeting bar for these:
+
+- **Rename…** changes the name for everyone, straight away. Anyone in your organisation can rename a health check.
+- **Archive** hides a finished health check from the **Health checks** page. Anyone in your organisation can archive one.
+- **Delete** removes the health check with its votes, notes and action items, after you confirm. It cannot be undone. Only the person who started it, an owner or an admin can delete it, and the option is only shown to them. Anyone who has it open is taken back to the **Health checks** page and told it was deleted.
+
+Choose **Archived health checks** on the **Health checks** page to see archived ones. They can still be opened, but are read-only until you choose **Restore**. An archived health check is still used for "last time".
+
+## Hosting a health check {#facilitating-a-health-check}
+
+A health check can have a host who alone reveals the votes and chooses the area being discussed. Hosting is off by default; the meeting bar then says **No host**. Whoever starts a health check is the one who hosts it once hosting is on. That person, an owner or an admin chooses **No host** in the meeting bar, which says what a host does, and ticks **Only the host moves the meeting on**. The bar then says who hosts, such as **Host: Priya**.
+
+While a health check is hosted:
+
+- Only the host can reveal the votes and choose the area. Everyone else does not see those controls.
+- The host votes like everyone else, and everyone can still write notes and add action items.
+- The host can choose someone else who has the health check open under **Hand hosting to someone else**. If the host has left, an owner or an admin chooses **Take over as host**.
+
+This is enforced by the server, not just by what is shown.
+
+## The summary
+
+Once the votes are revealed, choose **Summary** in the meeting bar (in its **⋯** on a narrower screen) for the record of the health check: each area's result, last time's result, the notes, and the action items with their owners and whether they are done.
+
+- **Copy as text** copies it as plain text with no markup, ready to paste into Slack or Teams.
+- **Download Markdown** saves it as a Markdown file. Text typed by people is escaped, so it cannot add headings, links or HTML.
+
+Neither says who voted what.
+
+## Who can see a health check
+
+Health checks belong to an organisation. Anyone in the organisation can open and take part in any of its health checks, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. Teams group health checks and decide which one is "last time", but do not limit who can see them.
+
+If someone deletes their account, their votes stay in the totals, and an action item they owned is left with no owner. [Data retention](./data-retention) can delete old health checks like any other meeting.
+
+## Not available yet
+
+- Sending action items to Jira or Linear.
+- A timer for each area.
+- Guests who are not members of the organisation.
+- Voting at a time of your own choosing, outside the live meeting.

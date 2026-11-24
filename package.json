@@ -1,0 +1,22 @@
+{
+  "name": "openscrum",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "packageManager": "pnpm@11.20.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm --filter @openscrum/web build",
+    "typecheck": "pnpm -r typecheck",
+    "db:generate": "pnpm --filter @openscrum/server db:generate",
+    "test": "pnpm -r test && pnpm check:migrations && pnpm check:translations && pnpm check:csp",
+    "check:migrations": "node --test scripts/check-migrations.test.mjs && node scripts/check-migrations.mjs",
+    "check:translations": "node --test scripts/check-translations.test.mjs && node scripts/check-translations.mjs",
+    "check:csp": "node --test scripts/check-csp-hashes.test.mjs",
+    "docs:dev": "pnpm --filter @openscrum/docs docs:dev",
+    "docs:build": "pnpm --filter @openscrum/docs docs:build"
+  }
+}

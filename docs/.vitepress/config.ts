@@ -1,0 +1,52 @@
+import { defineConfig } from 'vitepress';
+
+export default defineConfig({
+  title: 'OpenSCRUM',
+  description: 'An open-source tool for running SCRUM meetings, self-hosted or as a service.',
+  cleanUrls: true,
+  // Page list in its own file, not a script in every page, which Caddyfile.docs's CSP would block.
+  metaChunk: true,
+  themeConfig: {
+    nav: [
+      { text: 'Features', link: '/features/' },
+      { text: 'Self-hosting', link: '/self-hosting/installation' },
+    ],
+    sidebar: [
+      {
+        text: 'Features',
+        items: [
+          { text: 'Overview', link: '/features/' },
+          { text: 'Planning poker', link: '/features/planning-poker' },
+          { text: 'Refinement', link: '/features/refinement' },
+          { text: 'Retrospectives', link: '/features/retrospectives' },
+          { text: 'Team health checks', link: '/features/health-checks' },
+          { text: 'Daily stand-ups', link: '/features/standups' },
+          { text: 'Capacity planning', link: '/features/capacity' },
+          { text: 'Jira and Linear', link: '/features/issue-trackers' },
+          { text: 'Accounts and organisations', link: '/features/accounts-and-organisations' },
+          { text: 'Appearance', link: '/features/appearance' },
+          { text: 'Data retention', link: '/features/data-retention' },
+          { text: 'API', link: '/features/api' },
+          { text: 'MCP server', link: '/features/mcp' },
+          { text: 'Webhooks', link: '/features/webhooks' },
+        ],
+      },
+      {
+        text: 'Self-hosting',
+        items: [
+          { text: 'Installation', link: '/self-hosting/installation' },
+          { text: 'Configuration', link: '/self-hosting/configuration' },
+          { text: 'Upgrading and backups', link: '/self-hosting/upgrading-and-backups' },
+          { text: 'Running more than one instance', link: '/self-hosting/scaling' },
+          { text: 'The operator dashboard', link: '/self-hosting/operator-dashboard' },
+        ],
+      },
+      {
+        text: 'Contributing',
+        items: [{ text: 'Translations', link: '/contributing-translations' }],
+      },
+    ],
+    search: { provider: 'local' },
+    socialLinks: [{ icon: 'github', link: 'https://github.com/Open-SCRUM/OpenSCRUM' }],
+  },
+});
