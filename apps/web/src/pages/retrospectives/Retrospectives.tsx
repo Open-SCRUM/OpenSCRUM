@@ -6,7 +6,6 @@ import {
   MAX_RETRO_COLUMNS,
   MAX_RETRO_VOTES,
   MIN_RETRO_COLUMNS,
-  RETRO_TEMPLATES,
   type AsyncListed,
   type RetrospectiveSummary,
 } from '@openscrum/shared';
@@ -16,10 +15,12 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
+import { ScheduledList } from '../../components/ScheduleNext.tsx';
+import { TemplatePicker } from './TemplatePicker.tsx';
 import { api, errorMessage } from '../../api.ts';
 import { Button, InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
@@ -53,6 +54,8 @@ export function Retrospectives() {
   const [template, setTemplate] = useState<string>(DEFAULT_RETRO_TEMPLATE);
   const [custom, setCustom] = useState([{ name: '', prompt: '' }, { name: '', prompt: '' }]);
   const isCustom = template === 'custom';
+  // An icebreaker is chosen for each retrospective; it is not a team default.
+  const [icebreaker, setIcebreaker] = useState(false);
 
   const { teams, defaultTeamId } = useTeams();
   const [startIn, setStartIn] = useStartTeam(defaultTeamId);
@@ -128,6 +131,7 @@ export function Retrospectives() {
                 name,
                 votesPerPerson: votes,
                 template,
+                icebreaker,
                 ...startTeam(startIn),
                 ...asyncStart.body,
                 ...(isCustom ? { columns: custom } : {}),
@@ -155,23 +159,18 @@ export function Retrospectives() {
               onChange={(event) => setVotes(Number(event.target.value) || DEFAULT_RETRO_VOTES)}
             />
           </div>
-          <div className="space-y-2 pt-1">
-            <Label htmlFor="retro-template" className="text-sm font-normal text-muted-foreground">
-              {t('start.board')}
+          <div className="flex items-center gap-2 pt-1">
+            <Checkbox
+              id="retro-icebreaker"
+              checked={icebreaker}
+              onCheckedChange={(checked) => setIcebreaker(checked === true)}
+            />
+            <Label htmlFor="retro-icebreaker" className="text-sm font-normal text-muted-foreground">
+              {t('start.icebreaker')}
             </Label>
-            <NativeSelect
-              id="retro-template"
-              className="w-full"
-              value={template}
-              onChange={(event) => setTemplate(event.target.value)}
-            >
-              {RETRO_TEMPLATES.map((entry) => (
-                <option key={entry.id} value={entry.id}>
-                  {text.template(entry.id)}
-                </option>
-              ))}
-              <option value="custom">{t('start.custom')}</option>
-            </NativeSelect>
+          </div>
+          <div className="space-y-2 pt-1">
+            <TemplatePicker label={t('start.board')} value={template} onChange={setTemplate} />
             {isCustom && (
               <div className="space-y-3">
                 {custom.map((column, index) => (
@@ -222,6 +221,8 @@ export function Retrospectives() {
           </div>
         </InlineForm>
       </PageHeader>
+
+      <ScheduledList kind="retrospective" query={teamFilter.query} />
 
       <section aria-labelledby="retrospectives-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
