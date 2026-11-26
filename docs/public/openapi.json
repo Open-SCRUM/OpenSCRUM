@@ -1365,6 +1365,22 @@
                       "mad-sad-glad",
                       "4ls",
                       "sailboat",
+                      "starfish",
+                      "kalm",
+                      "daki",
+                      "kpt",
+                      "rose-thorn-bud",
+                      "plus-delta",
+                      "wrap",
+                      "what-so-what-now-what",
+                      "hot-air-balloon",
+                      "speedboat",
+                      "three-little-pigs",
+                      "lean-coffee",
+                      "five-whys",
+                      "timeline",
+                      "futurespective",
+                      "hopes-concerns",
                       "custom"
                     ]
                   },
@@ -1389,6 +1405,9 @@
                         "name"
                       ]
                     }
+                  },
+                  "icebreaker": {
+                    "type": "boolean"
                   }
                 },
                 "required": [
