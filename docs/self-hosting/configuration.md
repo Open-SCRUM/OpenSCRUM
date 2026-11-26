@@ -20,6 +20,8 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `MULTI_TENANT` | No | `false` | Whether anyone may sign up and create their own organisation. Needs [email](#email). |
 | `REALTIME` | No | `memory` | `postgres` lets you [run more than one instance](./scaling). |
 | `SHUTDOWN_TIMEOUT` | No | `10` | Seconds a stopping instance waits for requests still under way, before [cutting them](#shutdown-timeout). |
+| `ERROR_ALERT_THRESHOLD` | No | `20` hosted, otherwise `0` (off) | How many errors within the window send an [alert](./operator-dashboard#error-alerts) to the operator. |
+| `ERROR_ALERT_WINDOW_MINUTES` | No | `10` | How far back, from 1 to 60 minutes, [those errors](./operator-dashboard#error-alerts) are counted. |
 | `RATE_LIMITS`, and a setting for [each limit](./limits) | No | On, in the Docker image | How often the API may be used, how many invitations may be sent in a day, and how many meetings and stories an organisation may hold. See [Limits](#limits). |
 | `RELEASE` | No | `dev` | The commit the app was built from, which [recorded errors](./operator-dashboard#recent-errors) are marked with. Images from the release pipeline set it. |
 | `EMAIL_FROM` | No | — | The address OpenSCRUM sends [email](#email) from. |
@@ -280,6 +282,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `TRUSTED_PROXIES` | No | This machine and private networks | As above. |
 | `RATE_LIMITS` | No | Off, unless `NODE_ENV=production` | Set it to `on` for the [rate limits](./limits). The other limits' settings are as above. |
 | `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL` | No | — | As above. |
+| `ERROR_ALERT_THRESHOLD`, `ERROR_ALERT_WINDOW_MINUTES` | No | As above | As above. |
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | As above. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | As above. |

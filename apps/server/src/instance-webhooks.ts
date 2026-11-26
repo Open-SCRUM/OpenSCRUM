@@ -7,7 +7,7 @@ import {
   type SignInProvider,
   type SignUpMethod,
 } from '@openscrum/shared';
-import { and, desc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import type { Auth } from './auth.ts';
 import { db } from './db/client.ts';
@@ -24,10 +24,10 @@ import { isInstanceAdmin } from './instance-settings.ts';
 import { emitToInstance, manageWebhooks, MAX_WEBHOOKS, SEND_TIMEOUT_MS } from './webhooks.ts';
 
 // The instance's own webhooks, which tell its operator about new organisations
-// and new accounts, for a Slack channel or a CRM. They are stored, sent and
-// managed by the same code as an organisation's (webhooks.ts); here is who may
-// manage them, and what they are told. Nothing they are told includes an email
-// address.
+// and new accounts, for a Slack channel or a CRM, and that errors are spiking
+// (error-alerts.ts). They are stored, sent and managed by the same code as an
+// organisation's (webhooks.ts); here is who may manage them, and what they are
+// told. Nothing they are told includes an email address.
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -142,6 +142,33 @@ export const announceSignUp = (user: { id: string; name: string; email: string }
     }
     return { user: { id: user.id, name: user.name }, method, organisation };
   });
+
+/** An error spike is about no organisation or account, so it is recorded under this id. */
+const NO_SUBJECT = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Announces an error spike, unless one was announced within `quietMs` before
+ * `now`, and resolves with whether it did. The one row that says when is taken
+ * and the event queued in one transaction, so of several servers that see the
+ * same spike only one gets true, and if queueing fails the next check tries
+ * again. Unlike the announcements above it throws, for the job to record.
+ */
+export function announceErrorSpike(payload: object, now: Date, quietMs: number) {
+  return db.transaction(async (tx) => {
+    const [taken] = await tx
+      .insert(instanceWebhookAnnouncements)
+      .values({ event: 'errors.spike', subjectId: NO_SUBJECT, createdAt: now })
+      .onConflictDoUpdate({
+        target: [instanceWebhookAnnouncements.event, instanceWebhookAnnouncements.subjectId],
+        set: { createdAt: now },
+        setWhere: lte(instanceWebhookAnnouncements.createdAt, new Date(now.getTime() - quietMs)),
+      })
+      .returning({ subjectId: instanceWebhookAnnouncements.subjectId });
+    if (!taken) return false;
+    await emitToInstance('errors.spike', payload, tx);
+    return true;
+  });
+}
 
 /**
  * Forgets a deleted account: that it was announced, and the instance

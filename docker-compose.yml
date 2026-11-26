@@ -51,6 +51,9 @@ services:
       # and the private ranges a Compose network uses, where Caddy is.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-}
+      # Alerts when errors spike (see docs/self-hosting/operator-dashboard.md).
+      ERROR_ALERT_THRESHOLD: ${ERROR_ALERT_THRESHOLD:-}
+      ERROR_ALERT_WINDOW_MINUTES: ${ERROR_ALERT_WINDOW_MINUTES:-}
       # Optional: limits on requests, invitations, meetings and stories. Empty
       # means the default. See docs/self-hosting/limits.md.
       RATE_LIMITS: ${RATE_LIMITS:-}

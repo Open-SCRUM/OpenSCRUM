@@ -159,6 +159,7 @@
     "eventNames": {
       "organisation_created": "An organisation is created",
       "user_signed_up": "Someone signs up, once they have confirmed their address where that is asked for",
+      "errors_spike": "Many errors are recorded within a few minutes",
       "meeting_created": "A meeting is started",
       "meeting_archived": "A meeting is archived",
       "meeting_revealed": "An async meeting is revealed, at its end time or earlier",
