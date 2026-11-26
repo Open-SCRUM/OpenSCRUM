@@ -1,4 +1,12 @@
 {
+  "observers": {
+    "watching": "Schauen zu: {{names}}",
+    "youWatch": "Sie schauen zu, ohne abzustimmen.",
+    "watch": "Nur zuschauen",
+    "vote": "Doch abstimmen",
+    "whoVotes": "Wer abstimmt",
+    "whoVotesHint": "Wer markiert ist, stimmt ab. Die anderen schauen zu, und niemand wartet auf sie."
+  },
   "reveal": {
     "revealed": "Stimmen aufgedeckt.",
     "agreed": "Einig",

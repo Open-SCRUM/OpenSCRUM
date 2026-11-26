@@ -7,6 +7,7 @@ import {
   type Locale,
   type RefinementOutcome,
   type RetroColumn,
+  type WebhookMeetingType,
 } from '@openscrum/shared';
 import { de } from './de.ts';
 import { enGB } from './en-GB.ts';
@@ -143,6 +144,26 @@ export type SummaryTemplates = {
     none: string;
     done: string;
     notDone: string;
+  };
+
+  /** The messages posted in a team's Slack or Microsoft Teams channel. */
+  chat: {
+    /** Each kind of meeting, as the start of a message: "Planning poker". */
+    meetingTypes: Record<WebhookMeetingType, string>;
+    started: (type: string, name: string) => string;
+    join: string;
+    closingSoon: (type: string, name: string) => string;
+    /** When an async meeting closes, as a time of day in UTC such as "14:00". */
+    closesAt: (time: string) => string;
+    takePart: string;
+    /** An async meeting whose end time came, or that was revealed early. */
+    revealed: (type: string, name: string) => string;
+    archived: (type: string, name: string) => string;
+    openMeeting: string;
+    retrospective: (counts: { cards: number; actionItems: number }) => string;
+    healthCheck: (counts: { areas: number; people: number; actionItems: number }) => string;
+    test: (team: string) => string;
+    openApp: string;
   };
 };
 

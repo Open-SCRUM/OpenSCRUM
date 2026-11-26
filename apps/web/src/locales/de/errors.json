@@ -58,5 +58,9 @@
   "standup-archived": "Dieses Stand-up ist archiviert. Stellen Sie es wieder her, um Änderungen vorzunehmen.",
   "timer-meeting-archived": "Dieses Meeting ist archiviert. Stellen Sie es wieder her, um den Timer zu verwenden.",
   "retrospective-summary-too-early": "Die Zusammenfassung gibt es, sobald die Abstimmung beendet ist.",
-  "health-check-summary-too-early": "Die Zusammenfassung gibt es, sobald die Stimmen aufgedeckt sind."
+  "health-check-summary-too-early": "Die Zusammenfassung gibt es, sobald die Stimmen aufgedeckt sind.",
+  "chat-not-slack-address": "Das ist keine Adresse eines eingehenden Slack-Webhooks. Sie beginnt mit https://hooks.slack.com/services/.",
+  "chat-not-teams-address": "Das ist keine Adresse eines Microsoft-Teams-Workflows oder -Connectors.",
+  "chat-address-needed": "Fügen Sie die Adresse des eingehenden Webhooks des Kanals ein.",
+  "chat-not-connected": "Verbinden Sie zuerst einen Kanal."
 }

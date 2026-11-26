@@ -302,6 +302,20 @@
       "when": 1795702364705,
       "tag": "0042_true_warstar",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1795707164967,
+      "tag": "0043_planning_observers",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1795708277741,
+      "tag": "0044_opposite_dragon_man",
+      "breakpoints": true
     }
   ]
 }

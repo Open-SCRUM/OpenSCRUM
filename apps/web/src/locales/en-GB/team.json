@@ -104,6 +104,33 @@
     "save": "Save settings",
     "saved": "Saved. Meetings that already exist are unchanged."
   },
+  "chat": {
+    "title": "Slack or Microsoft Teams",
+    "description": "Post in a channel when the team's meetings start, an async meeting is about to close, and a meeting ends, with a short summary and a link. Messages never say who voted what or who wrote a card.",
+    "connectedTo": "Connected to {{name}} ({{hint}}).",
+    "failing": "Messages have not been getting through since {{when}}: {{error}} They are tried again for about 20 hours.",
+    "provider": "Chat",
+    "address": "Incoming webhook address",
+    "newAddress": "New incoming webhook address (leave empty to keep the current one)",
+    "addressHintSlack": "In a Slack app with Incoming Webhooks turned on, add a webhook for the channel and paste its URL. It starts with https://hooks.slack.com/services/.",
+    "addressHintTeams": "In Teams, add the workflow \"Post to a channel when a webhook request is received\" to the channel, or an Incoming Webhook connector, and paste its URL.",
+    "language": "Language of the messages",
+    "messages": "Messages",
+    "kinds": {
+      "started": "A meeting started, with a link to join",
+      "closingSoon": "An async meeting closes in about an hour",
+      "ended": "A meeting ended or an async meeting was revealed, with a short summary"
+    },
+    "connect": "Connect",
+    "save": "Save",
+    "saved": "Saved.",
+    "sendTest": "Send a test message",
+    "testSent": "The test message was sent. Check the channel.",
+    "testFailed": "The test message did not get through: {{error}}",
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect the channel?",
+    "disconnectDescription": "No more messages are posted there, including any still waiting to be sent. You can connect it again by pasting its address."
+  },
   "import": {
     "title": "Import people",
     "description": "Add people from your connected directory as members. They sign in with it, so they need no password or invitation.",

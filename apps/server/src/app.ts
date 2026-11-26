@@ -7,6 +7,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { accountRoutes } from './account.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
+import { chatNotificationRoutes } from './chat-notifications.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
 import { config, isTrustedProxy } from './config.ts';
 import { db } from './db/client.ts';
@@ -228,6 +229,7 @@ export async function buildApp(
   await app.register(trackerRoutes);
 
   await app.register(webhookRoutes, { multiTenant: auth.multiTenant });
+  await app.register(chatNotificationRoutes, { multiTenant: auth.multiTenant });
   await app.register(instanceWebhookRoutes, { auth });
 
   await app.register(instanceSettingsRoutes, { auth });

@@ -110,4 +110,28 @@ export const enGB: SummaryTemplates = {
     done: 'done',
     notDone: 'not done',
   },
+
+  chat: {
+    meetingTypes: {
+      planning: 'Planning poker',
+      retrospective: 'Retrospective',
+      refinement: 'Refinement',
+      health_check: 'Health check',
+    },
+    started: (type, name) => `${type} started: ${name}`,
+    join: 'Join the meeting',
+    closingSoon: (type, name) => `${type} closing soon: ${name}`,
+    closesAt: (time) => `It closes at ${time} UTC. There is still time to take part.`,
+    takePart: 'Take part',
+    revealed: (type, name) => `${type} closed and revealed: ${name}`,
+    archived: (type, name) => `${type} ended: ${name}`,
+    openMeeting: 'See how it went',
+    retrospective: ({ cards, actionItems }) =>
+      `${plural(cards, 'card', 'cards')}, ${plural(actionItems, 'action item', 'action items')}`,
+    healthCheck: ({ areas, people, actionItems }) =>
+      `${plural(areas, 'area', 'areas')} rated by ${plural(people, 'person', 'people')}, ` +
+      plural(actionItems, 'action item', 'action items'),
+    test: (team) => `This is a test message from OpenSCRUM. Messages about ${team}'s meetings will appear here.`,
+    openApp: 'Open OpenSCRUM',
+  },
 };
