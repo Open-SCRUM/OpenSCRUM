@@ -142,15 +142,15 @@ Everyone in an organisation has one of three roles:
 
 ## Guests
 
-Someone can take part in a single planning poker session without an account, through the session's [guest link](./planning-poker#guests). A guest gives a name and nothing else. They are not members of the organisation: they do not appear in the list of people on the Team page, cannot be given a role, and can reach nothing but the one session. Their access ends after 24 hours, or sooner if the link expires, is replaced or is turned off.
+Someone can take part in a single meeting without an account, through its guest link: a [planning poker session](./planning-poker#guests), a [retrospective](./retrospectives#guests), a [refinement meeting](./refinement#guests) or a [health check](./health-checks#guests). A guest gives a name and nothing else. They are not members of the organisation: they do not appear in the list of people on the Team page, cannot be given a role, and can reach nothing but the one meeting. Their access ends after 24 hours, or sooner if the link expires, is replaced or is turned off, or the meeting is archived.
 
-Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. This works the same on the self-hosted and the hosted service.
+Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**, which switches off every meeting's link and removes every guest. This works the same on the self-hosted and the hosted service.
 
 ## Teams {#teams}
 
 Larger organisations often run several SCRUM teams. Teams group an organisation's planning sessions, refinement meetings and retrospectives, so each team can find its own. An organisation that does not use teams sees nothing of this, and nothing changes for it.
 
-Teams do not restrict access: every member of the organisation can still see and join every meeting, whichever team it belongs to. [Guests](#guests) still join a single planning session by its link.
+Teams do not restrict access: every member of the organisation can still see and join every meeting, whichever team it belongs to. [Guests](#guests) still join a single meeting by its link.
 
 ### Creating and managing teams
 

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, mock, test } from 'node:test';
 import {
   SESSION_DELETED_CLOSE_CODE,
+  type GuestLinkInfo,
+  type MeetingGuestState,
   type PlanningState,
   type RefinementState,
 } from '@openscrum/shared';
@@ -17,6 +19,8 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+const { LINK_EXPIRED } = await import('./guests.ts');
 
 const base = '/api/refinements';
 
@@ -751,5 +755,272 @@ describe('the summary of a refinement meeting', () => {
       assert.equal((await stranger('GET', `${base}/${id}/${path}`)).statusCode, 404);
       assert.equal((await nobody('GET', `${base}/${id}/${path}`)).statusCode, 401);
     }
+  });
+});
+
+// ── Guests ──────────────────────────────────────────────────────────────────
+
+type GuestView = RefinementState & MeetingGuestState;
+
+const guestViewOf = async (call: Visitor, id: string) =>
+  (await call('GET', `${base}/${id}`)).json() as GuestView;
+
+const joinLink = (call: Visitor, link: string, name = 'Gwen') =>
+  call('POST', `/api/guest/links/${link}/join`, { name });
+
+const guestRows = async () =>
+  (await db.execute(sql`select count(*)::int as count from refinement_guests`))[0]!.count as number;
+
+/** An owner, a member and a guest who has joined the owner's meeting, which has a story to discuss. */
+async function guestInRefinement() {
+  const { owner, member } = await organisationWithMember(selfHosted);
+  const id = await start(owner);
+  const story = await addStory(owner, id, 'Login page', 'Users sign in with their email.');
+  assert.equal((await act(owner, id, 'guest-link')).statusCode, 204);
+  const link = (await guestViewOf(owner, id)).guestLink!;
+  const guest = visitor(selfHosted);
+  assert.equal((await joinLink(guest, link)).statusCode, 200);
+  return { owner, member, guest, id, story, link };
+}
+
+describe('guests in a refinement meeting', () => {
+  test('someone with the link joins with a name and takes part', async () => {
+    const { owner, member, guest, id, story, link } = await guestInRefinement();
+    const info = (await visitor(selfHosted)('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo;
+    assert.deepEqual(info, {
+      kind: 'refinement',
+      sessionName: 'Backlog refinement',
+      organisationName: 'Acme',
+      joined: null,
+    });
+    assert.deepEqual((await guest('GET', `/api/guest/links/${link}`)).json().joined, { sessionId: id });
+
+    const seen = await guestViewOf(guest, id);
+    assert.equal(seen.viewerIsGuest, true);
+    assert.equal(seen.canFacilitate, false);
+    assert.equal(seen.canDelete, false);
+    assert.equal(seen.canManageGuests, false);
+    assert.equal(seen.guestLink, null);
+    // The story being discussed is what any member sees.
+    assert.equal(seen.stories[0]!.title, 'Login page');
+    assert.equal(seen.currentStoryDetails?.description, 'Users sign in with their email.');
+
+    // "Do we understand this?": secret until revealed, except to whoever answered.
+    assert.equal((await act(guest, id, 'understanding', { value: 'down' })).statusCode, 204);
+    await act(member, id, 'understanding', { value: 'up' });
+    const answers = (state: GuestView) =>
+      state.understanding.map(({ name, value, userId }) => [name, value, state.guestIds.includes(userId)]);
+    assert.deepEqual(answers(await guestViewOf(guest, id)), [
+      ['Gwen', 'down', true],
+      ['member', null, false],
+    ]);
+    assert.deepEqual(answers(await guestViewOf(owner, id)), [
+      ['Gwen', null, true],
+      ['member', null, false],
+    ]);
+    // Answering again replaces the answer.
+    await act(guest, id, 'understanding', { value: 'sideways' });
+    await act(owner, id, 'reveal');
+    assert.deepEqual(answers(await guestViewOf(owner, id)), [
+      ['Gwen', 'sideways', true],
+      ['member', 'up', false],
+    ]);
+    assert.equal((await act(guest, id, 'understanding', { value: 'up' })).statusCode, 409);
+
+    // Notes and acceptance criteria are everyone's.
+    assert.equal((await act(guest, id, `stories/${story}/notes`, { notes: 'Ask about SSO.' })).statusCode, 204);
+    assert.equal((await act(guest, id, `stories/${story}/criteria`, { text: 'Shows an error' })).statusCode, 204);
+    const [criterion] = (await guestViewOf(owner, id)).criteria;
+    assert.equal(criterion!.text, 'Shows an error');
+    assert.equal((await act(guest, id, `criteria/${criterion!.id}/done`, { done: true })).statusCode, 204);
+    assert.equal((await guestViewOf(owner, id)).criteria[0]!.done, true);
+    assert.equal((await guest('DELETE', `${base}/${id}/criteria/${criterion!.id}`)).statusCode, 204);
+    const after = await guestViewOf(owner, id);
+    assert.equal(after.notes, 'Ask about SSO.');
+    assert.deepEqual(after.criteria, []);
+  });
+
+  test('a guest’s answers count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInRefinement();
+    await act(guest, id, 'understanding', { value: 'down' });
+
+    // Their time runs out, and they come back by the same link: a guest anew,
+    // with no answer of their own, so the old one goes.
+    await db.execute(sql`update refinement_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.deepEqual((await guestViewOf(guest, id)).understanding, []);
+    await act(guest, id, 'understanding', { value: 'up' });
+    await act(member, id, 'understanding', { value: 'sideways' });
+
+    // Someone else joins and answers, then the link is replaced: both guests
+    // are out, with their answers, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link, 'Otto');
+    await act(other, id, 'understanding', { value: 'down' });
+    await act(owner, id, 'guest-link');
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await act(guest, id, 'understanding', { value: 'up' });
+
+    await act(owner, id, 'reveal');
+    const answers = (await guestViewOf(owner, id)).understanding;
+    assert.deepEqual(
+      answers.map(({ name, value }) => [name, value]),
+      [
+        ['Gwen', 'up'],
+        ['member', 'sideways'],
+      ],
+    );
+  });
+
+  test('guests are marked as guests among the people here, and hear every change', async () => {
+    const { owner, guest, id } = await guestInRefinement();
+    const ownerSocket = await owner.connect<GuestView>(`/ws/refinements/${id}`);
+    const guestSocket = await guest.connect<GuestView>(`/ws/refinements/${id}`);
+    const state = await ownerSocket.waitFor((state) => state.participants.length === 2);
+    assert.deepEqual(
+      state.participants.map(({ name, userId }) => [name, state.guestIds.includes(userId)]).sort(),
+      [
+        ['Gwen', true],
+        ['owner', false],
+      ],
+    );
+    await addStory(owner, id, 'Password reset');
+    await guestSocket.waitFor((state) => state.stories.length === 2);
+    ownerSocket.close();
+    guestSocket.close();
+  });
+
+  test('a guest does nothing the host does, and reaches nothing but their one meeting', async () => {
+    const { owner, guest, id, story } = await guestInRefinement();
+    const other = await start(owner, 'Secret refinement');
+    await act(owner, id, `stories/${story}/criteria`, { text: 'Works on a phone' });
+    const criterion = (await stateFor(owner, id)).criteria[0]!.id;
+
+    assert.equal((await guest('GET', `${base}/${other}`)).statusCode, 404);
+    assert.equal((await act(guest, other, 'understanding', { value: 'up' })).statusCode, 404);
+    await (await guest.connect(`/ws/refinements/${other}`)).closed;
+
+    const refused: [string, string, object?][] = [
+      ['GET', base],
+      ['POST', base, { name: 'Mine' }],
+      ['GET', `${base}/${id}/summary`],
+      ['GET', `${base}/${id}/summary.csv`],
+      ['POST', `${base}/${id}/name`, { name: 'Mine now' }],
+      ['POST', `${base}/${id}/team`, { teamId: null }],
+      ['POST', `${base}/${id}/facilitated`, { facilitated: true }],
+      ['POST', `${base}/${id}/facilitator`, { userId: crypto.randomUUID() }],
+      ['POST', `${base}/${id}/archive`],
+      ['POST', `${base}/${id}/restore`],
+      ['DELETE', `${base}/${id}`],
+      ['POST', `${base}/${id}/stories`, { title: 'Sneaky' }],
+      ['POST', `${base}/${id}/import`, { provider: 'jira', issueIds: ['1'] }],
+      ['POST', `${base}/${id}/stories/${story}/title`, { title: 'Renamed' }],
+      ['POST', `${base}/${id}/stories/${story}/description`, { description: 'x' }],
+      ['POST', `${base}/${id}/stories/${story}/labels`, { labels: ['x'] }],
+      ['GET', `${base}/${id}/stories/${story}/tracker`],
+      ['GET', `${base}/${id}/stories/${story}/labels`],
+      ['POST', `${base}/${id}/stories/${story}/send`],
+      ['POST', `${base}/${id}/stories/${story}/create-issue`, { provider: 'jira' }],
+      ['POST', `${base}/${id}/stories/${story}/split-issues`, { provider: 'jira' }],
+      ['POST', `${base}/${id}/stories/${story}/refresh`],
+      ['POST', `${base}/${id}/stories/${story}/outcome`, { outcome: 'ready' }],
+      ['DELETE', `${base}/${id}/stories/${story}`],
+      ['POST', `${base}/${id}/current-story`, { storyId: story }],
+      ['POST', `${base}/${id}/reveal`],
+      ['POST', `${base}/${id}/reset`],
+      ['POST', `${base}/${id}/plan`],
+      ['POST', `${base}/${id}/guest-link`],
+      ['DELETE', `${base}/${id}/guest-link`],
+      ['GET', '/api/planning/sessions'],
+      ['GET', '/api/retrospectives'],
+      ['GET', `/api/retrospectives/${id}`],
+      ['GET', `/api/health-checks/${id}`],
+      ['GET', '/api/trackers'],
+      ['GET', '/api/auth/organization/list-members'],
+    ];
+    for (const [method, path, body] of refused) {
+      const response = await guest(method as 'GET', path, body);
+      assert.ok(
+        response.statusCode === 401 || response.statusCode === 404,
+        `${method} ${path} answered a guest with ${response.statusCode}`,
+      );
+      assert.doesNotMatch(response.body, /Secret refinement|member@example\.com/);
+    }
+
+    // None of it changed anything.
+    const state = await guestViewOf(owner, id);
+    assert.equal(state.name, 'Backlog refinement');
+    assert.equal(state.stories.length, 1);
+    assert.equal(state.stories[0]!.title, 'Login page');
+    assert.equal(state.stories[0]!.outcome, null);
+    assert.equal(state.revealed, false);
+    assert.equal(state.archived, false);
+    assert.equal(state.criteria[0]!.id, criterion);
+    assert.ok(state.guestLink);
+  });
+
+  test('turning the link off removes the guests, their answers and their connections', async () => {
+    const { owner, guest, id, link } = await guestInRefinement();
+    await act(guest, id, 'understanding', { value: 'up' });
+    const socket = await guest.connect<GuestView>(`/ws/refinements/${id}`);
+    await socket.waitFor(() => true);
+
+    assert.equal((await owner('DELETE', `${base}/${id}/guest-link`)).statusCode, 204);
+    await socket.closed;
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await act(guest, id, 'understanding', { value: 'down' })).statusCode, 401);
+    await assert.rejects(guest.connect(`/ws/refinements/${id}`));
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    assert.equal(await guestRows(), 0);
+    // The answer went with the guest, as a planning guest's vote does.
+    assert.deepEqual((await stateFor(owner, id)).understanding, []);
+  });
+
+  test('archiving removes the guests, and the link opens nothing until it is restored', async () => {
+    const { owner, guest, id, link } = await guestInRefinement();
+    const socket = await guest.connect<GuestView>(`/ws/refinements/${id}`);
+    await socket.waitFor(() => true);
+    assert.equal((await act(owner, id, 'archive')).statusCode, 204);
+    await socket.closed;
+    assert.equal(await guestRows(), 0);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    await act(owner, id, 'restore');
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 200);
+  });
+
+  test('once the link has expired, it says so, nobody can join by it, and its guests are out', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await addStory(owner, id, 'Login page');
+    await act(owner, id, 'guest-link', { expiresInDays: 7 });
+    const state = await guestViewOf(owner, id);
+    const left = (new Date(state.guestLinkExpiresAt!).getTime() - Date.now()) / 86_400_000;
+    assert.ok(left > 6.99 && left <= 7, `${left} days left`);
+    const guest = visitor(selfHosted);
+    assert.equal((await joinLink(guest, state.guestLink!)).statusCode, 200);
+
+    await db.execute(sql`update refinements set guest_link_expires_at = now() - interval '1 second'`);
+    await db.execute(sql`update refinement_guests set expires_at = now() - interval '1 second'`);
+    const opened = await visitor(selfHosted)('GET', `/api/guest/links/${state.guestLink}`);
+    assert.equal(opened.statusCode, 410);
+    assert.equal(opened.json().message, LINK_EXPIRED);
+    assert.equal((await joinLink(visitor(selfHosted), state.guestLink!)).statusCode, 410);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await act(guest, id, 'understanding', { value: 'up' })).statusCode, 401);
+    await assert.rejects(guest.connect(`/ws/refinements/${id}`));
+  });
+
+  test('only whoever started it, an owner or an admin manages the link', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const owners = await start(owner, 'Owners');
+    assert.equal((await act(member, owners, 'guest-link')).statusCode, 403);
+    assert.equal((await member('DELETE', `${base}/${owners}/guest-link`)).statusCode, 403);
+    const id = await start(member, 'Members');
+    assert.equal((await act(member, id, 'guest-link')).statusCode, 204);
+    assert.equal((await guestViewOf(owner, id)).guestLink, (await guestViewOf(member, id)).guestLink);
+    await act(owner, owners, 'guest-link');
+    assert.equal((await guestViewOf(member, owners)).guestLink, null);
   });
 });

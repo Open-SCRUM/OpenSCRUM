@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   index,
   integer,
   pgTable,
@@ -9,7 +10,9 @@ import {
   uuid,
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import { organisations, users } from './auth-schema.ts';
+import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -43,12 +46,25 @@ export const healthChecks = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** When the votes were revealed; null until then. */
     revealedAt: timestamp('revealed_at', { withTimezone: true }),
+    ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('health_checks_organization_id_idx').on(table.organizationId),
     index('health_checks_team_id_idx').on(table.teamId),
   ],
+);
+
+/** Someone who joined a health check by its guest link (see guest-schema.ts). */
+export const healthCheckGuests = pgTable(
+  'health_check_guests',
+  {
+    ...guestColumns(),
+    meetingId: uuid('meeting_id')
+      .notNull()
+      .references(() => healthChecks.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('health_check_guests_meeting_id_idx').on(table.meetingId)],
 );
 
 /**
@@ -92,6 +108,9 @@ export const healthCheckVotes = pgTable(
       .notNull()
       .references(() => healthCheckAreas.id, { onDelete: 'cascade' }),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    // Or a guest of the health check. The vote stays when the guest is
+    // removed, so that the results do not change.
+    guestId: uuid('guest_id').references(() => healthCheckGuests.id, { onDelete: 'set null' }),
     /** 'green', 'amber' or 'red'. */
     rating: text('rating').notNull(),
     /** 'better', 'same' or 'worse'; null if the person gave no trend. */
@@ -99,6 +118,10 @@ export const healthCheckVotes = pgTable(
   },
   (table) => [
     unique('health_check_votes_area_user_unique').on(table.areaId, table.userId),
+    // Nulls are distinct, so each of these only limits one kind of voter.
+    unique('health_check_votes_area_guest_unique').on(table.areaId, table.guestId),
+    // Never both; neither means someone who has since gone.
+    check('health_check_votes_one_voter', sql`${table.userId} is null or ${table.guestId} is null`),
     index('health_check_votes_health_check_id_idx').on(table.healthCheckId),
   ],
 );

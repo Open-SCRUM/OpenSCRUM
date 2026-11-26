@@ -8,6 +8,7 @@ import {
   describeStorySchema,
   facilitatedSchema,
   facilitatorSchema,
+  guestLinkSchema,
   importStoriesSchema,
   refinementNotesSchema,
   refinementOutcomeNames,
@@ -20,6 +21,7 @@ import {
   TRACKERS,
   trackerNames,
   understandingSchema,
+  type MeetingGuestState,
   type RefinementOutcome,
   type RefinementState,
   type RefreshResult,
@@ -33,6 +35,18 @@ import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from './db/client.ts';
+import {
+  admitGuests,
+  guestReaches,
+  guestStateOf,
+  meetingChannel,
+  removeMeetingGuests,
+  turnOffGuestLink,
+  turnOnGuestLink,
+  viewerOf,
+  type GuestsConfig,
+  type Viewer,
+} from './guests.ts';
 import { fail } from './http.ts';
 import { checkMeetingQuota, checkStoryQuota } from './quotas.ts';
 import { enforce } from './rate-limits.ts';
@@ -66,6 +80,7 @@ import {
   planningStories,
   refinementChecks,
   refinementCriteria,
+  refinementGuests,
   refinements,
   refinementSplitIssues,
   refinementStories,
@@ -205,11 +220,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   app,
   { pubsub, presence },
 ) => {
-  // Everything here needs a signed-in member of an organisation.
-  app.addHook('preValidation', app.requireOrg);
+  // Everything here needs a signed-in member of an organisation, except the
+  // few routes marked `guestsAllowed`, which a guest of the meeting may use
+  // too: seeing it, answering "Do we understand this?", and writing the notes
+  // and acceptance criteria.
+  admitGuests(app, 'refinement');
 
   const channelFor = (organizationId: string, refinementId: string) =>
-    `org:${organizationId}:refinement:${refinementId}`;
+    meetingChannel('refinement', organizationId, refinementId);
 
   /** The meeting and the user's role, if it is in this organisation and the user is still a member of it. */
   async function findRefinement(organizationId: string, id: string, userId: string) {
@@ -225,6 +243,20 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     return row;
   }
 
+  /**
+   * The meeting, if the viewer may see it. A guest sees only the meeting they
+   * joined, and only while they are still allowed in it. A guest has no role.
+   */
+  async function findRefinementFor(viewer: Viewer, id: string) {
+    if (viewer.guestOf === null) return findRefinement(viewer.organizationId, id, viewer.id);
+    if (!(await guestReaches('refinement', viewer, id))) return undefined;
+    const [refinement] = await db
+      .select()
+      .from(refinements)
+      .where(and(eq(refinements.id, id), eq(refinements.organizationId, viewer.organizationId)));
+    return refinement && { refinement, role: '' };
+  }
+
   const storiesOf = (refinementId: string) =>
     db
       .select()
@@ -232,15 +264,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       .where(eq(refinementStories.refinementId, refinementId))
       .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id));
 
-  /** What `viewerId` is allowed to see of the meeting right now. */
-  async function loadState(
-    organizationId: string,
-    id: string,
-    viewerId: string,
-  ): Promise<RefinementState | undefined> {
-    const found = await findRefinement(organizationId, id, viewerId);
+  /** What the viewer is allowed to see of the meeting right now. A guest sees what a member does. */
+  async function loadState(viewer: Viewer, id: string): Promise<(RefinementState & MeetingGuestState) | undefined> {
+    const found = await findRefinementFor(viewer, id);
     if (!found) return undefined;
     const { refinement, role } = found;
+    const { organizationId, id: viewerId } = viewer;
+    const guest = viewer.guestOf !== null;
+    const participants = presence.list(channelFor(organizationId, refinement.id));
 
     const stories = await storiesOf(refinement.id);
     const current = stories.find((story) => story.id === refinement.currentStoryId);
@@ -257,29 +288,33 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
           .where(eq(refinementCriteria.storyId, current.id))
           .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id))
       : [];
+    // A guest's id stands in for a user id in the answers, as in planning poker's votes.
     const answers = current
       ? await db
           .select({
-            userId: refinementChecks.userId,
-            name: sql<string>`coalesce(${users.name}, 'Former member')`,
+            userId: sql<string | null>`coalesce(${refinementChecks.userId}, ${refinementChecks.guestId})`,
+            name: sql<string>`coalesce(${users.name}, ${refinementGuests.name}, 'Former member')`,
             value: refinementChecks.value,
           })
           .from(refinementChecks)
           .leftJoin(users, eq(users.id, refinementChecks.userId))
+          .leftJoin(refinementGuests, eq(refinementGuests.id, refinementChecks.guestId))
           .where(eq(refinementChecks.storyId, current.id))
-          .orderBy(asc(sql`coalesce(${users.name}, 'Former member')`))
+          .orderBy(asc(sql`coalesce(${users.name}, ${refinementGuests.name}, 'Former member')`))
       : [];
+    // A guest runs nothing: the story, its outcome and the link are for members.
+    const facilitates = !guest && canFacilitate(refinement, viewerId);
 
     return {
       id: refinement.id,
       name: refinement.name,
       archived: refinement.archivedAt !== null,
-      canDelete: canDelete(refinement, viewerId, role),
+      canDelete: !guest && canDelete(refinement, viewerId, role),
       facilitated: refinement.facilitated,
       facilitatorId: refinement.facilitatorId,
-      canFacilitate: canFacilitate(refinement, viewerId),
+      canFacilitate: facilitates,
       canTakeOver: isAdmin(role) && refinement.facilitatorId !== viewerId,
-      participants: presence.list(channelFor(organizationId, refinement.id)),
+      participants,
       stories: stories.map((story) => ({
         id: story.id,
         title: story.title,
@@ -313,6 +348,13 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         name: answer.name,
         value: revealed || answer.userId === viewerId ? (answer.value as Understanding) : null,
       })),
+      ...(await guestStateOf(
+        'refinement',
+        refinement,
+        viewer,
+        !guest && canDelete(refinement, viewerId, role),
+        [...participants.map((person) => person.userId), ...answers.flatMap((answer) => answer.userId ?? [])],
+      )),
     };
   }
 
@@ -366,13 +408,12 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     return refinement;
   });
 
-  app.get<{ Params: { id: string } }>('/api/refinements/:id', async (request) => {
-    const { user, organizationId } = request.org!;
-    return (
-      (await loadState(organizationId, request.params.id, user.id)) ??
-      fail(404, 'Refinement meeting not found.')
-    );
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/refinements/:id',
+    { config: { guestsAllowed: true } satisfies GuestsConfig },
+    async (request) =>
+      (await loadState(viewerOf(request), request.params.id)) ?? fail(404, 'Refinement meeting not found.'),
+  );
 
   /**
    * Registers something people can do in a meeting. It checks the meeting and
@@ -381,6 +422,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
    * response. An archived meeting is read-only, so actions are refused on it
    * unless they are marked `whileArchived`. In a facilitated meeting, actions
    * marked `facilitatorOnly` are refused for everyone but the facilitator.
+   * Only actions marked `guestsAllowed` can be used by a guest of the meeting.
    */
   function action<Body>(
     method: 'POST' | 'DELETE',
@@ -389,24 +431,27 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     handler: (context: {
       refinement: Refinement;
       body: Body;
+      /** The member's user id, or for a guest their guest id. */
       userId: string;
+      /** Whether the person is a guest of the meeting rather than a member. */
+      guest: boolean;
       role: string;
       itemId: string | undefined;
     }) => Promise<unknown>,
-    { whileArchived = false, facilitatorOnly = false } = {},
+    { whileArchived = false, facilitatorOnly = false, guestsAllowed = false } = {},
   ) {
     app.route<{ Params: { id: string; itemId?: string } }>({
       method,
       url: `/api/refinements/:id${path}`,
+      config: { guestsAllowed } satisfies GuestsConfig,
       async handler(request, reply) {
-        const { user, organizationId } = request.org!;
+        const viewer = viewerOf(request);
         const { refinement, role } =
-          (await findRefinement(organizationId, request.params.id, user.id)) ??
-          fail(404, 'Refinement meeting not found.');
+          (await findRefinementFor(viewer, request.params.id)) ?? fail(404, 'Refinement meeting not found.');
         if (refinement.archivedAt && !whileArchived) {
           fail(409, 'This meeting is archived. Restore it to make changes.');
         }
-        if (facilitatorOnly && !canFacilitate(refinement, user.id)) {
+        if (facilitatorOnly && !canFacilitate(refinement, viewer.id)) {
           fail(403, 'Only the host can do that.');
         }
         const body = schema.safeParse(request.body ?? {});
@@ -415,11 +460,12 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         const result = await handler({
           refinement,
           body: body.data,
-          userId: user.id,
+          userId: viewer.id,
+          guest: viewer.guestOf !== null,
           role,
           itemId: request.params.itemId,
         });
-        pubsub.publish(channelFor(organizationId, refinement.id), 'changed');
+        pubsub.publish(channelFor(viewer.organizationId, refinement.id), 'changed');
         return result === undefined ? reply.code(204).send() : result;
       },
     });
@@ -469,11 +515,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       .where(eq(refinements.id, refinement.id));
   });
 
+  // An archived meeting is read-only, so its guests have nothing left to do:
+  // they are removed, and the link opens nothing until it is restored.
   action('POST', '/archive', nothing, async ({ refinement }) => {
     await db
       .update(refinements)
       .set({ archivedAt: new Date() })
       .where(eq(refinements.id, refinement.id));
+    await removeMeetingGuests('refinement', refinement.id);
     await emit(refinement.organizationId, 'meeting.archived', () =>
       meetingPayload(refinement.organizationId, 'refinement', refinement.id),
     );
@@ -506,6 +555,32 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     pubsub.publish(channelFor(organizationId, refinement.id), 'deleted');
     return reply.code(204).send();
   });
+
+  // The guest link, as planning poker's. Whoever started the meeting, an owner
+  // or an admin can turn it on, replace it or turn it off. Replacing or turning
+  // it off removes the guests who joined by it, and the change tells their
+  // connections to close.
+  const requireGuestManager = (refinement: Refinement, userId: string, role: string) => {
+    if (!canDelete(refinement, userId, role)) {
+      fail(403, 'Only whoever started the meeting, an owner or an admin can do that.');
+    }
+  };
+
+  action('POST', '/guest-link', guestLinkSchema, async ({ refinement, body, userId, role }) => {
+    requireGuestManager(refinement, userId, role);
+    await turnOnGuestLink('refinement', refinement, body.expiresInDays);
+  });
+
+  action(
+    'DELETE',
+    '/guest-link',
+    nothing,
+    async ({ refinement, userId, role }) => {
+      requireGuestManager(refinement, userId, role);
+      await turnOffGuestLink('refinement', refinement.id);
+    },
+    { whileArchived: true },
+  );
 
   /** A story in the meeting, or a 404. */
   async function storyIn(refinement: Refinement, storyId = '') {
@@ -956,13 +1031,20 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   // Notes, criteria and the outcome are kept against the story they were
   // written on, which may not be the one being discussed by the time they arrive.
-  action('POST', '/stories/:itemId/notes', refinementNotesSchema, async ({ refinement, itemId, body }) => {
-    const story = await storyIn(refinement, itemId);
-    await db
-      .update(refinementStories)
-      .set({ notes: body.notes })
-      .where(eq(refinementStories.id, story.id));
-  });
+  // A guest takes part in the notes and criteria as anyone else does.
+  action(
+    'POST',
+    '/stories/:itemId/notes',
+    refinementNotesSchema,
+    async ({ refinement, itemId, body }) => {
+      const story = await storyIn(refinement, itemId);
+      await db
+        .update(refinementStories)
+        .set({ notes: body.notes })
+        .where(eq(refinementStories.id, story.id));
+    },
+    { guestsAllowed: true },
+  );
 
   action(
     'POST',
@@ -987,14 +1069,20 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     { facilitatorOnly: true },
   );
 
-  action('POST', '/stories/:itemId/criteria', addCriterionSchema, async ({ refinement, itemId, body }) => {
-    const story = await storyIn(refinement, itemId);
-    await db.insert(refinementCriteria).values({
-      organizationId: refinement.organizationId,
-      storyId: story.id,
-      text: body.text,
-    });
-  });
+  action(
+    'POST',
+    '/stories/:itemId/criteria',
+    addCriterionSchema,
+    async ({ refinement, itemId, body }) => {
+      const story = await storyIn(refinement, itemId);
+      await db.insert(refinementCriteria).values({
+        organizationId: refinement.organizationId,
+        storyId: story.id,
+        text: body.text,
+      });
+    },
+    { guestsAllowed: true },
+  );
 
   /** A criterion on a story in the meeting, or a 404. */
   async function criterionIn(refinement: Refinement, criterionId = '') {
@@ -1012,34 +1100,60 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     return found ?? fail(404, 'Criterion not found.');
   }
 
-  action('POST', '/criteria/:itemId/done', tickCriterionSchema, async ({ refinement, itemId, body }) => {
-    const criterion = await criterionIn(refinement, itemId);
-    await db
-      .update(refinementCriteria)
-      .set({ done: body.done })
-      .where(eq(refinementCriteria.id, criterion.id));
-  });
+  action(
+    'POST',
+    '/criteria/:itemId/done',
+    tickCriterionSchema,
+    async ({ refinement, itemId, body }) => {
+      const criterion = await criterionIn(refinement, itemId);
+      await db
+        .update(refinementCriteria)
+        .set({ done: body.done })
+        .where(eq(refinementCriteria.id, criterion.id));
+    },
+    { guestsAllowed: true },
+  );
 
-  action('DELETE', '/criteria/:itemId', nothing, async ({ refinement, itemId }) => {
-    const criterion = await criterionIn(refinement, itemId);
-    await db.delete(refinementCriteria).where(eq(refinementCriteria.id, criterion.id));
-  });
+  action(
+    'DELETE',
+    '/criteria/:itemId',
+    nothing,
+    async ({ refinement, itemId }) => {
+      const criterion = await criterionIn(refinement, itemId);
+      await db.delete(refinementCriteria).where(eq(refinementCriteria.id, criterion.id));
+    },
+    { guestsAllowed: true },
+  );
 
-  action('POST', '/understanding', understandingSchema, async ({ refinement, body, userId }) => {
-    const storyId = currentStoryId(refinement);
-    const [story] = await db
-      .select({ revealedAt: refinementStories.revealedAt })
-      .from(refinementStories)
-      .where(eq(refinementStories.id, storyId));
-    if (story?.revealedAt) fail(409, 'The answers have already been revealed.');
-    await db
-      .insert(refinementChecks)
-      .values({ organizationId: refinement.organizationId, storyId, userId, value: body.value })
-      .onConflictDoUpdate({
-        target: [refinementChecks.storyId, refinementChecks.userId],
-        set: { value: body.value },
-      });
-  });
+  // A guest answers as a member does; revealing and asking again are the host's.
+  action(
+    'POST',
+    '/understanding',
+    understandingSchema,
+    async ({ refinement, body, userId, guest }) => {
+      const storyId = currentStoryId(refinement);
+      const [story] = await db
+        .select({ revealedAt: refinementStories.revealedAt })
+        .from(refinementStories)
+        .where(eq(refinementStories.id, storyId));
+      if (story?.revealedAt) fail(409, 'The answers have already been revealed.');
+      await db
+        .insert(refinementChecks)
+        .values({
+          organizationId: refinement.organizationId,
+          storyId,
+          ...(guest ? { guestId: userId } : { userId }),
+          value: body.value,
+        })
+        .onConflictDoUpdate({
+          target: guest
+            ? [refinementChecks.storyId, refinementChecks.guestId]
+            : [refinementChecks.storyId, refinementChecks.userId],
+          set: { value: body.value },
+        });
+    },
+    { guestsAllowed: true },
+  );
 
   action('POST', '/reveal', nothing, async ({ refinement }) => {
     await db
@@ -1214,12 +1328,18 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   app.get<{ Params: { id: string } }>(
     '/ws/refinements/:id',
-    { websocket: true },
+    { websocket: true, config: { guestsAllowed: true } satisfies GuestsConfig },
     (socket, request) => {
-      const { user, organizationId } = request.org!;
+      const viewer = viewerOf(request);
+      const { organizationId } = viewer;
       const id = request.params.id;
+      // A guest never joins the channel of any meeting but their own.
+      if (viewer.guestOf !== null && viewer.guestOf !== id) {
+        setImmediate(() => socket.terminate());
+        return;
+      }
       const channel = channelFor(organizationId, id);
-      if (!admitConnection(socket, request, channel, user.id)) return;
+      if (!admitConnection(socket, request, channel, viewer.id)) return;
 
       // Sends are queued so that an older snapshot can never arrive after a
       // newer one. The state is loaded per person because each sees their own
@@ -1234,7 +1354,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
               socket.close(SESSION_DELETED_CLOSE_CODE, 'The meeting was deleted.');
               return;
             }
-            const state = await loadState(organizationId, id, user.id);
+            const state = await loadState(viewer, id);
             if (state) socket.send(JSON.stringify(state));
             else socket.terminate();
           })
@@ -1244,11 +1364,16 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       // Ping the connection so one that silently died is dropped from presence.
       keepAlive(socket);
       const unsubscribe = pubsub.subscribe(channel, sendState);
-      const leave = presence.join(channel, { userId: user.id, name: user.name });
+      const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
+      // A guest's time is up when their identity expires, even if nothing is sent.
+      const expiry = request.meetingGuest
+        ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
+        : undefined;
       // Reaches this connection too, which gives it its first snapshot.
       presenceChanged(pubsub, channel);
 
       socket.on('close', () => {
+        clearTimeout(expiry);
         unsubscribe();
         leave();
         presenceChanged(pubsub, channel);

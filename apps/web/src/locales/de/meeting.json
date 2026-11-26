@@ -1,4 +1,27 @@
 {
+  "guests": {
+    "title": "Gastlink",
+    "worksFor": "Link gilt",
+    "forever": "Bis er deaktiviert wird",
+    "days_one": "{{count}} Tag",
+    "days_other": "{{count}} Tage",
+    "until": "Gilt bis {{when}}. Danach kann niemand mehr darüber beitreten, und seine Gäste sind draußen.",
+    "noEnd": "Gilt, bis er deaktiviert oder ersetzt wird.",
+    "expired": "Abgelaufen am {{when}}. Ersetzen Sie ihn, um wieder Gäste hereinzulassen.",
+    "warning": "Wenn Sie den Link ersetzen, deaktivieren oder das Meeting archivieren, werden die Gäste entfernt, die darüber beigetreten sind.",
+    "off": "Der Gastlink ist deaktiviert.",
+    "replace": "Link ersetzen",
+    "replaceTitle": "Gastlink ersetzen?",
+    "replaceConfirm": "Der bisherige Link funktioniert nicht mehr, und die Gäste, die darüber beigetreten sind, werden aus diesem Meeting entfernt. Wer bleiben soll, braucht den neuen Link.",
+    "turnOff": "Deaktivieren",
+    "turnOffTitle": "Gastlink deaktivieren?",
+    "turnOffConfirm": "Der Link funktioniert nicht mehr, und die Gäste, die darüber beigetreten sind, werden aus diesem Meeting entfernt.",
+    "turnOn": "Gastlink aktivieren",
+    "guest": "Gast",
+    "joiningAs": "Sie nehmen teil als <name>{{name}}</name>",
+    "leave": "Verlassen",
+    "gone": "Der Gastlink für dieses Meeting wurde deaktiviert oder ersetzt, das Meeting wurde archiviert, oder Ihre Zeit darin ist abgelaufen. Fragen Sie die Person, die ihn gesendet hat, nach dem aktuellen Link."
+  },
   "row": {
     "started": "Gestartet am {{date}}",
     "archived": "Archiviert am {{date}}"

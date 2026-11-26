@@ -20,7 +20,7 @@ import {
   standups,
   users,
 } from './db/schema.ts';
-import { findGuest, guestOf } from './guests.ts';
+import { findGuest, findMeetingGuest, guestOf, meetingGuestOf } from './guests.ts';
 import { fail } from './http.ts';
 import { admitConnection } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
@@ -53,15 +53,21 @@ type Stored = { endsAt: Date | null; remainingMs: number | null };
  * rules about who may see the meeting and who may run it are the meetings' own.
  */
 export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, { pubsub }) => {
-  // Members may do everything. A guest of a planning session may see the
-  // timer (the routes marked `guestsAllowed`) but never change it.
+  // Members may do everything. A guest of a planning session, a retrospective
+  // or a refinement meeting may see its timer (the routes marked
+  // `guestsAllowed`) but never change it.
   app.decorateRequest('guest', null);
+  app.decorateRequest('meetingGuest', null);
   app.addHook('preValidation', async (request, reply) => {
     request.org = await app.findOrg(request);
     if (request.org) return;
     if ((request.routeOptions.config as { guestsAllowed?: boolean }).guestsAllowed) {
+      const { kind } = request.params as Params;
       request.guest = (await guestOf(request)) ?? null;
-      if (request.guest) return;
+      if (!request.guest && (kind === 'retrospective' || kind === 'refinement')) {
+        request.meetingGuest = (await meetingGuestOf(request, kind)) ?? null;
+      }
+      if (request.guest || request.meetingGuest) return;
     }
     return reply.code(401).send({ error: 'Not signed in to an organisation' });
   });
@@ -94,6 +100,13 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
           canControl: !meeting.facilitated || meeting.facilitatorId === user.id,
         }
       );
+    }
+    // A guest of a retrospective or refinement meeting sees only that one's timer.
+    const meetingGuest = request.meetingGuest;
+    if (meetingGuest) {
+      if (meetingGuest.kind !== kind || meetingGuest.meetingId !== id) return undefined;
+      const still = await findMeetingGuest(meetingGuest.kind, { id: meetingGuest.id });
+      return still && { organizationId: still.organizationId, archived: false, canControl: false };
     }
     // A guest sees only the timer of the one session they joined.
     const guest = request.guest;
@@ -264,13 +277,14 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
     { websocket: true, config: { guestsAllowed: true } },
     (socket, request) => {
       const { kind, id } = request.params;
-      const organizationId = request.org?.organizationId ?? request.guest?.organizationId;
+      const organizationId =
+        request.org?.organizationId ?? request.guest?.organizationId ?? request.meetingGuest?.organizationId;
       if (!isKind(kind) || !organizationId) {
         setImmediate(() => socket.terminate());
         return;
       }
       const channel = channelFor(organizationId, kind, id);
-      const personId = request.org?.user.id ?? request.guest!.id;
+      const personId = request.org?.user.id ?? request.guest?.id ?? request.meetingGuest!.id;
       if (!admitConnection(socket, request, channel, personId)) return;
       // Sends are queued so that an older timer can never arrive after a newer
       // one, and access is checked again on each so that someone removed from
@@ -294,9 +308,15 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
       };
       keepAlive(socket);
       const unsubscribe = pubsub.subscribe(channel, send);
+      // A guest's time is up when their identity expires, even if nothing is sent.
+      const until = (request.guest ?? request.meetingGuest)?.expiresAt;
+      const expiry = until ? setTimeout(() => socket.terminate(), until.getTime() - Date.now()) : undefined;
       // The timer as it is now, which is also what a reconnecting page needs.
       send();
-      socket.on('close', unsubscribe);
+      socket.on('close', () => {
+        clearTimeout(expiry);
+        unsubscribe();
+      });
     },
   );
 };

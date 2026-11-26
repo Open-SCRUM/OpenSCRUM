@@ -1,5 +1,5 @@
 {
-  "id": "94c4e733-e4ef-4d63-8967-44e3a326f9c8",
+  "id": "e6fe72f7-954b-4e7a-96c2-ccd98f342321",
   "prevId": "e6611489-472f-4fb8-bfa9-403a0987a1e6",
   "version": "7",
   "dialect": "postgresql",
@@ -1727,6 +1727,114 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.health_check_guests": {
+      "name": "health_check_guests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "meeting_id": {
+          "name": "meeting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "health_check_guests_meeting_id_idx": {
+          "name": "health_check_guests_meeting_id_idx",
+          "columns": [
+            {
+              "expression": "meeting_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "health_check_guests_organization_id_organisations_id_fk": {
+          "name": "health_check_guests_organization_id_organisations_id_fk",
+          "tableFrom": "health_check_guests",
+          "tableTo": "organisations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "health_check_guests_meeting_id_health_checks_id_fk": {
+          "name": "health_check_guests_meeting_id_health_checks_id_fk",
+          "tableFrom": "health_check_guests",
+          "tableTo": "health_checks",
+          "columnsFrom": [
+            "meeting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "health_check_guests_token_hash_unique": {
+          "name": "health_check_guests_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.health_check_votes": {
       "name": "health_check_votes",
       "schema": "",
@@ -1758,6 +1866,12 @@
         },
         "user_id": {
           "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_id": {
+          "name": "guest_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -1844,6 +1958,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "health_check_votes_guest_id_health_check_guests_id_fk": {
+          "name": "health_check_votes_guest_id_health_check_guests_id_fk",
+          "tableFrom": "health_check_votes",
+          "tableTo": "health_check_guests",
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1855,10 +1982,23 @@
             "area_id",
             "user_id"
           ]
+        },
+        "health_check_votes_area_guest_unique": {
+          "name": "health_check_votes_area_guest_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "area_id",
+            "guest_id"
+          ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "health_check_votes_one_voter": {
+          "name": "health_check_votes_one_voter",
+          "value": "\"health_check_votes\".\"user_id\" is null or \"health_check_votes\".\"guest_id\" is null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.health_checks": {
@@ -1930,6 +2070,18 @@
         },
         "revealed_at": {
           "name": "revealed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_link": {
+          "name": "guest_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_link_expires_at": {
+          "name": "guest_link_expires_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -2042,7 +2194,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "health_checks_guest_link_unique": {
+          "name": "health_checks_guest_link_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "guest_link"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -3132,6 +3292,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "guest_id": {
+          "name": "guest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "value": {
           "name": "value",
           "type": "text",
@@ -3179,6 +3345,19 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "refinement_checks_guest_id_refinement_guests_id_fk": {
+          "name": "refinement_checks_guest_id_refinement_guests_id_fk",
+          "tableFrom": "refinement_checks",
+          "tableTo": "refinement_guests",
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -3190,10 +3369,23 @@
             "story_id",
             "user_id"
           ]
+        },
+        "refinement_checks_story_guest_unique": {
+          "name": "refinement_checks_story_guest_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "story_id",
+            "guest_id"
+          ]
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "refinement_checks_one_person": {
+          "name": "refinement_checks_one_person",
+          "value": "\"refinement_checks\".\"user_id\" is null or \"refinement_checks\".\"guest_id\" is null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.refinement_criteria": {
@@ -3287,6 +3479,114 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.refinement_guests": {
+      "name": "refinement_guests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "meeting_id": {
+          "name": "meeting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "refinement_guests_meeting_id_idx": {
+          "name": "refinement_guests_meeting_id_idx",
+          "columns": [
+            {
+              "expression": "meeting_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "refinement_guests_organization_id_organisations_id_fk": {
+          "name": "refinement_guests_organization_id_organisations_id_fk",
+          "tableFrom": "refinement_guests",
+          "tableTo": "organisations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "refinement_guests_meeting_id_refinements_id_fk": {
+          "name": "refinement_guests_meeting_id_refinements_id_fk",
+          "tableFrom": "refinement_guests",
+          "tableTo": "refinements",
+          "columnsFrom": [
+            "meeting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "refinement_guests_token_hash_unique": {
+          "name": "refinement_guests_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -3742,6 +4042,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "guest_link": {
+          "name": "guest_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_link_expires_at": {
+          "name": "guest_link_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3835,7 +4147,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "refinements_guest_link_unique": {
+          "name": "refinements_guest_link_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "guest_link"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -4242,6 +4562,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "guest_author_id": {
+          "name": "guest_author_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "group_id": {
           "name": "group_id",
           "type": "uuid",
@@ -4306,6 +4632,19 @@
           "tableTo": "users",
           "columnsFrom": [
             "author_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "retrospective_cards_guest_author_id_retrospective_guests_id_fk": {
+          "name": "retrospective_cards_guest_author_id_retrospective_guests_id_fk",
+          "tableFrom": "retrospective_cards",
+          "tableTo": "retrospective_guests",
+          "columnsFrom": [
+            "guest_author_id"
           ],
           "columnsTo": [
             "id"
@@ -4406,6 +4745,114 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.retrospective_guests": {
+      "name": "retrospective_guests",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "token_hash": {
+          "name": "token_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "meeting_id": {
+          "name": "meeting_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "retrospective_guests_meeting_id_idx": {
+          "name": "retrospective_guests_meeting_id_idx",
+          "columns": [
+            {
+              "expression": "meeting_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "retrospective_guests_organization_id_organisations_id_fk": {
+          "name": "retrospective_guests_organization_id_organisations_id_fk",
+          "tableFrom": "retrospective_guests",
+          "tableTo": "organisations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "retrospective_guests_meeting_id_retrospectives_id_fk": {
+          "name": "retrospective_guests_meeting_id_retrospectives_id_fk",
+          "tableFrom": "retrospective_guests",
+          "tableTo": "retrospectives",
+          "columnsFrom": [
+            "meeting_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "retrospective_guests_token_hash_unique": {
+          "name": "retrospective_guests_token_hash_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "token_hash"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.retrospective_votes": {
       "name": "retrospective_votes",
       "schema": "",
@@ -4435,6 +4882,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "guest_id": {
+          "name": "guest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "target_id": {
           "name": "target_id",
           "type": "uuid",
@@ -4460,6 +4913,33 @@
             },
             {
               "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "retrospective_votes_guest_unique": {
+          "name": "retrospective_votes_guest_unique",
+          "columns": [
+            {
+              "expression": "retrospective_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "guest_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4516,12 +4996,30 @@
           ],
           "onDelete": "set null",
           "onUpdate": "no action"
+        },
+        "retrospective_votes_guest_id_retrospective_guests_id_fk": {
+          "name": "retrospective_votes_guest_id_retrospective_guests_id_fk",
+          "tableFrom": "retrospective_votes",
+          "tableTo": "retrospective_guests",
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "retrospective_votes_one_voter": {
+          "name": "retrospective_votes_one_voter",
+          "value": "\"retrospective_votes\".\"user_id\" is null or \"retrospective_votes\".\"guest_id\" is null"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.retrospectives": {
@@ -4624,6 +5122,18 @@
           "notNull": true,
           "default": "'{}'::uuid[]"
         },
+        "guest_link": {
+          "name": "guest_link",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_link_expires_at": {
+          "name": "guest_link_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4704,7 +5214,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "retrospectives_guest_link_unique": {
+          "name": "retrospectives_guest_link_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "guest_link"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -6356,18 +6874,6 @@
         },
         "action_destination": {
           "name": "action_destination",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "installation_id": {
-          "name": "installation_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "estimate_field": {
-          "name": "estimate_field",
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false

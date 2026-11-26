@@ -10,7 +10,7 @@ Like [planning poker](./planning-poker), everything updates live for everyone wh
 2. If you want a different number of votes for each person than the usual 3, change **Votes each**.
 3. Under **Board**, choose a [template](#boards-and-templates), or keep the one your organisation starts with.
 4. Choose **Start**.
-5. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already.
+5. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a retrospective's page and edged in the retrospective's orange, works as in [planning poker](./planning-poker#meeting-bar): where you are and the retrospective's name, the [timer](#timer), who [hosts](#facilitator) it, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host moves into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 
@@ -138,7 +138,7 @@ Everyone who has the retrospective open sees the same countdown in the meeting b
 
 When the time is up everyone sees **Time's up** and hears a short chime. Each person can switch the sound off with **Sound when time is up**, under the countdown, and the browser remembers the choice. The chime is made in the browser, so nothing is downloaded. Screen readers are told when the timer starts, when a minute is left and when time is up, not every second.
 
-The timer never does anything to the retrospective itself: it does not reveal the cards or move to the next step, so people can finish a thought after the time is up. Unless the retrospective is [hosted](#facilitator), anyone in it can use the timer. In a hosted retrospective only the host sees the timer's controls, and everyone else just sees the countdown.
+The timer never does anything to the retrospective itself: it does not reveal the cards or move to the next step, so people can finish a thought after the time is up. Unless the retrospective is [hosted](#facilitator), anyone in it can use the timer. In a hosted retrospective only the host sees the timer's controls, and everyone else just sees the countdown. [Guests](#guests) see the countdown too, but never its controls.
 
 ## Presenter view {#presenter-view}
 
@@ -180,12 +180,40 @@ The buttons only appear when your organisation has a Jira or Linear connection t
 
 When you open a retrospective, the **open** action items of the one before it are listed at the top, so the team can check on them first. Tick off the ones that are done. Items you have ticked off no longer appear in the next retrospective.
 
+## Guests {#guests}
+
+A retrospective can take guests: people with no account, such as someone new who has not been invited yet, a contractor, or someone from another team joining once. Guest links are off until someone turns them on, and work as [planning poker's](./planning-poker#guests) do.
+
+Whoever started the retrospective, an owner or an admin turns the link on in **Share**, under **Guest link**, with **Turn on guest link**. Copy the link and send it. Opening it asks for a display name and nothing else, and then the person is in the retrospective. It works on a phone, and needs no sign-up.
+
+When you turn the link on, or replace it, **Link works for** says how long it works: **Until it is turned off**, **1 day**, **7 days** or **30 days**. **Share** then shows until when it works. Once that time is over, nobody can join by the link, anyone who opens it is told it has expired, and the guests who joined with it are out. Replace it to let guests in again: the new link has a new address, and the old one never works again.
+
+A guest's page has the same meeting bar, with the retrospective's name, the timer, "You're joining as" their name, and **Leave**. Leaving closes the retrospective for them; what they wrote and voted stays, and the link lets them back in until their 24 hours are up.
+
+Guests are marked **Guest** in the list of people here. They can:
+
+- write cards, and change or take back their own while writing;
+- group the cards and name the groups;
+- vote, with as many votes as anyone else;
+- see the board, the totals once it is time to discuss, this retrospective's action items, and the timer's countdown.
+
+**Who wrote a card stays hidden, guests' cards included.** While people are writing, a guest's cards are hidden from everyone else, as anyone's are. Once they are revealed, nobody, not even an owner or admin, can see who wrote which card, and the summary never says. A guest's votes are as secret as anyone's until it is time to discuss, and then only the totals are shown.
+
+They cannot do anything else. They cannot move the retrospective between steps or end voting, add, tick off or send action items, use the timer's controls, see the summary, or rename, archive or delete the retrospective. They do not see the action items from the retrospective before, or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitator). A guest is not a member of your organisation and does not appear on the Team page.
+
+Guests write with everyone else, so the link cannot be turned on while a retrospective is [async](#async-sessions). Turn it on once it has gone live.
+
+A guest stays in for 24 hours after joining, or until the link expires if that is sooner. Someone who comes back by the link after their time has run out joins as a new guest, and the votes they cast while voting is still secret go, so they are never counted twice. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away and closes their screens, so both ask you to confirm first. **Archiving** the retrospective removes its guests too, and the link opens nothing until the retrospective is restored. Either way, the cards the guests wrote stay, written by nobody. Their votes go with them while voting is still secret, so that someone removed mid-vote cannot join again and vote twice; once the totals are shown, their votes stay, so the totals and the summary do not change.
+
+Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. That switches off every meeting's link, retrospectives' included, and removes every guest. Turning guest links back on does not bring any link back.
+
+Guests work the same on the self-hosted and the hosted service.
+
 ## Who can see a retrospective
 
-Retrospectives belong to an organisation. Anyone in the organisation can open and take part in any of its retrospectives, and no one outside it can see them. This is the same in the self-hosted and the hosted edition.
+Retrospectives belong to an organisation. Anyone in the organisation can open and take part in any of its retrospectives, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. [Guests](#guests) can open only the one retrospective whose link they used.
 
 ## Not available yet
 
 - Keeping an action item and its issue in step after it was sent.
 - A timer for the steps.
-- Guests joining a retrospective by link.
