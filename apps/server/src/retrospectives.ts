@@ -10,6 +10,7 @@ import {
   editRetroCardSchema,
   facilitatedSchema,
   facilitatorSchema,
+  guestLinkSchema,
   keyCustomColumns,
   markRetroActionSchema,
   meetingTeamSchema,
@@ -25,6 +26,7 @@ import {
   titleRetroGroupSchema,
   type AsyncMeetingState,
   type AsyncRetrospectiveState,
+  type MeetingGuestState,
   type RetroAction,
   type RetroColumn,
   type RetroPhase,
@@ -43,6 +45,18 @@ import {
 } from './async-meetings.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
+import {
+  admitGuests,
+  guestReaches,
+  guestStateOf,
+  meetingChannel,
+  removeMeetingGuests,
+  turnOffGuestLink,
+  turnOnGuestLink,
+  viewerOf,
+  type GuestsConfig,
+  type Viewer,
+} from './guests.ts';
 import { fail } from './http.ts';
 import { checkMeetingQuota } from './quotas.ts';
 import { columnName, english, type SummaryTemplates } from './i18n/index.ts';
@@ -257,11 +271,13 @@ export function retrospectiveSummaryMarkdown(input: RetroSummaryInput, templates
  */
 export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Presence }> =
   async (app, { pubsub, presence }) => {
-    // Everything here needs a signed-in member of an organisation.
-    app.addHook('preValidation', app.requireOrg);
+    // Everything here needs a signed-in member of an organisation, except the
+    // few routes marked `guestsAllowed`, which a guest of the retrospective may
+    // use too: seeing it, and writing, grouping and voting on cards.
+    admitGuests(app, 'retrospective');
 
     const channelFor = (organizationId: string, retrospectiveId: string) =>
-      `org:${organizationId}:retrospective:${retrospectiveId}`;
+      meetingChannel('retrospective', organizationId, retrospectiveId);
 
     // The end-time job moves retrospectives on by itself, so it tells everyone who has one open.
     const stopListening = onReveal((reveal) => {
@@ -286,6 +302,21 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         )
         .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)));
       return row;
+    }
+
+    /**
+     * The retrospective, if the viewer may see it. A guest sees only the
+     * retrospective they joined, and only while they are still allowed in it.
+     * A guest has no role.
+     */
+    async function findRetrospectiveFor(viewer: Viewer, id: string) {
+      if (viewer.guestOf === null) return findRetrospective(viewer.organizationId, id, viewer.id);
+      if (!(await guestReaches('retrospective', viewer, id))) return undefined;
+      const [retrospective] = await db
+        .select()
+        .from(retrospectives)
+        .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, viewer.organizationId)));
+      return retrospective && { retrospective, role: '' };
     }
 
     /** The actions of the given retrospectives, with their owners' names. */
@@ -357,6 +388,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       retrospective: Retrospective,
       viewerId: string,
       role: string,
+      facilitates: boolean,
     ): Promise<AsyncMeetingState | null> {
       if (!retrospective.asyncEndsAt) return null;
       const open = isAsyncOpen(retrospective);
@@ -366,7 +398,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         open,
         mine: null,
         people: null,
-        canSwitchToLive: open && canFacilitate(retrospective, viewerId),
+        canSwitchToLive: open && facilitates,
       };
       if (!open) return state;
       const progress = await retrospectiveProgress(retrospective);
@@ -384,21 +416,28 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       return state;
     }
 
-    /** What `viewerId` is allowed to see of the retrospective right now. */
+    /**
+     * What the viewer is allowed to see of the retrospective right now. A
+     * guest sees what a member does of this one retrospective, and nothing
+     * from outside it: not the action items of the one before, nor where
+     * action items can be sent.
+     */
     async function loadState(
-      organizationId: string,
+      viewer: Viewer,
       id: string,
-      viewerId: string,
-    ): Promise<AsyncRetrospectiveState | undefined> {
-      const found = await findRetrospective(organizationId, id, viewerId);
+    ): Promise<(AsyncRetrospectiveState & MeetingGuestState) | undefined> {
+      const found = await findRetrospectiveFor(viewer, id);
       if (!found) return undefined;
       const { retrospective, role } = found;
+      const { organizationId, id: viewerId } = viewer;
+      const guest = viewer.guestOf !== null;
       const phase = retrospective.phase as RetroPhase;
       const writing = phase === 'write';
 
       // Cards are hidden from everyone else until the retrospective moves on
       // from writing. They are filtered here, so a hidden card never leaves the
-      // server, and the author is only ever used to tell you which are yours.
+      // server, and the author, a member or a guest, is only ever used to tell
+      // you which are yours.
       const written = await db
         .select()
         .from(retrospectiveCards)
@@ -406,11 +445,13 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         // Once revealed, cards are in no particular order, so that the order
         // gives nothing away about who wrote what.
         .orderBy(writing ? asc(retrospectiveCards.createdAt) : asc(retrospectiveCards.id));
-      const seen = writing ? written.filter((card) => card.authorId === viewerId) : written;
+      const isMine = (card: (typeof written)[number]) =>
+        (guest ? card.guestAuthorId : card.authorId) === viewerId;
+      const seen = writing ? written.filter(isMine) : written;
       const participants = presence.list(channelFor(organizationId, retrospective.id));
       // Only a count is sent: who has not written yet is not for anyone to see.
       // While it is async people write at different times, so presence says nothing.
-      const authors = new Set(written.map((card) => card.authorId));
+      const authors = new Set(written.map((card) => card.authorId ?? card.guestAuthorId));
       const waitingToWrite =
         writing && !isAsyncOpen(retrospective)
           ? participants.filter((person) => !authors.has(person.userId)).length
@@ -427,6 +468,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       const votes = await db
         .select({
           userId: retrospectiveVotes.userId,
+          guestId: retrospectiveVotes.guestId,
           targetId: retrospectiveVotes.targetId,
           count: retrospectiveVotes.count,
         })
@@ -436,23 +478,25 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       const myVotes: Record<string, number> = {};
       const totals: Record<string, number> = {};
       for (const vote of votes) {
-        if (vote.userId === viewerId) myVotes[vote.targetId] = vote.count;
+        if ((guest ? vote.guestId : vote.userId) === viewerId) myVotes[vote.targetId] = vote.count;
         totals[vote.targetId] = (totals[vote.targetId] ?? 0) + vote.count;
       }
       const spent = Object.values(myVotes).reduce((sum, count) => sum + count, 0);
 
-      const previous = await previousOf(retrospective);
+      const previous = guest ? undefined : await previousOf(retrospective);
       const actions = await actionsOf(...(previous ? [retrospective.id, previous.id] : [retrospective.id]));
+      // A guest runs nothing: the board moves on, and the link is managed, by members.
+      const facilitates = !guest && canFacilitate(retrospective, viewerId);
 
       return {
         id: retrospective.id,
         name: retrospective.name,
-        async: await asyncStateOf(retrospective, viewerId, role),
+        async: await asyncStateOf(retrospective, viewerId, role, facilitates),
         archived: retrospective.archivedAt !== null,
-        canDelete: canDelete(retrospective, viewerId, role),
+        canDelete: !guest && canDelete(retrospective, viewerId, role),
         facilitated: retrospective.facilitated,
         facilitatorId: retrospective.facilitatorId,
-        canFacilitate: canFacilitate(retrospective, viewerId),
+        canFacilitate: facilitates,
         canTakeOver: isAdmin(role) && retrospective.facilitatorId !== viewerId,
         phase,
         waitingToWrite,
@@ -465,14 +509,14 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           column: card.column,
           text: card.text,
           groupId: card.groupId,
-          mine: card.authorId === viewerId,
+          mine: isMine(card),
         })),
         hiddenCards: written.length - seen.length,
         groups,
         myVotes,
         totals: phase === 'discuss' ? totals : null,
         actions: actions.filter((entry) => entry.retrospectiveId === retrospective.id).map((entry) => entry.action),
-        sendTo: await actionTargets(organizationId, retrospective.teamId),
+        sendTo: guest ? [] : await actionTargets(organizationId, retrospective.teamId),
         previous: previous
           ? {
               name: previous.name,
@@ -481,6 +525,13 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
                 .map((entry) => entry.action),
             }
           : null,
+        ...(await guestStateOf(
+          'retrospective',
+          retrospective,
+          viewer,
+          !guest && canDelete(retrospective, viewerId, role),
+          participants.map((person) => person.userId),
+        )),
       };
     }
 
@@ -595,13 +646,12 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       return retrospective;
     });
 
-    app.get<{ Params: { id: string } }>('/api/retrospectives/:id', async (request) => {
-      const { user, organizationId } = request.org!;
-      return (
-        (await loadState(organizationId, request.params.id, user.id)) ??
-        fail(404, 'Retrospective not found.')
-      );
-    });
+    app.get<{ Params: { id: string } }>(
+      '/api/retrospectives/:id',
+      { config: { guestsAllowed: true } satisfies GuestsConfig },
+      async (request) =>
+        (await loadState(viewerOf(request), request.params.id)) ?? fail(404, 'Retrospective not found.'),
+    );
 
     /**
      * Registers something people can do in a retrospective. It checks the
@@ -609,7 +659,8 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
      * who has the retrospective open that it changed. An archived
      * retrospective is read-only, so actions are refused on it unless they are
      * marked `whileArchived`. In a facilitated one, actions marked
-     * `facilitatorOnly` are refused for everyone but the facilitator.
+     * `facilitatorOnly` are refused for everyone but the facilitator. Only
+     * actions marked `guestsAllowed` can be used by a guest of the retrospective.
      */
     function action<Body>(
       method: 'POST' | 'DELETE',
@@ -618,24 +669,27 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       handler: (context: {
         retrospective: Retrospective;
         body: Body;
+        /** The member's user id, or for a guest their guest id. */
         userId: string;
+        /** Whether the person is a guest of the retrospective rather than a member. */
+        guest: boolean;
         role: string;
         itemId: string;
       }) => Promise<unknown>,
-      { whileArchived = false, facilitatorOnly = false } = {},
+      { whileArchived = false, facilitatorOnly = false, guestsAllowed = false } = {},
     ) {
       app.route<{ Params: { id: string; itemId?: string } }>({
         method,
         url: `/api/retrospectives/:id${path}`,
+        config: { guestsAllowed } satisfies GuestsConfig,
         async handler(request, reply) {
-          const { user, organizationId } = request.org!;
+          const viewer = viewerOf(request);
           const { retrospective, role } =
-            (await findRetrospective(organizationId, request.params.id, user.id)) ??
-            fail(404, 'Retrospective not found.');
+            (await findRetrospectiveFor(viewer, request.params.id)) ?? fail(404, 'Retrospective not found.');
           if (retrospective.archivedAt && !whileArchived) {
             fail(409, 'This retrospective is archived. Restore it to make changes.');
           }
-          if (facilitatorOnly && !canFacilitate(retrospective, user.id)) {
+          if (facilitatorOnly && !canFacilitate(retrospective, viewer.id)) {
             fail(403, 'Only the host can do that.');
           }
           const body = schema.safeParse(request.body ?? {});
@@ -644,11 +698,12 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           await handler({
             retrospective,
             body: body.data,
-            userId: user.id,
+            userId: viewer.id,
+            guest: viewer.guestOf !== null,
             role,
             itemId: request.params.itemId ?? '',
           });
-          pubsub.publish(channelFor(organizationId, retrospective.id), 'changed');
+          pubsub.publish(channelFor(viewer.organizationId, retrospective.id), 'changed');
           return reply.code(204).send();
         },
       });
@@ -718,11 +773,14 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .where(eq(retrospectives.id, retrospective.id));
     });
 
+    // An archived retrospective is read-only, so its guests have nothing left
+    // to do: they are removed, and the link opens nothing until it is restored.
     action('POST', '/archive', nothing, async ({ retrospective }) => {
       await db
         .update(retrospectives)
         .set({ archivedAt: new Date() })
         .where(eq(retrospectives.id, retrospective.id));
+      await removeMeetingGuests('retrospective', retrospective.id);
       await emit(retrospective.organizationId, 'meeting.archived', () =>
         meetingPayload(retrospective.organizationId, 'retrospective', retrospective.id),
       );
@@ -755,6 +813,34 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       pubsub.publish(channelFor(organizationId, retrospective.id), 'deleted');
       return reply.code(204).send();
     });
+
+    // The guest link, as planning poker's. Whoever started the retrospective,
+    // an owner or an admin can turn it on, replace it or turn it off.
+    // Replacing or turning it off removes the guests who joined by it, and the
+    // change tells their connections to close. Guests write when everyone else
+    // does, so there is no link while the retrospective is async.
+    const requireGuestManager = (retrospective: Retrospective, userId: string, role: string) => {
+      if (!canDelete(retrospective, userId, role)) {
+        fail(403, 'Only whoever started the retrospective, an owner or an admin can do that.');
+      }
+    };
+
+    action('POST', '/guest-link', guestLinkSchema, async ({ retrospective, body, userId, role }) => {
+      requireGuestManager(retrospective, userId, role);
+      if (isAsyncOpen(retrospective)) fail(409, 'Guests cannot join while a retrospective is async.');
+      await turnOnGuestLink('retrospective', retrospective, body.expiresInDays);
+    });
+
+    action(
+      'DELETE',
+      '/guest-link',
+      nothing,
+      async ({ retrospective, userId, role }) => {
+        requireGuestManager(retrospective, userId, role);
+        await turnOffGuestLink('retrospective', retrospective.id);
+      },
+      { whileArchived: true },
+    );
 
     /**
      * Votes on something that is no longer there: a group that was emptied, or a
@@ -865,57 +951,79 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .where(eq(retrospectives.id, retrospective.id));
     });
 
-    action('POST', '/cards', addRetroCardSchema, async ({ retrospective, body, userId }) => {
-      requirePhase(retrospective, 'write');
-      requireWriting(retrospective);
-      if (!retrospective.columns.some((column) => column.key === body.column)) {
-        fail(400, 'That column is not on this retrospective.');
-      }
-      await db.insert(retrospectiveCards).values({
-        organizationId: retrospective.organizationId,
-        retrospectiveId: retrospective.id,
-        column: body.column,
-        text: body.text,
-        authorId: userId,
-      });
-    });
+    /** The cards written by this person: a member, or a guest. */
+    const writtenBy = (userId: string, guest: boolean) =>
+      guest ? eq(retrospectiveCards.guestAuthorId, userId) : eq(retrospectiveCards.authorId, userId);
+
+    action(
+      'POST',
+      '/cards',
+      addRetroCardSchema,
+      async ({ retrospective, body, userId, guest }) => {
+        requirePhase(retrospective, 'write');
+        requireWriting(retrospective);
+        if (!retrospective.columns.some((column) => column.key === body.column)) {
+          fail(400, 'That column is not on this retrospective.');
+        }
+        await db.insert(retrospectiveCards).values({
+          organizationId: retrospective.organizationId,
+          retrospectiveId: retrospective.id,
+          column: body.column,
+          text: body.text,
+          ...(guest ? { guestAuthorId: userId } : { authorId: userId }),
+        });
+      },
+      { guestsAllowed: true },
+    );
 
     // You can take back your own cards while writing, and nobody else's.
-    action('DELETE', '/cards/:itemId', nothing, async ({ retrospective, itemId, userId }) => {
-      requirePhase(retrospective, 'write');
-      requireWriting(retrospective);
-      if (!isUuid(itemId)) fail(404, 'Card not found.');
-      await db
-        .delete(retrospectiveCards)
-        .where(
-          and(
-            eq(retrospectiveCards.id, itemId),
-            eq(retrospectiveCards.retrospectiveId, retrospective.id),
-            eq(retrospectiveCards.authorId, userId),
-          ),
-        );
-      // After going back to writing, the card may have been the last in its group.
-      await dropEmptyGroups(retrospective);
-    });
+    action(
+      'DELETE',
+      '/cards/:itemId',
+      nothing,
+      async ({ retrospective, itemId, userId, guest }) => {
+        requirePhase(retrospective, 'write');
+        requireWriting(retrospective);
+        if (!isUuid(itemId)) fail(404, 'Card not found.');
+        await db
+          .delete(retrospectiveCards)
+          .where(
+            and(
+              eq(retrospectiveCards.id, itemId),
+              eq(retrospectiveCards.retrospectiveId, retrospective.id),
+              writtenBy(userId, guest),
+            ),
+          );
+        // After going back to writing, the card may have been the last in its group.
+        await dropEmptyGroups(retrospective);
+      },
+      { guestsAllowed: true },
+    );
 
     // You can change the text of your own cards while writing, and nobody else's.
-    action('POST', '/cards/:itemId/text', editRetroCardSchema, async ({ retrospective, body, itemId, userId }) => {
-      requirePhase(retrospective, 'write');
-      requireWriting(retrospective);
-      if (!isUuid(itemId)) fail(404, 'Card not found.');
-      const [edited] = await db
-        .update(retrospectiveCards)
-        .set({ text: body.text })
-        .where(
-          and(
-            eq(retrospectiveCards.id, itemId),
-            eq(retrospectiveCards.retrospectiveId, retrospective.id),
-            eq(retrospectiveCards.authorId, userId),
-          ),
-        )
-        .returning({ id: retrospectiveCards.id });
-      if (!edited) fail(404, 'Card not found.');
-    });
+    action(
+      'POST',
+      '/cards/:itemId/text',
+      editRetroCardSchema,
+      async ({ retrospective, body, itemId, userId, guest }) => {
+        requirePhase(retrospective, 'write');
+        requireWriting(retrospective);
+        if (!isUuid(itemId)) fail(404, 'Card not found.');
+        const [edited] = await db
+          .update(retrospectiveCards)
+          .set({ text: body.text })
+          .where(
+            and(
+              eq(retrospectiveCards.id, itemId),
+              eq(retrospectiveCards.retrospectiveId, retrospective.id),
+              writtenBy(userId, guest),
+            ),
+          )
+          .returning({ id: retrospectiveCards.id });
+        if (!edited) fail(404, 'Card not found.');
+      },
+      { guestsAllowed: true },
+    );
 
     /** A card in the retrospective, or a 404. */
     async function cardIn(retrospective: Retrospective, cardId: string) {
@@ -966,19 +1074,26 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     // Starts a group with a card in it. The card's move is the only way into a
     // group, so a group is never empty for longer than it takes to move out of it.
-    action('POST', '/groups', createRetroGroupSchema, async ({ retrospective, body }) => {
-      requirePhase(retrospective, 'group');
-      const card = await cardIn(retrospective, body.cardId);
-      const [group] = await db
-        .insert(retrospectiveGroups)
-        .values({ organizationId: retrospective.organizationId, retrospectiveId: retrospective.id })
-        .returning({ id: retrospectiveGroups.id });
-      await db
-        .update(retrospectiveCards)
-        .set({ groupId: group!.id })
-        .where(eq(retrospectiveCards.id, card.id));
-      await dropEmptyGroups(retrospective);
-    });
+    // Grouping is everyone's, guests' too.
+    action(
+      'POST',
+      '/groups',
+      createRetroGroupSchema,
+      async ({ retrospective, body }) => {
+        requirePhase(retrospective, 'group');
+        const card = await cardIn(retrospective, body.cardId);
+        const [group] = await db
+          .insert(retrospectiveGroups)
+          .values({ organizationId: retrospective.organizationId, retrospectiveId: retrospective.id })
+          .returning({ id: retrospectiveGroups.id });
+        await db
+          .update(retrospectiveCards)
+          .set({ groupId: group!.id })
+          .where(eq(retrospectiveCards.id, card.id));
+        await dropEmptyGroups(retrospective);
+      },
+      { guestsAllowed: true },
+    );
 
     action(
       'POST',
@@ -994,6 +1109,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           .where(eq(retrospectiveCards.id, card.id));
         await dropEmptyGroups(retrospective);
       },
+      { guestsAllowed: true },
     );
 
     // A group can be given a title (or have it cleared) from the moment the cards are revealed.
@@ -1009,78 +1125,82 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           .set({ title: body.title })
           .where(eq(retrospectiveGroups.id, group.id));
       },
+      { guestsAllowed: true },
     );
 
     // Sets how many of your votes are on a card or group. Cards inside a group
     // are voted on through the group. Your votes are counted under a lock on
     // the retrospective, so two requests at once cannot spend more than you have.
-    action('POST', '/vote', retroVoteSchema, async ({ retrospective, body, userId }) => {
-      requirePhase(retrospective, 'vote');
-      await db.transaction(async (tx) => {
-        await tx
-          .select({ id: retrospectives.id })
-          .from(retrospectives)
-          .where(eq(retrospectives.id, retrospective.id))
-          .for('update');
+    // A guest has as many votes as a member.
+    action(
+      'POST',
+      '/vote',
+      retroVoteSchema,
+      async ({ retrospective, body, userId, guest }) => {
+        const voter = guest ? retrospectiveVotes.guestId : retrospectiveVotes.userId;
+        requirePhase(retrospective, 'vote');
+        await db.transaction(async (tx) => {
+          await tx
+            .select({ id: retrospectives.id })
+            .from(retrospectives)
+            .where(eq(retrospectives.id, retrospective.id))
+            .for('update');
 
-        const [group] = await tx
-          .select({ id: retrospectiveGroups.id })
-          .from(retrospectiveGroups)
-          .where(
-            and(
-              eq(retrospectiveGroups.id, body.targetId),
-              eq(retrospectiveGroups.retrospectiveId, retrospective.id),
-            ),
-          );
-        if (!group) {
-          const [card] = await tx
-            .select({ id: retrospectiveCards.id })
-            .from(retrospectiveCards)
+          const [group] = await tx
+            .select({ id: retrospectiveGroups.id })
+            .from(retrospectiveGroups)
             .where(
               and(
-                eq(retrospectiveCards.id, body.targetId),
-                eq(retrospectiveCards.retrospectiveId, retrospective.id),
-                isNull(retrospectiveCards.groupId),
+                eq(retrospectiveGroups.id, body.targetId),
+                eq(retrospectiveGroups.retrospectiveId, retrospective.id),
               ),
             );
-          if (!card) fail(404, 'There is nothing to vote on there.');
-        }
+          if (!group) {
+            const [card] = await tx
+              .select({ id: retrospectiveCards.id })
+              .from(retrospectiveCards)
+              .where(
+                and(
+                  eq(retrospectiveCards.id, body.targetId),
+                  eq(retrospectiveCards.retrospectiveId, retrospective.id),
+                  isNull(retrospectiveCards.groupId),
+                ),
+              );
+            if (!card) fail(404, 'There is nothing to vote on there.');
+          }
 
-        const mine = await tx
-          .select({ targetId: retrospectiveVotes.targetId, count: retrospectiveVotes.count })
-          .from(retrospectiveVotes)
-          .where(
-            and(
-              eq(retrospectiveVotes.retrospectiveId, retrospective.id),
-              eq(retrospectiveVotes.userId, userId),
-            ),
+          const mine = await tx
+            .select({ targetId: retrospectiveVotes.targetId, count: retrospectiveVotes.count })
+            .from(retrospectiveVotes)
+            .where(and(eq(retrospectiveVotes.retrospectiveId, retrospective.id), eq(voter, userId)));
+          const elsewhere = mine
+            .filter((vote) => vote.targetId !== body.targetId)
+            .reduce((sum, vote) => sum + vote.count, 0);
+          if (elsewhere + body.count > retrospective.votesPerPerson) {
+            fail(409, `You only have ${retrospective.votesPerPerson} votes.`);
+          }
+
+          const same = and(
+            eq(retrospectiveVotes.retrospectiveId, retrospective.id),
+            eq(voter, userId),
+            eq(retrospectiveVotes.targetId, body.targetId),
           );
-        const elsewhere = mine
-          .filter((vote) => vote.targetId !== body.targetId)
-          .reduce((sum, vote) => sum + vote.count, 0);
-        if (elsewhere + body.count > retrospective.votesPerPerson) {
-          fail(409, `You only have ${retrospective.votesPerPerson} votes.`);
-        }
-
-        const same = and(
-          eq(retrospectiveVotes.retrospectiveId, retrospective.id),
-          eq(retrospectiveVotes.userId, userId),
-          eq(retrospectiveVotes.targetId, body.targetId),
-        );
-        if (body.count === 0) await tx.delete(retrospectiveVotes).where(same);
-        else if (mine.some((vote) => vote.targetId === body.targetId)) {
-          await tx.update(retrospectiveVotes).set({ count: body.count }).where(same);
-        } else {
-          await tx.insert(retrospectiveVotes).values({
-            organizationId: retrospective.organizationId,
-            retrospectiveId: retrospective.id,
-            userId,
-            targetId: body.targetId,
-            count: body.count,
-          });
-        }
-      });
-    });
+          if (body.count === 0) await tx.delete(retrospectiveVotes).where(same);
+          else if (mine.some((vote) => vote.targetId === body.targetId)) {
+            await tx.update(retrospectiveVotes).set({ count: body.count }).where(same);
+          } else {
+            await tx.insert(retrospectiveVotes).values({
+              organizationId: retrospective.organizationId,
+              retrospectiveId: retrospective.id,
+              ...(guest ? { guestId: userId } : { userId }),
+              targetId: body.targetId,
+              count: body.count,
+            });
+          }
+        });
+      },
+      { guestsAllowed: true },
+    );
 
     action('POST', '/actions', addRetroActionSchema, async ({ retrospective, body }) => {
       requirePhase(retrospective, 'discuss');
@@ -1405,12 +1525,18 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     app.get<{ Params: { id: string } }>(
       '/ws/retrospectives/:id',
-      { websocket: true },
+      { websocket: true, config: { guestsAllowed: true } satisfies GuestsConfig },
       (socket, request) => {
-        const { user, organizationId } = request.org!;
+        const viewer = viewerOf(request);
+        const { organizationId } = viewer;
         const id = request.params.id;
+        // A guest never joins the channel of any retrospective but their own.
+        if (viewer.guestOf !== null && viewer.guestOf !== id) {
+          setImmediate(() => socket.terminate());
+          return;
+        }
         const channel = channelFor(organizationId, id);
-        if (!admitConnection(socket, request, channel, user.id)) return;
+        if (!admitConnection(socket, request, channel, viewer.id)) return;
 
         // Sends are queued so that an older snapshot can never arrive after a
         // newer one. The state is loaded per person because each sees their own
@@ -1425,7 +1551,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
                 socket.close(SESSION_DELETED_CLOSE_CODE, 'The retrospective was deleted.');
                 return;
               }
-              const state = await loadState(organizationId, id, user.id);
+              const state = await loadState(viewer, id);
               if (state) socket.send(JSON.stringify(state));
               else socket.terminate();
             })
@@ -1435,11 +1561,16 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         // Ping the connection so one that silently died is dropped from presence.
         keepAlive(socket);
         const unsubscribe = pubsub.subscribe(channel, sendState);
-        const leave = presence.join(channel, { userId: user.id, name: user.name });
+        const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
+        // A guest's time is up when their identity expires, even if nothing is sent.
+        const expiry = request.meetingGuest
+          ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
+          : undefined;
         // Reaches this connection too, which gives it its first snapshot.
         presenceChanged(pubsub, channel);
 
         socket.on('close', () => {
+          clearTimeout(expiry);
           unsubscribe();
           leave();
           presenceChanged(pubsub, channel);

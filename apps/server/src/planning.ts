@@ -88,6 +88,7 @@ import { summarise, summaryCsv } from './summary.ts';
 import { meetingDefaults } from './team-settings.ts';
 import { chosenTeam, teamFilter } from './teams.ts';
 import { emit, estimatePayload, meetingPayload } from './webhooks.ts';
+import { turnOffMeetingGuestLinks } from './guests.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -1494,6 +1495,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         .returning({ id: planningSessions.id });
       await db.delete(planningGuests).where(eq(planningGuests.organizationId, organizationId));
       for (const { id } of linked) pubsub.publish(channelFor(organizationId, id), 'changed');
+      await turnOffMeetingGuestLinks(organizationId, pubsub);
     }
     return reply.code(204).send();
   });

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, beforeEach, describe, test } from 'node:test';
-import type { GuestLinkInfo, PlanningState } from '@openscrum/shared';
+import type { GuestLinkInfo, MeetingGuestState, PlanningState } from '@openscrum/shared';
 import type { FastifyInstance } from 'fastify';
 import type { LimitSettings } from './rate-limits.ts';
 import {
@@ -70,7 +70,7 @@ for (const [edition, app] of [
       const { owner, id, link } = await guestInSession(app);
       const stranger = visitor(app);
       const info = (await stranger('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo;
-      assert.deepEqual(info, { sessionName: 'Sprint 12', organisationName: 'Acme', joined: null });
+      assert.deepEqual(info, { kind: 'planning', sessionName: 'Sprint 12', organisationName: 'Acme', joined: null });
       assert.equal((await joinLink(stranger, link, '  ')).statusCode, 400);
 
       const guest = visitor(app);
@@ -520,5 +520,176 @@ describe('how many places guests take', () => {
     // The real guests, elsewhere, still get in, and the same address can join another session.
     assert.equal((await joinFrom(app, '198.51.100.7', link)).statusCode, 200);
     assert.equal((await joinLink(visitor(app), other)).statusCode, 200);
+  });
+});
+
+// ── Retrospectives, refinement meetings and health checks ──────────────────
+
+/** Where each kind of meeting besides planning poker is started. */
+const meetingBases = {
+  retrospective: '/api/retrospectives',
+  refinement: '/api/refinements',
+  'health-check': '/api/health-checks',
+} as const;
+type MeetingKind = keyof typeof meetingBases;
+const meetingKinds = Object.keys(meetingBases) as MeetingKind[];
+
+/** Starts a meeting of `kind`, turns its guest link on, and gives back its id and link. */
+async function meetingWithGuestLink(owner: Visitor, kind: MeetingKind) {
+  const { id } = (await owner('POST', meetingBases[kind], { name: `A ${kind}` })).json();
+  assert.equal((await owner('POST', `${meetingBases[kind]}/${id}/guest-link`)).statusCode, 204);
+  const state = (await owner('GET', `${meetingBases[kind]}/${id}`)).json() as MeetingGuestState;
+  return { id: id as string, link: state.guestLink! };
+}
+
+const meetingGuestCount = async () =>
+  (
+    await db.execute(sql`select (
+      (select count(*) from retrospective_guests)
+      + (select count(*) from refinement_guests)
+      + (select count(*) from health_check_guests)
+    )::int as count`)
+  )[0]!.count as number;
+
+describe('guests in the other meetings', () => {
+  test('a guest link opens whichever kind of meeting it is for', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    for (const kind of meetingKinds) {
+      const { id, link } = await meetingWithGuestLink(owner, kind);
+      const guest = visitor(selfHosted);
+      const info = (await guest('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo;
+      assert.deepEqual(info, { kind, sessionName: `A ${kind}`, organisationName: 'Acme', joined: null });
+      assert.deepEqual((await joinLink(guest, link)).json(), { sessionId: id, kind });
+      assert.equal((await guest('GET', `${meetingBases[kind]}/${id}`)).statusCode, 200);
+    }
+    // A planning session's link says it is one.
+    const { link } = await sessionWithGuestLink(owner);
+    assert.equal(((await visitor(selfHosted)('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo).kind, 'planning');
+  });
+
+  test('a browser is a guest of one meeting at a time, whatever its kind', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const session = await sessionWithGuestLink(owner);
+    const retrospective = await meetingWithGuestLink(owner, 'retrospective');
+    const guest = visitor(selfHosted);
+    await joinLink(guest, session.link);
+    assert.equal((await guest('GET', `${sessions}/${session.id}`)).statusCode, 200);
+    // A planning guest is nobody to a retrospective, and the other way round.
+    assert.equal((await guest('GET', `/api/retrospectives/${retrospective.id}`)).statusCode, 401);
+    await joinLink(guest, retrospective.link);
+    assert.equal((await guest('GET', `/api/retrospectives/${retrospective.id}`)).statusCode, 200);
+    assert.equal((await guest('GET', `${sessions}/${session.id}`)).statusCode, 401);
+    assert.equal((await guest('GET', `/api/refinements/${retrospective.id}`)).statusCode, 401);
+  });
+
+  test('turning guest links off for the organisation turns off every meeting’s, and on again brings none back', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const linked = [];
+    for (const kind of meetingKinds) {
+      const { id, link } = await meetingWithGuestLink(owner, kind);
+      const guest = visitor(selfHosted);
+      assert.equal((await joinLink(guest, link)).statusCode, 200);
+      const path = `/ws/${meetingBases[kind].slice('/api/'.length)}/${id}`;
+      const socket = await guest.connect(path);
+      await socket.waitFor(() => true);
+      linked.push({ kind, id, link, guest, socket });
+    }
+    assert.equal(await meetingGuestCount(), 3);
+
+    assert.equal((await owner('PUT', '/api/planning/guest-links-allowed', { allowed: false })).statusCode, 204);
+    for (const { kind, id, link, guest, socket } of linked) {
+      await socket.closed;
+      assert.equal((await guest('GET', `${meetingBases[kind]}/${id}`)).statusCode, 401, kind);
+      assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404, kind);
+      const state = (await owner('GET', `${meetingBases[kind]}/${id}`)).json() as MeetingGuestState;
+      assert.equal(state.guestLinksAllowed, false, kind);
+      assert.equal(state.guestLink, null, kind);
+      assert.equal((await owner('POST', `${meetingBases[kind]}/${id}/guest-link`)).statusCode, 409, kind);
+    }
+    assert.equal(await meetingGuestCount(), 0);
+
+    // Allowing them again does not bring any link back, nor anyone who joined by one.
+    await owner('PUT', '/api/planning/guest-links-allowed', { allowed: true });
+    for (const { kind, id, link, guest } of linked) {
+      const state = (await owner('GET', `${meetingBases[kind]}/${id}`)).json() as MeetingGuestState;
+      assert.equal(state.guestLink, null, kind);
+      assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404, kind);
+      assert.equal((await guest('GET', `${meetingBases[kind]}/${id}`)).statusCode, 401, kind);
+      assert.equal((await owner('POST', `${meetingBases[kind]}/${id}/guest-link`)).statusCode, 204, kind);
+    }
+  });
+
+  test('turning guest links off for one organisation leaves another’s meetings alone', async () => {
+    const first = visitor(hosted);
+    await signUp(first, 'first@example.com');
+    await createOrganisation(first, 'Acme');
+    const kept = await meetingWithGuestLink(first, 'retrospective');
+
+    const second = visitor(hosted);
+    await signUp(second, 'second@example.com');
+    await createOrganisation(second, 'Globex');
+    await second('PUT', '/api/planning/guest-links-allowed', { allowed: false });
+    const state = (await first('GET', `/api/retrospectives/${kept.id}`)).json() as MeetingGuestState;
+    assert.equal(state.guestLink, kept.link);
+  });
+});
+
+describe('how many places guests take in the other meetings', () => {
+  const apps: FastifyInstance[] = [];
+  after(async () => {
+    await Promise.all(apps.map((app) => app.close()));
+  });
+  beforeEach(async () => {
+    await db.delete(rateLimitCounters);
+    await db.delete(rateLimits);
+  });
+
+  async function limitedApp(limits: LimitSettings) {
+    const app = await buildApp(createAuth({ multiTenant: true, limits: { rateLimits: true, ...limits } }), {
+      logger: false,
+    });
+    apps.push(app);
+    return app;
+  }
+
+  const joinFrom = (app: FastifyInstance, remoteAddress: string, link: string) =>
+    app.inject({ method: 'POST', url: `/api/guest/links/${link}/join`, remoteAddress, payload: { name: 'Remy' } });
+
+  test('joining is limited per address, for every kind of meeting', async () => {
+    const app = await limitedApp({ guestJoins: 2 });
+    const { owner } = await organisationWithMember(app);
+    const retrospective = await meetingWithGuestLink(owner, 'retrospective');
+    const refinement = await meetingWithGuestLink(owner, 'refinement');
+    const healthCheck = await meetingWithGuestLink(owner, 'health-check');
+    assert.equal((await joinLink(visitor(app), retrospective.link)).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), refinement.link)).statusCode, 200);
+    const refused = await joinLink(visitor(app), healthCheck.link);
+    assert.equal(refused.statusCode, 429);
+    assert.equal(refused.headers['retry-after'], '600');
+    assert.equal((await joinFrom(app, '198.51.100.7', healthCheck.link)).statusCode, 200);
+  });
+
+  test('one address can take only so many places in a meeting', async () => {
+    const app = await limitedApp({ guestsPerAddress: 2 });
+    const { owner } = await organisationWithMember(app);
+    const { link } = await meetingWithGuestLink(owner, 'retrospective');
+    const { link: other } = await meetingWithGuestLink(owner, 'health-check');
+    assert.equal((await joinLink(visitor(app), link, 'One')).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), link, 'Two')).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), link, 'Three')).statusCode, 429);
+    assert.equal(await meetingGuestCount(), 2);
+    assert.equal((await joinFrom(app, '198.51.100.7', link)).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), other)).statusCode, 200);
+  });
+
+  test('a browser that joins a meeting again keeps its place, under the name it gives now', async () => {
+    const { owner } = await organisationWithMember(hosted);
+    const { link } = await meetingWithGuestLink(owner, 'refinement');
+    const guest = visitor(hosted);
+    await joinLink(guest, link, 'Gwen');
+    assert.equal((await joinLink(guest, link, 'Gwendolyn')).statusCode, 200);
+    assert.equal(await meetingGuestCount(), 1);
+    const [row] = await db.execute(sql`select name from refinement_guests`);
+    assert.equal(row!.name, 'Gwendolyn');
   });
 });

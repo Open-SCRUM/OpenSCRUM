@@ -4,6 +4,7 @@ import {
   DEFAULT_HEALTH_AREAS,
   facilitatedSchema,
   facilitatorSchema,
+  guestLinkSchema,
   HEALTH_RATINGS,
   HEALTH_TRENDS,
   healthActionDoneSchema,
@@ -26,11 +27,24 @@ import {
   type HealthHistory,
   type HealthRating,
   type HealthTrend,
+  type MeetingGuestState,
 } from '@openscrum/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from './db/client.ts';
+import {
+  admitGuests,
+  guestReaches,
+  guestStateOf,
+  meetingChannel,
+  removeMeetingGuests,
+  turnOffGuestLink,
+  turnOnGuestLink,
+  viewerOf,
+  type GuestsConfig,
+  type Viewer,
+} from './guests.ts';
 import { fail } from './http.ts';
 import { checkMeetingQuota } from './quotas.ts';
 import { areaName, english, type SummaryTemplates } from './i18n/index.ts';
@@ -209,11 +223,13 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   app,
   { pubsub, presence },
 ) => {
-  // Everything here needs a signed-in member of an organisation.
-  app.addHook('preValidation', app.requireOrg);
+  // Everything here needs a signed-in member of an organisation, except the
+  // few routes marked `guestsAllowed`, which a guest of the health check may
+  // use too: seeing it, rating the areas, and writing the notes.
+  admitGuests(app, 'health-check');
 
   const channelFor = (organizationId: string, healthCheckId: string) =>
-    `org:${organizationId}:health-check:${healthCheckId}`;
+    meetingChannel('health-check', organizationId, healthCheckId);
 
   /** The health check and the user's role, if it is in this organisation and the user is still a member of it. */
   async function findHealthCheck(organizationId: string, id: string, userId: string) {
@@ -227,6 +243,21 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       )
       .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)));
     return row;
+  }
+
+  /**
+   * The health check, if the viewer may see it. A guest sees only the health
+   * check they joined, and only while they are still allowed in it. A guest
+   * has no role.
+   */
+  async function findHealthCheckFor(viewer: Viewer, id: string) {
+    if (viewer.guestOf === null) return findHealthCheck(viewer.organizationId, id, viewer.id);
+    if (!(await guestReaches('health-check', viewer, id))) return undefined;
+    const [healthCheck] = await db
+      .select()
+      .from(healthChecks)
+      .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, viewer.organizationId)));
+    return healthCheck && { healthCheck, role: '' };
   }
 
   const areasOf = (healthCheckId: string) =>
@@ -286,15 +317,20 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     return previous;
   }
 
-  /** What `viewerId` is allowed to see of the health check right now. */
+  /**
+   * What the viewer is allowed to see of the health check right now. A guest
+   * sees what a member does of this one health check, and nothing of the
+   * team's earlier ones.
+   */
   async function loadState(
-    organizationId: string,
+    viewer: Viewer,
     id: string,
-    viewerId: string,
-  ): Promise<HealthCheckState | undefined> {
-    const found = await findHealthCheck(organizationId, id, viewerId);
+  ): Promise<(HealthCheckState & MeetingGuestState) | undefined> {
+    const found = await findHealthCheckFor(viewer, id);
     if (!found) return undefined;
     const { healthCheck, role } = found;
+    const { organizationId, id: viewerId } = viewer;
+    const guest = viewer.guestOf !== null;
     const phase = healthCheck.phase as HealthCheckPhase;
     const revealed = phase === 'discuss';
 
@@ -308,14 +344,20 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       })
       .from(healthCheckVotes)
       .where(
-        and(eq(healthCheckVotes.healthCheckId, healthCheck.id), eq(healthCheckVotes.userId, viewerId)),
+        and(
+          eq(healthCheckVotes.healthCheckId, healthCheck.id),
+          eq(guest ? healthCheckVotes.guestId : healthCheckVotes.userId, viewerId),
+        ),
       );
+    // How many have voted, members and guests, and never who.
     const [{ voters = 0 } = {}] = await db
-      .select({ voters: sql<number>`count(distinct ${healthCheckVotes.userId})::int` })
+      .select({
+        voters: sql<number>`(count(distinct ${healthCheckVotes.userId}) + count(distinct ${healthCheckVotes.guestId}))::int`,
+      })
       .from(healthCheckVotes)
       .where(eq(healthCheckVotes.healthCheckId, healthCheck.id));
 
-    const previousCheck = revealed ? await previousOf(healthCheck) : undefined;
+    const previousCheck = revealed && !guest ? await previousOf(healthCheck) : undefined;
     const results = revealed
       ? await resultsOf(previousCheck ? [healthCheck.id, previousCheck.id] : [healthCheck.id])
       : new Map<string, HealthAreaResult>();
@@ -340,18 +382,20 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       };
     });
 
+    const participants = presence.list(channelFor(organizationId, healthCheck.id));
     return {
       id: healthCheck.id,
       name: healthCheck.name,
       teamId: healthCheck.teamId,
       archived: healthCheck.archivedAt !== null,
-      canDelete: canDelete(healthCheck, viewerId, role),
+      canDelete: !guest && canDelete(healthCheck, viewerId, role),
       facilitated: healthCheck.facilitated,
       facilitatorId: healthCheck.facilitatorId,
-      canFacilitate: canFacilitate(healthCheck, viewerId),
+      // A guest runs nothing: setting up, revealing, and the link are for members.
+      canFacilitate: !guest && canFacilitate(healthCheck, viewerId),
       canTakeOver: isAdmin(role) && healthCheck.facilitatorId !== viewerId,
-      canSetUp: canSetUp(healthCheck, viewerId, role),
-      participants: presence.list(channelFor(organizationId, healthCheck.id)),
+      canSetUp: !guest && canSetUp(healthCheck, viewerId, role),
+      participants,
       phase,
       voters,
       areas: revealed ? orderHealthAreas(states) : states,
@@ -364,6 +408,13 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         : null,
       currentAreaId: healthCheck.currentAreaId,
       actions: await actionsOf(healthCheck.id),
+      ...(await guestStateOf(
+        'health-check',
+        healthCheck,
+        viewer,
+        !guest && canDelete(healthCheck, viewerId, role),
+        participants.map((person) => person.userId),
+      )),
     };
   }
 
@@ -494,13 +545,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     return history;
   });
 
-  app.get<{ Params: { id: string } }>('/api/health-checks/:id', async (request) => {
-    const { user, organizationId } = request.org!;
-    return (
-      (await loadState(organizationId, request.params.id, user.id)) ??
-      fail(404, 'Health check not found.')
-    );
-  });
+  app.get<{ Params: { id: string } }>(
+    '/api/health-checks/:id',
+    { config: { guestsAllowed: true } satisfies GuestsConfig },
+    async (request) =>
+      (await loadState(viewerOf(request), request.params.id)) ?? fail(404, 'Health check not found.'),
+  );
 
   /**
    * Registers something people can do in a health check. It checks the health
@@ -509,6 +559,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
    * response. An archived health check is read-only, so actions are refused on
    * it unless they are marked `whileArchived`. In a facilitated one, actions
    * marked `facilitatorOnly` are refused for everyone but the facilitator.
+   * Only actions marked `guestsAllowed` can be used by a guest of the health check.
    */
   function action<Body>(
     method: 'POST' | 'DELETE',
@@ -517,24 +568,27 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     handler: (context: {
       healthCheck: HealthCheck;
       body: Body;
+      /** The member's user id, or for a guest their guest id. */
       userId: string;
+      /** Whether the person is a guest of the health check rather than a member. */
+      guest: boolean;
       role: string;
       itemId: string | undefined;
     }) => Promise<unknown>,
-    { whileArchived = false, facilitatorOnly = false } = {},
+    { whileArchived = false, facilitatorOnly = false, guestsAllowed = false } = {},
   ) {
     app.route<{ Params: { id: string; itemId?: string } }>({
       method,
       url: `/api/health-checks/:id${path}`,
+      config: { guestsAllowed } satisfies GuestsConfig,
       async handler(request, reply) {
-        const { user, organizationId } = request.org!;
+        const viewer = viewerOf(request);
         const { healthCheck, role } =
-          (await findHealthCheck(organizationId, request.params.id, user.id)) ??
-          fail(404, 'Health check not found.');
+          (await findHealthCheckFor(viewer, request.params.id)) ?? fail(404, 'Health check not found.');
         if (healthCheck.archivedAt && !whileArchived) {
           fail(409, 'This health check is archived. Restore it to make changes.');
         }
-        if (facilitatorOnly && !canFacilitate(healthCheck, user.id)) {
+        if (facilitatorOnly && !canFacilitate(healthCheck, viewer.id)) {
           fail(403, 'Only the host can do that.');
         }
         const body = schema.safeParse(request.body ?? {});
@@ -543,11 +597,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         const result = await handler({
           healthCheck,
           body: body.data,
-          userId: user.id,
+          userId: viewer.id,
+          guest: viewer.guestOf !== null,
           role,
           itemId: request.params.itemId,
         });
-        pubsub.publish(channelFor(organizationId, healthCheck.id), 'changed');
+        pubsub.publish(channelFor(viewer.organizationId, healthCheck.id), 'changed');
         return result === undefined ? reply.code(204).send() : result;
       },
     });
@@ -597,11 +652,15 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .where(eq(healthChecks.id, healthCheck.id));
   });
 
+  // An archived health check is read-only, so its guests have nothing left to
+  // do: they are removed, and the link opens nothing until it is restored.
+  // Their votes stay, with nobody's name on them.
   action('POST', '/archive', nothing, async ({ healthCheck }) => {
     await db
       .update(healthChecks)
       .set({ archivedAt: new Date() })
       .where(eq(healthChecks.id, healthCheck.id));
+    await removeMeetingGuests('health-check', healthCheck.id);
     await emit(healthCheck.organizationId, 'meeting.archived', () =>
       meetingPayload(healthCheck.organizationId, 'health_check', healthCheck.id),
     );
@@ -634,6 +693,32 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     pubsub.publish(channelFor(organizationId, healthCheck.id), 'deleted');
     return reply.code(204).send();
   });
+
+  // The guest link, as planning poker's. Whoever started the health check, an
+  // owner or an admin can turn it on, replace it or turn it off. Replacing or
+  // turning it off removes the guests who joined by it, and the change tells
+  // their connections to close.
+  const requireGuestManager = (healthCheck: HealthCheck, userId: string, role: string) => {
+    if (!canDelete(healthCheck, userId, role)) {
+      fail(403, 'Only whoever started the health check, an owner or an admin can do that.');
+    }
+  };
+
+  action('POST', '/guest-link', guestLinkSchema, async ({ healthCheck, body, userId, role }) => {
+    requireGuestManager(healthCheck, userId, role);
+    await turnOnGuestLink('health-check', healthCheck, body.expiresInDays);
+  });
+
+  action(
+    'DELETE',
+    '/guest-link',
+    nothing,
+    async ({ healthCheck, userId, role }) => {
+      requireGuestManager(healthCheck, userId, role);
+      await turnOffGuestLink('health-check', healthCheck.id);
+    },
+    { whileArchived: true },
+  );
 
   /** The health check must be in this step to do what is asked. */
   function requirePhase(healthCheck: HealthCheck, phase: HealthCheckPhase, message: string) {
@@ -693,24 +778,33 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     await db.update(healthChecks).set({ phase: 'voting' }).where(eq(healthChecks.id, healthCheck.id));
   });
 
-  action('POST', '/votes', healthVoteSchema, async ({ healthCheck, body, userId }) => {
-    requirePhase(healthCheck, 'voting', 'Votes can only be cast while voting is open.');
-    const area = await areaIn(healthCheck, body.areaId);
-    await db
-      .insert(healthCheckVotes)
-      .values({
-        organizationId: healthCheck.organizationId,
-        healthCheckId: healthCheck.id,
-        areaId: area.id,
-        userId,
-        rating: body.rating,
-        trend: body.trend ?? null,
-      })
-      .onConflictDoUpdate({
-        target: [healthCheckVotes.areaId, healthCheckVotes.userId],
-        set: { rating: body.rating, trend: body.trend ?? null },
-      });
-  });
+  // A guest votes as a member does, and as secretly.
+  action(
+    'POST',
+    '/votes',
+    healthVoteSchema,
+    async ({ healthCheck, body, userId, guest }) => {
+      requirePhase(healthCheck, 'voting', 'Votes can only be cast while voting is open.');
+      const area = await areaIn(healthCheck, body.areaId);
+      await db
+        .insert(healthCheckVotes)
+        .values({
+          organizationId: healthCheck.organizationId,
+          healthCheckId: healthCheck.id,
+          areaId: area.id,
+          ...(guest ? { guestId: userId } : { userId }),
+          rating: body.rating,
+          trend: body.trend ?? null,
+        })
+        .onConflictDoUpdate({
+          target: guest
+            ? [healthCheckVotes.areaId, healthCheckVotes.guestId]
+            : [healthCheckVotes.areaId, healthCheckVotes.userId],
+          set: { rating: body.rating, trend: body.trend ?? null },
+        });
+    },
+    { guestsAllowed: true },
+  );
 
   // Anyone can reveal the votes, or only the facilitator in a facilitated
   // health check. The areas then start from the one that most needs discussing.
@@ -748,14 +842,20 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     { facilitatorOnly: true },
   );
 
-  action('POST', '/areas/:itemId/notes', healthNotesSchema, async ({ healthCheck, itemId, body }) => {
-    requirePhase(healthCheck, 'discuss', 'Notes can be written once the votes are revealed.');
-    const area = await areaIn(healthCheck, itemId);
-    await db
-      .update(healthCheckAreas)
-      .set({ notes: body.notes })
-      .where(eq(healthCheckAreas.id, area.id));
-  });
+  action(
+    'POST',
+    '/areas/:itemId/notes',
+    healthNotesSchema,
+    async ({ healthCheck, itemId, body }) => {
+      requirePhase(healthCheck, 'discuss', 'Notes can be written once the votes are revealed.');
+      const area = await areaIn(healthCheck, itemId);
+      await db
+        .update(healthCheckAreas)
+        .set({ notes: body.notes })
+        .where(eq(healthCheckAreas.id, area.id));
+    },
+    { guestsAllowed: true },
+  );
 
   /** The person must be in the organisation to own an action item. */
   async function requireMember(organizationId: string, userId: string) {
@@ -853,7 +953,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     if (healthCheck.phase !== 'discuss') {
       fail(409, 'The summary is available once the votes are revealed.');
     }
-    const state = (await loadState(organizationId, id, userId))!;
+    const state = (await loadState({ id: userId, name: '', organizationId, guestOf: null }, id))!;
     const input: HealthSummaryInput = {
       name: state.name,
       previousName: state.previousCheck?.name ?? null,
@@ -902,12 +1002,18 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
 
   app.get<{ Params: { id: string } }>(
     '/ws/health-checks/:id',
-    { websocket: true },
+    { websocket: true, config: { guestsAllowed: true } satisfies GuestsConfig },
     (socket, request) => {
-      const { user, organizationId } = request.org!;
+      const viewer = viewerOf(request);
+      const { organizationId } = viewer;
       const id = request.params.id;
+      // A guest never joins the channel of any health check but their own.
+      if (viewer.guestOf !== null && viewer.guestOf !== id) {
+        setImmediate(() => socket.terminate());
+        return;
+      }
       const channel = channelFor(organizationId, id);
-      if (!admitConnection(socket, request, channel, user.id)) return;
+      if (!admitConnection(socket, request, channel, viewer.id)) return;
 
       // Sends are queued so that an older snapshot can never arrive after a
       // newer one. The state is loaded per person because each sees their own
@@ -922,7 +1028,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
               socket.close(SESSION_DELETED_CLOSE_CODE, 'The health check was deleted.');
               return;
             }
-            const state = await loadState(organizationId, id, user.id);
+            const state = await loadState(viewer, id);
             if (state) socket.send(JSON.stringify(state));
             else socket.terminate();
           })
@@ -932,11 +1038,16 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       // Ping the connection so one that silently died is dropped from presence.
       keepAlive(socket);
       const unsubscribe = pubsub.subscribe(channel, sendState);
-      const leave = presence.join(channel, { userId: user.id, name: user.name });
+      const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
+      // A guest's time is up when their identity expires, even if nothing is sent.
+      const expiry = request.meetingGuest
+        ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
+        : undefined;
       // Reaches this connection too, which gives it its first snapshot.
       presenceChanged(pubsub, channel);
 
       socket.on('close', () => {
+        clearTimeout(expiry);
         unsubscribe();
         leave();
         presenceChanged(pubsub, channel);
