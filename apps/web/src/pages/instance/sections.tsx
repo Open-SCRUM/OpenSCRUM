@@ -120,6 +120,7 @@ export function SettingsForm({
     const removing = draft[key] === null;
     const shared = {
       id: key,
+      'aria-describedby': hint ? `${key}-hint` : undefined,
       className: 'min-w-0 flex-1',
       autoComplete: 'off',
       value: removing ? '' : (draft[key] ?? (secret ? '' : (state.value ?? ''))),
@@ -156,7 +157,11 @@ export function SettingsForm({
             </Button>
           )}
         </div>
-        {hint && <p className="text-sm text-muted-foreground">{hint}</p>}
+        {hint && (
+          <p id={`${key}-hint`} className="text-sm text-muted-foreground">
+            {hint}
+          </p>
+        )}
       </div>
     );
   };

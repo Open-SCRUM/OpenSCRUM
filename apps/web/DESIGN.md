@@ -6,6 +6,7 @@ colors:
   panel: "oklch(0.205 0.009 265)"
   raised: "oklch(0.24 0.011 265)"
   hairline: "oklch(0.29 0.013 265)"
+  field-edge: "oklch(0.55 0.013 265)"
   fg-muted: "oklch(0.68 0.014 265)"
   fg-secondary: "oklch(0.8 0.01 265)"
   fg: "oklch(0.94 0.005 265)"
@@ -271,6 +272,7 @@ Six neutral hues, `column-1` to `column-6`, for a retrospective board's columns 
 - **Secondary Ink** (fg-secondary): descriptions, ghost buttons, inactive navigation.
 - **Ink** (fg): primary text.
 - **Field** (`--field`): where text is typed; ground in the dark theme (a well), panel (white) in the light one.
+- **Field Edge** (`field-edge`): the border of a text field, select or date input, the one thing that shows where a field is, so it is 3:1 or more on every surface (WCAG 1.4.11): `oklch(0.55 0.013 265)` dark, `oklch(0.6 0.013 265)` light. It is the one line that is not a hairline; a disabled field goes back to the hairline.
 - **Scrim**: ground at 72% (dark) or ink at 32% (light) behind dialogs and sheets.
 
 Light theme ramp, for reference: ground `oklch(0.982 0.002 265)`, panel `oklch(1 0 0)`, raised `oklch(0.958 0.004 265)`, hairline `oklch(0.905 0.006 265)`, fg-muted `oklch(0.5 0.014 265)`, fg-secondary `oklch(0.4 0.014 265)`, fg `oklch(0.2 0.012 265)`. The light meeting text tints sit at lightness 0.47 to 0.49 (health check `oklch(0.47 0.2 325)`); the light column marks at 0.56 and their text at 0.48; the light state text colours are success `oklch(0.46 0.12 155)`, warning `oklch(0.5 0.12 70)`, danger `oklch(0.5 0.19 27)`.
@@ -365,7 +367,7 @@ Quiet, compact and exact.
 - **Internal Padding:** 16px (12px for `sm`, 24px on the sign-in card).
 
 ### Inputs / Fields
-- **Style:** 32px (40px on touch), 6px corners, hairline border on `field`, 10px horizontal padding.
+- **Style:** 32px (40px on touch), 6px corners, `field-edge` border on `field`, 10px horizontal padding.
 - **Focus:** border and a 1px outline both turn to the ring colour.
 - **Error:** border and outline turn `danger-text`.
 - **Checkbox:** 16px, 4px corners, `fg-muted` border; checked fills with the accent and its ink; its hit area is padded out to 40px on touch.
@@ -417,7 +419,10 @@ After a reveal, the verdict leads: a large card in the meeting hue holding the s
 A per-device mode, toggled by Present in the meeting bar (and remembered on that device only; nobody else is told). The same page scales up for a shared screen: story title at 3rem (3.75rem at xl), verdict at 3.75rem with a 160×112px verdict card, revealed cards 144×96px, participant tiles with 56px avatars, 48px action buttons with 16px text, a 12px progress bar. The presenter's own deck and votes, story details and keyboard hints are removed. Escape leaves it, unless it is closing a menu, dialog, popover or sheet first, or the person is typing.
 
 ### Keyboard Shortcuts
-Single keys act on the meeting page: 1 to 9 pick the first nine cards, ? picks ?, C the break card, R reveals votes. A shortcut does nothing while typing in a field, while a menu, dialog, popover or sheet is open, on key repeat, or with Ctrl, Alt or Cmd held; Shift is allowed. Every shortcut is exposed through `aria-keyshortcuts`; visible hints are `<kbd>` marks shown only at `lg` with a fine pointer and never on the shared screen.
+Single keys act on the meeting page: 1 to 9 pick the first nine cards, ? picks ?, C the break card, R reveals votes. A shortcut does nothing while typing in a field, while a menu, dialog, popover or sheet is open, on key repeat, or with Ctrl, Alt or Cmd held; Shift is allowed. Every shortcut is exposed through `aria-keyshortcuts`; visible hints are `<kbd>` marks shown only at `lg` with a fine pointer and never on the shared screen. Anyone can turn single-key shortcuts off on the Account page (WCAG 2.1.4), remembered in that browser; then no key acts, and the hints and `aria-keyshortcuts` go too.
+
+### Skip Link
+The first Tab stop on every page in the shell is "Skip to content", hidden until it has focus and then shown at the top left as a panel chip. It moves focus to `main`. The sticky header reserves its height with `scroll-padding-top`, so nothing that gets focus is scrolled in under it.
 
 ### Overlays
 Dialogs: panel, hairline, 8px corners, 20px padding, overlay shadow, max 28rem, fading and scaling from 0.98 over 150ms over the scrim. The story sheet slides in from the left over 200ms on ground, up to 24rem wide, with a 48px titled header.

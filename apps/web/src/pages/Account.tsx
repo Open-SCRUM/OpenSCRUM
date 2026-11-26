@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -22,6 +23,7 @@ import { authClient } from '../auth-client.ts';
 import { SourceLink } from '../components/SourceLink.tsx';
 import { isLocale, localeNames, localesToReview, useLocale } from '../i18n/index.ts';
 import { setTheme, useTheme } from '../theme.ts';
+import { setShortcutsOn, useShortcutsOn } from './meeting/shortcuts.ts';
 import { AuthPage, Button, ErrorMessage, PageHeader, Section, Sections } from '../ui.tsx';
 import { ApiTokens } from './ApiTokens.tsx';
 
@@ -190,6 +192,24 @@ function Theme() {
 }
 
 /**
+ * Whether single keys act in meetings (see useShortcuts), which someone may
+ * need off (WCAG 2.1.4). Kept in this browser only, like the theme.
+ */
+function Shortcuts() {
+  const { t } = useTranslation('settings');
+  const on = useShortcutsOn();
+
+  return (
+    <Section title={t('shortcuts.title')} description={t('shortcuts.description')}>
+      <label className="flex cursor-pointer items-center gap-2 text-sm">
+        <Checkbox checked={on} onCheckedChange={(checked) => setShortcutsOn(checked === true)} />
+        <span>{t('shortcuts.label')}</span>
+      </label>
+    </Section>
+  );
+}
+
+/**
  * What someone can do with their own account: choose how OpenSCRUM looks and
  * speaks to them, download their data, leave an
  * organisation, or delete the account. Inside the app it fills the page; with
@@ -226,6 +246,8 @@ export function Account({ standalone = false }: { standalone?: boolean }) {
         <Language />
 
         <Theme />
+
+        <Shortcuts />
 
         <Section title={t('data.title')} description={t('data.description')}>
           <Button variant="outline" asChild>

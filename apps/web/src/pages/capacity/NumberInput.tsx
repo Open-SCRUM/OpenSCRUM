@@ -18,8 +18,11 @@ export function NumberInput({
   allowEmpty = false,
   className,
 }: {
-  /** Names the field for people who cannot see where it is. */
-  label: string;
+  /**
+   * Names the field for people who cannot see where it is. Left out inside a
+   * `<label>`, whose visible words name it instead (2.5.3).
+   */
+  label?: string;
   value: number | null;
   onCommit: (value: number | null) => void;
   min?: number;

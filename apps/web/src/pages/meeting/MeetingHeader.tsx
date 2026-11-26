@@ -49,7 +49,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api, errorMessage } from '../../api.ts';
 import { OrganisationContext } from '../../organisation.ts';
-import { ErrorMessage } from '../../ui.tsx';
+import { ErrorMessage, PageTitle } from '../../ui.tsx';
 import { MeetingFacilitator, useHost, type HostedMeeting } from './MeetingFacilitator.tsx';
 import { setPresenting, useLeavePresentingOnEscape, usePresenting } from './presenting.ts';
 import { LG, MD, SM, useMediaQuery } from './useMediaQuery.ts';
@@ -380,7 +380,12 @@ export function MeetingHeader({
       <MeetingBar
         type={type}
         crumbs={crumbs}
-        title={<h1 className="truncate text-sm font-semibold">{meeting.name}</h1>}
+        title={
+          <>
+            <PageTitle title={meeting.name} />
+            <h1 className="truncate text-sm font-semibold">{meeting.name}</h1>
+          </>
+        }
         status={status}
         actions={
           <>

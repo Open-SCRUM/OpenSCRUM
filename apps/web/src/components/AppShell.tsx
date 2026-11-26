@@ -256,19 +256,14 @@ function UserMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {/* Only the initials show, to leave the bar to the navigation; the
-            name is in the menu, and is what a screen reader announces. */}
-        <Button
-          variant="ghost"
-          className="-mr-1 shrink-0 px-1"
-          aria-label={t('userMenu.button', { name })}
-          title={name}
-        >
-          <span
-            aria-hidden
-            className="grid size-6 place-items-center rounded-full bg-hairline text-xs font-semibold text-fg"
-          >
+            name is in the menu. The button is named by what it shows, the
+            initials, followed by who it is for, so that speech control finds
+            it by the letters on it and a screen reader still says whose it is. */}
+        <Button variant="ghost" className="-mr-1 shrink-0 px-1" title={name}>
+          <span className="grid size-6 place-items-center rounded-full bg-hairline text-xs font-semibold text-fg">
             {initials(name)}
           </span>
+          <span className="sr-only">{t('userMenu.button', { name })}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -375,6 +370,27 @@ function SectionCrumb({ type }: { type: MeetingType }) {
  * takes its middle. A page there can also go full width: anything in it with
  * `data-layout="wide"` lifts the width limit, header included.
  */
+/**
+ * The first thing a keyboard reaches: a link past the header and navigation
+ * to the page itself (WCAG 2.4.1), out of sight until it has focus.
+ */
+function SkipLink() {
+  const { t } = useTranslation('shell');
+  return (
+    <a
+      href="#main"
+      // Focus moves without the hash going into the address, which pages such as Settings read.
+      onClick={(event) => {
+        event.preventDefault();
+        document.getElementById('main')?.focus();
+      }}
+      className="sr-only rounded-md border border-hairline bg-panel px-3 py-2 text-sm font-medium text-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+    >
+      {t('skipToContent')}
+    </a>
+  );
+}
+
 export function AppShell() {
   const { data: session } = authClient.useSession();
   const meeting = meetingOfPath(useLocation().pathname);
@@ -406,6 +422,7 @@ export function AppShell() {
       }}
     >
       <div className="group/shell min-h-svh">
+        <SkipLink />
         {meeting ? (
           <header
             data-meeting={meeting}
@@ -449,10 +466,12 @@ export function AppShell() {
         )}
         {/* Pages set their own vertical rhythm (see PageHeader and Sections). */}
         <main
+          id="main"
+          tabIndex={-1}
           className={
             meeting
-              ? 'mx-auto max-w-6xl px-4 pt-6 pb-20 group-has-data-[layout=wide]/shell:max-w-none'
-              : 'mx-auto max-w-6xl px-4 pt-8 pb-20 sm:pt-10'
+              ? 'mx-auto max-w-6xl px-4 pt-6 pb-20 outline-none group-has-data-[layout=wide]/shell:max-w-none'
+              : 'mx-auto max-w-6xl px-4 pt-8 pb-20 outline-none sm:pt-10'
           }
         >
           <MeetingBarSlot value={meetingBarSlot}>

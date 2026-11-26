@@ -49,7 +49,7 @@ import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-so
 import { cn } from '@/lib/utils';
 import { useFormat } from '../i18n';
 import { api, errorMessage } from '../api.ts';
-import { ConfirmButton, ErrorMessage, InlineForm } from '../ui.tsx';
+import { ConfirmButton, ErrorMessage, InlineForm, PageTitle } from '../ui.tsx';
 import { ImportStories } from './ImportStories.tsx';
 import { Observers } from './planning/Observers.tsx';
 import { BackToMeeting, MeetingLoading } from './meeting/MeetingHeader.tsx';
@@ -59,7 +59,7 @@ import { Sheet } from './meeting/Sheet.tsx';
 import { cardShape } from './meeting/stage/card.tsx';
 import { ParticipantTiles } from './meeting/stage/ParticipantTiles.tsx';
 import { progressCount, StageProgress } from './meeting/stage/StageProgress.tsx';
-import { cardKey, cardShortcuts, useShortcuts } from './meeting/shortcuts.ts';
+import { cardKey, cardShortcuts, useShortcuts, useShortcutsOn } from './meeting/shortcuts.ts';
 import { Timer } from './meeting/Timer.tsx';
 import { LG, useMediaQuery } from './meeting/useMediaQuery.ts';
 import { isContinuous, verdictOf, type Verdict } from './meeting/verdict.ts';
@@ -342,7 +342,7 @@ function EstimatePicker({
                 type="button"
                 className={cn(
                   cardShape,
-                  'figures h-10 min-w-10 px-2 text-base transition-colors duration-100 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  'figures h-10 min-w-10 px-2 text-base transition-colors duration-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                   choice === value
                     ? 'border-meeting bg-meeting text-on-fill'
                     : 'border-hairline bg-panel text-fg hover:border-fg-muted',
@@ -399,7 +399,9 @@ function CardPicker({
   onPick: (value: string) => void;
 }) {
   const { t } = useTranslation('planning');
-  const keys = cards.map(cardKey);
+  // Without shortcuts (turned off on the Account page) the cards have no keys to show.
+  const shortcuts = useShortcutsOn();
+  const keys = cards.map((card, index, deck) => (shortcuts ? cardKey(card, index, deck) : undefined));
   useShortcuts(cardShortcuts(cards, onPick));
   return (
     <div
@@ -412,14 +414,17 @@ function CardPicker({
           key={card}
           className={cn(
             cardShape,
-            'figures relative h-14 w-full transition-[translate,background-color,border-color,color] duration-150 ease-out outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-14 lg:w-full',
+            'figures relative h-14 w-full transition-[translate,background-color,border-color,color] duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-14 lg:w-full',
             cards.length > 14 ? 'sm:h-16 lg:h-20' : 'sm:h-20 lg:h-28',
             isLong(card) ? 'text-sm sm:text-base lg:text-xl' : 'text-lg sm:text-xl lg:text-2xl',
             value === card
               ? '-translate-y-1.5 border-meeting bg-meeting text-on-fill'
               : 'border-hairline bg-panel text-fg hover:-translate-y-0.5 hover:border-fg-muted',
           )}
-          aria-label={cardName(card, t)}
+          // A card is named by its face, which is what speech control users
+          // say (the key hint is hidden from that name). Only the break card,
+          // whose face is an icon, needs a name of its own.
+          aria-label={cardName(card, t) === card ? undefined : cardName(card, t)}
           aria-pressed={value === card}
           aria-keyshortcuts={keys[index] && keyName(keys[index])}
           onClick={() => onPick(card)}
@@ -466,11 +471,12 @@ function PresenterVote({
 }) {
   const { t } = useTranslation('planning');
   useShortcuts(voting ? cardShortcuts(cards, onPick) : {});
+  const shortcuts = useShortcutsOn();
   return (
     <p
       aria-live="polite"
       className={cn(
-        'mx-auto mt-6 flex h-10 w-fit items-center gap-2 rounded-md border px-4 text-base',
+        'mx-auto mt-6 flex min-h-10 w-fit items-center gap-2 rounded-md border px-4 py-1.5 text-base',
         voting && !voted ? 'border-dashed border-fg-muted text-fg-muted' : 'border-hairline bg-panel text-fg-secondary',
       )}
     >
@@ -481,7 +487,9 @@ function PresenterVote({
           : t('observers.youWatch')
         : voted
           ? t('vote.presenterVoted')
-          : t('vote.presenterNotVoted')}
+          : shortcuts
+            ? t('vote.presenterNotVoted')
+            : t('vote.presenterNotVotedNoKeys')}
     </p>
   );
 }
@@ -498,17 +506,18 @@ function RevealButton({
 }) {
   const { t } = useTranslation('planning');
   useShortcuts({ r: () => !disabled && onReveal() });
+  const shortcuts = useShortcutsOn();
   return (
     <Button
       size="lg"
       className={cn(presenting && 'h-12 px-6 text-base')}
       disabled={disabled}
-      aria-keyshortcuts="R"
+      aria-keyshortcuts={shortcuts ? 'R' : undefined}
       onClick={onReveal}
     >
       {t('session.reveal')}
       {/* The shared screen is for the room, so it leaves the hint out. */}
-      {!presenting && (
+      {!presenting && shortcuts && (
         <kbd
           aria-hidden
           className="hidden h-5 min-w-5 place-items-center rounded-sm border border-current/40 px-1 text-xs font-normal opacity-80 lg:pointer-fine:grid"
@@ -619,7 +628,8 @@ function AsyncVoting({
             <ArrowRight />
           </Button>
         )}
-        {canVote && !next && (
+        {/* `next` leaves out this story, so it needs a vote too before every story has one. */}
+        {canVote && !next && myVote && (
           <p role="status" className="text-sm text-muted-foreground">
             {t('async.allVoted')}
           </p>
@@ -843,6 +853,7 @@ export function PlanningSession({
   if (state === null) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <PageTitle title={t('session.notAvailable')} />
         <h1 className="text-2xl font-semibold tracking-tight">{t('session.notAvailable')}</h1>
         {inGuestPage ? (
           <p className="text-fg-secondary">
@@ -1024,8 +1035,9 @@ export function PlanningSession({
         <div className="flex items-baseline justify-between gap-4">
           {wide && (
             <h2 id="stories-heading" className="font-semibold">
-              {t('session.stories')}
-              <span className="figures ml-2 font-normal text-fg-muted">{state.stories.length}</span>
+              {/* The space keeps the count a word of its own when read out: "Stories 3". */}
+              {t('session.stories')}{' '}
+              <span className="figures ml-1 font-normal text-fg-muted">{state.stories.length}</span>
             </h2>
           )}
           {numeric && total > 0 && (
@@ -1212,7 +1224,7 @@ export function PlanningSession({
                 {asyncOpen || facilitating ? (
                   <button
                     className={cn(
-                      'block w-full rounded-sm text-left text-sm outline-none hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10',
+                      'block w-full rounded-sm text-left text-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-10',
                       here ? 'font-medium text-fg' : 'text-fg-secondary',
                     )}
                     aria-current={here}

@@ -102,8 +102,8 @@ export function Velocity({
         <div className="space-y-2">
           <label className="flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium">{t('velocity.typeLabel')}</span>
+            {/* Named by the words beside it, which are what is seen (2.5.3). */}
             <NumberInput
-              label={t('velocity.inputLabel')}
               className="w-28"
               value={state.manualVelocity}
               step={0.5}

@@ -233,7 +233,7 @@ export function Home() {
         {info && (
           <section aria-labelledby="live-heading" className="space-y-3">
             <h2 id="live-heading" className="flex items-baseline gap-2 font-semibold">
-              {t('live.heading')}
+              {t('live.heading')}{' '}
               {info.live.length > 0 && (
                 <span className="figures text-sm font-medium text-fg-muted">{info.live.length}</span>
               )}
@@ -281,7 +281,7 @@ export function Home() {
                       components={{
                         a: (
                           <Link
-                            className="text-brand-text underline-offset-4 hover:underline"
+                            className="text-brand-text underline underline-offset-4"
                             to="/settings#trackers"
                           />
                         ),

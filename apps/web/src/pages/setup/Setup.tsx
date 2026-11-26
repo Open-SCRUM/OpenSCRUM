@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { api } from '../../api.ts';
 import { authClient } from '../../auth-client.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import { Field, Form, Logo, NewPasswordField, newPasswordError } from '../../ui.tsx';
+import { Field, Form, Logo, NewPasswordField, newPasswordError, PageTitle } from '../../ui.tsx';
 import { AppSettings, EmailSection, PublicAddress } from '../instance/sections.tsx';
 import { checkYourEmail } from '../SignUp.tsx';
 import type { SetupState } from './useSetupOpen.ts';
@@ -46,6 +46,7 @@ function SetupPage({
       <Card className="w-full max-w-xl">
         <CardHeader>
           <p className="text-sm text-muted-foreground">{step}</p>
+          <PageTitle title={title} />
           <CardTitle>
             <h1>{title}</h1>
           </CardTitle>

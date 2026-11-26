@@ -56,6 +56,8 @@
   --color-fg: var(--fg);
   /* Where text is typed: a well in the dark theme, white in the light one. */
   --color-field: var(--field);
+  /* The edge of a field, which is what shows where it is: 3:1 or more on every surface. */
+  --color-field-edge: var(--field-edge);
 
   /* The organisation's accent. */
   --color-primary: var(--primary);
@@ -115,7 +117,7 @@
   --color-accent: var(--raised);
   --color-accent-foreground: var(--fg);
   --color-border: var(--hairline);
-  --color-input: var(--hairline);
+  --color-input: var(--field-edge);
   --color-ring: var(--ring);
   --color-destructive: var(--danger-text);
 
@@ -151,6 +153,8 @@
   --fg-secondary: oklch(0.4 0.014 265);
   --fg: oklch(0.2 0.012 265);
   --field: var(--panel);
+  /* A field's edge: 3.2:1 on raised, 3.5:1 on ground, 3.9:1 on panel (WCAG 1.4.11). */
+  --field-edge: oklch(0.6 0.013 265);
 
   /*
    * `--brand` is the organisation's accent colour, exactly as its owner or admin
@@ -268,6 +272,8 @@
   --fg-secondary: oklch(0.8 0.01 265);
   --fg: oklch(0.94 0.005 265);
   --field: var(--ground);
+  /* A field's edge: 3.4:1 on raised, 3.7:1 on panel, 3.9:1 on ground (WCAG 1.4.11). */
+  --field-edge: oklch(0.55 0.013 265);
 
   --primary: oklch(from var(--brand) clamp(0.6, l, 0.82) c h);
   /*
@@ -387,6 +393,9 @@
     scrollbar-color: var(--hairline) transparent;
     accent-color: var(--primary);
     caret-color: var(--brand-text);
+    /* Room for the sticky header (56px, or 48px in a meeting), so that
+       whatever gets focus is never scrolled in under it (WCAG 2.4.11). */
+    scroll-padding-top: 4.5rem;
   }
   body {
     @apply bg-ground text-fg;

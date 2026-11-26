@@ -25,7 +25,7 @@ import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-so
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, OrganisationContext } from '../../organisation.ts';
-import { Button, ConfirmButton, ErrorMessage, InlineForm } from '../../ui.tsx';
+import { Button, ConfirmButton, ErrorMessage, InlineForm, PageTitle } from '../../ui.tsx';
 import { ImportStories } from '../ImportStories.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
@@ -398,6 +398,7 @@ export function Refinement({
   if (state === null) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <PageTitle title={t('unavailable.title')} />
         <h1 className="text-2xl font-semibold tracking-tight">{t('unavailable.title')}</h1>
         {inGuestPage ? (
           <p className="text-muted-foreground">{t('guests.gone', { ns: 'meeting' })}</p>

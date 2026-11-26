@@ -186,7 +186,7 @@ export function Timer({
             <button
               type="button"
               className={cn(
-                'group/timer outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                'group/timer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 size === 'large' ? 'rounded-lg' : 'rounded-md',
               )}
             >

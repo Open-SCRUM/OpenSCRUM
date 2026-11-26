@@ -469,7 +469,7 @@ export function Settings() {
             <Trans
               t={t}
               i18nKey="page.personal"
-              components={{ a: <Link className="text-brand-text underline-offset-4 hover:underline" to="/account" /> }}
+              components={{ a: <Link className="text-brand-text underline underline-offset-4" to="/account" /> }}
             />
           </>
         }

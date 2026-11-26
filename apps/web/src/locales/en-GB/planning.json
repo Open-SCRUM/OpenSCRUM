@@ -229,6 +229,7 @@
     "pick": "Pick a card",
     "presenterVoted": "You’ve voted",
     "presenterNotVoted": "You haven’t voted · press a number",
+    "presenterNotVotedNoKeys": "You haven’t voted · keyboard shortcuts are off, so vote from another window or leave the presenter view",
     "yours": "Your vote"
   },
   "async": {

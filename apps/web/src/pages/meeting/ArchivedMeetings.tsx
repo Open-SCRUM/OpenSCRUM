@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { api, errorMessage } from '../../api.ts';
-import { ErrorMessage } from '../../ui.tsx';
+import { ErrorMessage, PageTitle } from '../../ui.tsx';
 import { useTeamLabel } from '../teams/TeamControls.tsx';
 import { useTeamFilter, useTeams } from '../teams/useTeams.ts';
 
@@ -82,6 +82,7 @@ export function ArchivedMeetings({
             {backLabel}
           </Link>
         </Button>
+        <PageTitle title={narrowedTo ? `${title} · ${narrowedTo}` : title} />
         <h1 className="text-2xl font-semibold tracking-tight text-balance">
           {title}
           {narrowedTo && <span className="text-muted-foreground"> · {narrowedTo}</span>}

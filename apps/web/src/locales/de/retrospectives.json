@@ -270,6 +270,7 @@
     "edit": "„{{text}}“ bearbeiten",
     "remove": "„{{text}}“ entfernen",
     "moveToGroup": "In Gruppe verschieben",
+    "moveToGroupCard": "In Gruppe verschieben: „{{text}}“",
     "takeOut": "Aus der Gruppe nehmen",
     "newGroup": "Neue Gruppe mit dieser Karte",
     "group": "Gruppe {{number}}"
