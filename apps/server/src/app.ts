@@ -34,6 +34,7 @@ import { isDraining } from './shutdown.ts';
 import { trackerRoutes } from './trackers/index.ts';
 import { webhookRoutes } from './webhooks.ts';
 import { instanceWebhookRoutes } from './instance-webhooks.ts';
+import { sourceUrl, wellKnownRoutes } from './well-known.ts';
 
 /** The signed-in user and the organisation they are currently working in. */
 type OrgContext = {
@@ -143,6 +144,8 @@ export async function buildApp(
     termsUrl: config.TERMS_URL,
     privacyUrl: config.PRIVACY_URL,
     supportEmail: config.SUPPORT_EMAIL,
+    // Where the source of what runs here can be had (AGPL section 13).
+    sourceUrl,
   }));
 
   // Lets the holder of an invitation link see who it is for before they have
@@ -206,6 +209,7 @@ export async function buildApp(
     signInMethod: auth.signInMethod,
   });
   await app.register(directoryImportRoutes);
+  await app.register(wellKnownRoutes);
 
   if (config.WEB_DIST) {
     await app.register(fastifyStatic, { root: path.resolve(config.WEB_DIST) });

@@ -36,5 +36,6 @@ test('without them, the instance answers as before, with none of them', async (t
     'sendsEmail',
     'signInProviders',
     'signUpOpen',
+    'sourceUrl',
   ]);
 });

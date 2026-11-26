@@ -29,6 +29,7 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `INSTANCE_ADMIN_EMAILS` | No | — | Email addresses, separated by commas, of the people who may [change settings in the app](#setting-things-up-in-the-app). |
 | `TERMS_URL`, `PRIVACY_URL` | No | — | Links to your [terms and privacy policy](#terms-and-support), shown where people create an account and in the account menu. Set both or neither. |
 | `SUPPORT_EMAIL` | No | — | An address people can [write to for support](#terms-and-support), offered in the account menu. |
+| `SOURCE_URL` | No | `https://github.com/Open-SCRUM/OpenSCRUM` | Where the [source code](#source-code) of what you run can be had, linked in the app. |
 | `COMPOSE_FILE` | No | — | Set to `docker-compose.yml:docker-compose.https.yml` to switch on [built-in HTTPS](./installation#https-on-your-own-domain). |
 
 ### `AUTH_SECRET` {#auth-secret}
@@ -72,6 +73,16 @@ A public service usually needs terms and a privacy policy that people agree to w
 Set `SUPPORT_EMAIL` to add **Contact support** to the account menu, which starts an email to that address.
 
 The links open in a new tab. When none of these is set, which is usual for a self-hosted install, nothing is shown.
+
+### Source code {#source-code}
+
+OpenSCRUM is licensed under the [GNU Affero General Public License v3.0](https://github.com/Open-SCRUM/OpenSCRUM/blob/main/LICENSE). If you change it and let people use your copy over a network, the licence requires you to offer them the source of what you run.
+
+The app links to it as **Source code**: in the account menu, on the pages guests see, and on the account page of someone who is not in an organisation. Without `SOURCE_URL` the link goes to the OpenSCRUM repository. If you run a changed copy, set `SOURCE_URL` to where your source is, as an `http://` or `https://` address.
+
+### Security reports {#security-txt}
+
+Every instance answers at `/.well-known/security.txt` ([RFC 9116](https://www.rfc-editor.org/rfc/rfc9116)) with where to report a security problem in OpenSCRUM: support@open-scrum.com and the [security policy](https://github.com/Open-SCRUM/OpenSCRUM/blob/main/SECURITY.md). There is nothing to set up. Its `Canonical` address comes from [`PUBLIC_URL`](#public-url).
 
 ### Deleted accounts {#deleted-accounts}
 

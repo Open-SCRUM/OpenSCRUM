@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CodeXml,
   FileText,
   House,
   LifeBuoy,
@@ -317,6 +318,14 @@ function UserMenu({ name, email }: { name: string; email: string }) {
             <a href={`mailto:${instance.supportEmail}`}>
               <LifeBuoy />
               {t('userMenu.support')}
+            </a>
+          </DropdownMenuItem>
+        )}
+        {instance?.sourceUrl && (
+          <DropdownMenuItem asChild>
+            <a href={instance.sourceUrl} target="_blank" rel="noreferrer">
+              <CodeXml />
+              {t('userMenu.sourceCode')}
             </a>
           </DropdownMenuItem>
         )}

@@ -24,4 +24,4 @@ Use your real name and an email address you can be reached at. Every commit in a
 
 ## Reporting a security problem
 
-Please don't open a public issue for a security problem. Email support@open-scrum.com instead.
+Please don't open a public issue for a security problem. Email support@open-scrum.com instead. [SECURITY.md](SECURITY.md) says what to include and what to expect.
