@@ -1,5 +1,27 @@
-import { cardNumber, isNumeric, trackerNames, type TrackerProvider } from '@openscrum/shared';
+import { cardNumber, isNumeric, trackerNames, type Locale, type TrackerProvider } from '@openscrum/shared';
+import { and, eq, sql } from 'drizzle-orm';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { db } from './db/client.ts';
+import {
+  healthCheckVotes,
+  healthChecks,
+  planningSessions,
+  planningStories,
+  planningVotes,
+  refinementChecks,
+  refinementStories,
+  refinements,
+  retrospectiveCards,
+  retrospectiveVotes,
+  retrospectives,
+  standupAnswers,
+  standupBlockers,
+  standupDays,
+  standups,
+  teams,
+} from './db/schema.ts';
 import { english, type SummaryTemplates } from './i18n/index.ts';
+import { requestLocale } from './i18n/locale.ts';
 
 /** One story as the summary of a session shows it. */
 export type SummaryStory = {
@@ -167,3 +189,289 @@ export function summaryCsv(rows: readonly SummaryRow[], templates: SummaryTempla
   ];
   return `﻿${lines.map((line) => line.map(csvField).join(',')).join('\r\n')}\r\n`;
 }
+
+// ── Every meeting's summary as a document, for its PDF and Confluence ───────
+//
+// Each kind of meeting builds its own summary, in the language of whoever asks
+// (planning.ts, retrospectives.ts and the others). The PDF and the Confluence
+// page are made from the plain text of that summary, which every meeting has
+// and which follows one layout: the title, a blank line, then blocks set apart
+// by blank lines, each a heading followed by indented lines or • bullets, or
+// lines on their own. The summary is read through the meeting's own route, so
+// whoever may not see it there cannot see it here either, and what a summary
+// leaves out (who wrote a retrospective card, who voted what) stays out.
+
+export const MEETING_TYPES = ['planning', 'retrospective', 'refinement', 'health-check', 'standup'] as const;
+export type MeetingType = (typeof MEETING_TYPES)[number];
+
+/** Where each kind of meeting's routes are, with `:id` for the meeting. Its summary is at `/summary`. */
+export const MEETING_PATHS: Record<MeetingType, string> = {
+  planning: '/api/planning/sessions/:id',
+  retrospective: '/api/retrospectives/:id',
+  refinement: '/api/refinements/:id',
+  'health-check': '/api/health-checks/:id',
+  standup: '/api/standups/:id',
+};
+
+/** One line of a summary: a • bullet or plain text, indented `depth` steps. */
+export type SummaryLine = { depth: number; bullet: boolean; text: string };
+
+/** A part of a summary under a heading, or with none, such as planning's list of stories. */
+export type SummarySection = { heading: string | null; lines: SummaryLine[] };
+
+export type SummaryDocument = {
+  title: string;
+  /** What is known about the meeting, each already written out: its team, date and number of participants. */
+  details: string[];
+  sections: SummarySection[];
+};
+
+const lineOf = (line: string): SummaryLine => {
+  const indent = /^ */.exec(line)![0].length;
+  const content = line.slice(indent);
+  // Retrospectives list a group's cards with a dash, under the group's bullet.
+  const bullet = /^[•–] /.test(content);
+  return { depth: Math.floor(indent / 2), bullet, text: bullet ? content.slice(2) : content };
+};
+
+/** A block whose first line is not indented and is followed by indented lines or bullets is that heading's. */
+function sectionOf(block: readonly string[]): SummarySection {
+  const [first, ...rest] = block.map(lineOf);
+  const next = rest[0];
+  if (first && next && first.depth === 0 && !first.bullet && (next.depth > 0 || next.bullet)) {
+    // Stand-ups write theirs as "Blockers:".
+    return { heading: first.text.replace(/:$/, ''), lines: rest };
+  }
+  return { heading: null, lines: block.map(lineOf) };
+}
+
+/** Splits a meeting's plain-text summary into its title and its sections. */
+export function summarySections(text: string): { title: string; sections: SummarySection[] } {
+  const [title = '', ...rest] = text.split('\n');
+  const blocks: string[][] = [[]];
+  for (const line of rest) {
+    if (line === '') blocks.push([]);
+    else blocks.at(-1)!.push(line);
+  }
+  return { title, sections: blocks.filter((block) => block.length > 0).map(sectionOf) };
+}
+
+/**
+ * The words the PDF and the Confluence page add to a summary. They are kept
+ * here rather than with the summaries' own words in i18n/, which this change
+ * could not add to; they belong there.
+ */
+const REPORT_WORDS: Record<
+  Locale,
+  {
+    team: (name: string) => string;
+    date: (date: string) => string;
+    participants: (count: number) => string;
+    page: (page: number, pages: number) => string;
+  }
+> = {
+  'en-GB': {
+    team: (name) => `Team: ${name}`,
+    date: (date) => `Date: ${date}`,
+    participants: (count) => `${count} ${count === 1 ? 'participant' : 'participants'}`,
+    page: (page, pages) => `Page ${page} of ${pages}`,
+  },
+  de: {
+    team: (name) => `Team: ${name}`,
+    date: (date) => `Datum: ${date}`,
+    participants: (count) => `${count} ${count === 1 ? 'Teilnehmer:in' : 'Teilnehmer:innen'}`,
+    page: (page, pages) => `Seite ${page} von ${pages}`,
+  },
+};
+
+/** The words a summary's PDF and Confluence page add, in this language. */
+export const reportWords = (locale: Locale) => REPORT_WORDS[locale];
+
+/** A meeting's date, written out: "26 November 2026". A stand-up's is its day (`2026-11-26`). */
+export function meetingDate(date: Date | string, locale: Locale) {
+  const at = typeof date === 'string' ? new Date(`${date}T00:00:00Z`) : date;
+  return at.toLocaleDateString(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    ...(typeof date === 'string' && { timeZone: 'UTC' }),
+  });
+}
+
+/** What is known about a meeting, as the lines under the title of its PDF and Confluence page. */
+export function summaryDetails(
+  meeting: { team: string | null; date: Date | string; participants: number },
+  locale: Locale,
+) {
+  const words = reportWords(locale);
+  return [
+    ...(meeting.team ? [words.team(meeting.team)] : []),
+    words.date(meetingDate(meeting.date, locale)),
+    words.participants(meeting.participants),
+  ];
+}
+
+/**
+ * How many people took part: everyone who voted, wrote a card or answered,
+ * members and guests alike, but not those who only watched. A person who has
+ * since deleted their account is no longer told apart, and is not counted.
+ */
+async function participantsOf(type: MeetingType, id: string, dayId: string | null) {
+  const distinct = (user: unknown, guest: unknown) => sql<number>`count(distinct coalesce(${user}, ${guest}))::int`;
+  if (type === 'planning') {
+    const [row] = await db
+      .select({ count: distinct(planningVotes.userId, planningVotes.guestId) })
+      .from(planningVotes)
+      .innerJoin(planningStories, eq(planningStories.id, planningVotes.storyId))
+      .where(eq(planningStories.sessionId, id));
+    return row?.count ?? 0;
+  }
+  if (type === 'refinement') {
+    const [row] = await db
+      .select({ count: distinct(refinementChecks.userId, refinementChecks.guestId) })
+      .from(refinementChecks)
+      .innerJoin(refinementStories, eq(refinementStories.id, refinementChecks.storyId))
+      .where(eq(refinementStories.refinementId, id));
+    return row?.count ?? 0;
+  }
+  if (type === 'health-check') {
+    const [row] = await db
+      .select({ count: distinct(healthCheckVotes.userId, healthCheckVotes.guestId) })
+      .from(healthCheckVotes)
+      .where(eq(healthCheckVotes.healthCheckId, id));
+    return row?.count ?? 0;
+  }
+  // Retrospectives and stand-ups: whoever wrote or voted on something, counted once.
+  const people =
+    type === 'retrospective'
+      ? sql`select coalesce(${retrospectiveCards.authorId}, ${retrospectiveCards.guestAuthorId}) as person
+              from ${retrospectiveCards} where ${retrospectiveCards.retrospectiveId} = ${id}
+            union
+            select coalesce(${retrospectiveVotes.userId}, ${retrospectiveVotes.guestId})
+              from ${retrospectiveVotes} where ${retrospectiveVotes.retrospectiveId} = ${id}`
+      : sql`select ${standupAnswers.userId} as person from ${standupAnswers} where ${standupAnswers.dayId} = ${dayId}
+            union
+            select ${standupBlockers.userId} from ${standupBlockers} where ${standupBlockers.dayId} = ${dayId}`;
+  const rows = await db.execute<{ count: number }>(
+    sql`select count(person)::int as count from (${people}) as people`,
+  );
+  return Number([...rows][0]?.count ?? 0);
+}
+
+/** The meeting's team and the day it was for, or undefined if it is not in the organisation. */
+async function meetingOf(type: MeetingType, organizationId: string, id: string) {
+  const table = {
+    planning: planningSessions,
+    retrospective: retrospectives,
+    refinement: refinements,
+    'health-check': healthChecks,
+    standup: standups,
+  }[type];
+  // A scheduled retrospective or health check is made the day before it is held.
+  const scheduledFor =
+    type === 'retrospective'
+      ? retrospectives.scheduledFor
+      : type === 'health-check'
+        ? healthChecks.scheduledFor
+        : table.createdAt;
+  const [meeting] = await db
+    .select({
+      teamId: table.teamId,
+      team: teams.name,
+      heldAt: sql<Date>`coalesce(${scheduledFor}, ${table.createdAt})`.mapWith(table.createdAt),
+    })
+    .from(table)
+    .leftJoin(teams, eq(teams.id, table.teamId))
+    .where(and(eq(table.id, id), eq(table.organizationId, organizationId)));
+  return meeting;
+}
+
+/** The headers of a request that say who is asking and in which language. */
+const ASKER_HEADERS = ['cookie', 'authorization', 'accept-language'] as const;
+
+/** A meeting's summary, as a document and with what else exporting it needs. */
+export type LoadedSummary = SummaryDocument & {
+  /** The meeting's name, for a file name. */
+  name: string;
+  locale: Locale;
+  teamId: string | null;
+  /** The stand-up's day, or '' for the other meetings. */
+  day: string;
+  /** When the meeting was held: the stand-up's day, or when the meeting was scheduled for or started. */
+  heldAt: Date | string;
+};
+
+/**
+ * Loads a meeting's summary for whoever made `request`, as the meeting's own
+ * summary route gives it to them: asked of that route with their sign-in (or
+ * API token) and language, so that the same people may see it and it reads
+ * the same. Fails as that route does when they may not. `day` picks a
+ * stand-up's day; without it, it is today's.
+ */
+export async function loadSummary(
+  app: FastifyInstance,
+  request: FastifyRequest,
+  type: MeetingType,
+  id: string,
+  day?: string,
+): Promise<LoadedSummary> {
+  const headers = Object.fromEntries(
+    ASKER_HEADERS.flatMap((name) => (request.headers[name] ? [[name, request.headers[name]]] : [])),
+  );
+  const path = MEETING_PATHS[type].replace(':id', encodeURIComponent(id));
+  const query = type === 'standup' && day ? `?${new URLSearchParams({ day })}` : '';
+  // From the asker's address, so that the limits per address count it as theirs
+  // rather than as this server's own, which everyone's would then share.
+  const response = await app.inject({
+    method: 'GET',
+    url: `${path}/summary${query}`,
+    headers,
+    remoteAddress: request.ip,
+  });
+  const body = response.json() as {
+    name?: string;
+    text?: string;
+    day?: string;
+    // An error: Fastify's own, or `fail`'s with its code.
+    message?: string;
+    error?: string;
+    code?: string;
+  };
+  if (response.statusCode !== 200) {
+    const message = body.message ?? body.error ?? 'The summary could not be read.';
+    throw Object.assign(new Error(message), { statusCode: response.statusCode }, body.code && { code: body.code });
+  }
+
+  const { organizationId } = request.org!;
+  const meeting = (await meetingOf(type, organizationId, id))!;
+  const standupDay = type === 'standup' ? (body.day ?? '') : '';
+  let dayId: string | null = null;
+  if (type === 'standup') {
+    const [row] = await db
+      .select({ id: standupDays.id })
+      .from(standupDays)
+      .where(and(eq(standupDays.standupId, id), eq(standupDays.day, standupDay)));
+    dayId = row?.id ?? null;
+  }
+  const locale = await requestLocale(request);
+  const { title, sections } = summarySections(body.text ?? '');
+  const heldAt = standupDay || meeting.heldAt;
+  const details = summaryDetails(
+    { team: meeting.team, date: heldAt, participants: await participantsOf(type, id, dayId) },
+    locale,
+  );
+  return {
+    title,
+    details,
+    sections,
+    name: body.name ?? title,
+    locale,
+    teamId: meeting.teamId,
+    day: standupDay,
+    heldAt,
+  };
+}
+
+/** A file name made of a meeting's name with anything odd taken out, as the other exports' are. */
+export const fileNameOf = (name: string, fallback: string) =>
+  name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || fallback;

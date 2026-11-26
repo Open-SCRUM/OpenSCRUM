@@ -28,6 +28,7 @@ export default defineConfig({
           { text: 'Action items', link: '/features/action-items' },
           { text: 'Daily stand-ups', link: '/features/standups' },
           { text: 'Capacity planning', link: '/features/capacity' },
+          { text: 'Exporting summaries', link: '/features/exports' },
           { text: 'Jira and Linear', link: '/features/issue-trackers' },
           { text: 'GitHub Issues', link: '/features/issue-trackers#github' },
           { text: 'Azure DevOps', link: '/features/issue-trackers#azure-devops' },

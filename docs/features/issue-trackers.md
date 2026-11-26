@@ -8,7 +8,7 @@ OpenSCRUM reads issues from your tracker. It writes to them only when someone as
 - A story's title, description and labels, and in refinement its acceptance criteria and notes, are [sent to its issue](#sending-story-changes) when someone chooses **Send to Jira** (or **Linear**, **GitHub** or **Azure DevOps**) on that story.
 - Issues are created only when someone chooses to, from a [typed-in story or a Split](#creating-issues), or from a [retrospective action item](#sending-action-items).
 
-It does not change anything else on issues.
+It does not change anything else on issues. Through a Jira Cloud connection, it can also [publish meeting summaries to Confluence](#confluence) when someone chooses to.
 
 ## Connecting a tracker
 
@@ -278,7 +278,7 @@ Turning sending on never makes it automatic: choose **Send when someone chooses*
 ### What access is needed
 
 - **A token** (a Jira API token or personal access token, or a Linear API key) needs to belong to an account that can edit issues. A read-only token imports fine, but every send fails and says so on the story.
-- **A connection made with OAuth** asks for read access only, so it cannot send estimates until you connect again. For a connection that has not been given write access, the choice above is replaced by a **Connect again to send estimates** button. It takes you back to Linear or Atlassian to agree to OpenSCRUM changing issues (Linear's `write` scope, Jira's `write:jira-work` and `read:jira-user` scopes), and then the choice appears. Connecting again without write access turns sending off.
+- **A connection made with OAuth** asks for read access only, so it cannot send estimates until you connect again. For a connection that has not been given write access, the choice above is replaced by a **Connect again to send estimates** button. It takes you back to Linear or Atlassian to agree to OpenSCRUM changing issues (Linear's `write` scope, Jira's `write:jira-work` and `read:jira-user` scopes, and for Jira also [the Confluence scopes](#confluence-scopes)), and then the choice appears. Connecting again without write access turns sending off.
 - **The GitHub App** can always be told to send: what it may change is the permissions it was registered with.
 - **Azure DevOps** connected with Microsoft can always be told to send: it acts as whoever connected it, so it can change what they can. An Azure DevOps token needs **Work Items: Read & write**.
 
@@ -425,6 +425,41 @@ The action item shows what the tracker said. Common reasons are:
 | acme/web has no label "…". | Only the repository's own labels can be given. Add the label in GitHub, or take it off the story. |
 | Azure DevOps does not let this connection create work items there. | The account it was connected with cannot edit work items in that project, or the token has no Work Items (Read & write) scope. |
 
+## Publishing summaries to Confluence {#confluence}
+
+A Jira Cloud connection also reaches Confluence Cloud on the same Atlassian site, so that any meeting's summary can be [published as a Confluence page](./exports#confluence), and publishing it again updates that page. Nothing is published unless someone chooses **Publish to Confluence** on a summary.
+
+Confluence is used with the account Jira was connected with: only the spaces it may add pages to are offered, and only pages it may edit are updated. As with Jira, choose that account with care: everyone in the organisation publishes as it.
+
+- **Connected with an API token:** publishing works if the token's account uses Confluence on the site. An Atlassian API token reaches every product of its account, so there is nothing more to set up.
+- **Connected with Connect with Jira (OAuth):** the connection needs write access and the Confluence scopes below.
+- **Jira Data Center:** Confluence Data Center is not supported.
+
+### The Confluence scopes {#confluence-scopes}
+
+When an owner or admin connects Jira Cloud with OAuth and write access, OpenSCRUM asks Atlassian for three Confluence scopes as well as Jira's:
+
+| Scope | What it is for |
+|---|---|
+| `read:space:confluence` | Listing the spaces, and checking which ones the account may add pages to. |
+| `read:page:confluence` | Listing a space's pages, to choose where a summary goes, and reading the page a summary was published to, to update it. |
+| `write:page:confluence` | Creating the page, and updating it. |
+
+Atlassian shows them on its consent screen next to the Jira ones. A connection for reading only asks for none of them.
+
+### Connecting again for Confluence {#confluence-reconnect}
+
+A Jira connection made with OAuth before publishing to Confluence was possible was not given the Confluence scopes, and Atlassian only grants new scopes when someone agrees to them. Such a connection has to be connected again once:
+
+- On any summary, an owner or admin chooses **Export**, then **Connect Jira again to publish to Confluence**. Atlassian asks them to agree, and they come back to **Settings**, connected. The connection keeps its settings.
+- Or, in **Settings**, a connection without write access shows **Connect again to send estimates**, which now asks for the Confluence scopes too.
+
+Until then, owners and admins see that item in the menu, and other members do not see Confluence at all. OpenSCRUM checks the scopes with Atlassian, so a connection that was given them can publish straight away.
+
+If Atlassian stops accepting the connection, because someone took OpenSCRUM's access back under **Connected apps** in their Atlassian account or the connection expired, publishing says that an owner or admin needs to connect Jira again, in the same way.
+
+If you run OpenSCRUM yourself, your Atlassian app needs the Confluence scopes too: see [Jira Cloud](/self-hosting/configuration#connect-with-jira) in the configuration.
+
 ## Team defaults {#team-defaults}
 
 A [team](./accounts-and-organisations#team-settings) can choose its own place in each connected tracker. Teams share the organisation's connection; only where in it they work is their own. Owners, admins and the team's admins choose it under **Team → Teams → Team settings → Issue trackers**:
@@ -460,6 +495,7 @@ Stored tokens are encrypted with a key derived from [`AUTH_SECRET`](/self-hostin
 - A personal connection for each person, so that imports follow their own access.
 - GitHub Enterprise Server: only github.com is supported.
 - Azure DevOps Server (on your own servers): only Azure DevOps Services is supported.
+- Publishing summaries to Confluence Data Center: only Confluence Cloud, on the connected Jira Cloud site, is supported.
 - A team's own field for Azure DevOps estimates: the field chosen is the organisation's, for every project.
 - Azure DevOps' own team capacity (each person's capacity and days off): a plan's days away are entered in OpenSCRUM.
 - Connecting Azure DevOps with Microsoft as a guest from another Entra tenant: use a personal access token.

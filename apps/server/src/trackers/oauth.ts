@@ -28,11 +28,19 @@ const SCOPES: Record<TrackerProvider, string[]> = {
   azure: [AZURE_DEVOPS_SCOPE],
 };
 
+/**
+ * The Confluence scopes, asked for with Jira's write scopes so that meeting
+ * summaries can be published to Confluence on the same site (OPE-95): reading
+ * spaces and what the account may do in them, and reading and writing pages.
+ * A connection made before they were asked for has to be made again.
+ */
+export const CONFLUENCE_SCOPES = ['read:space:confluence', 'read:page:confluence', 'write:page:confluence'];
+
 /** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`. */
 const WRITE_SCOPES: Record<TrackerProvider, string[]> = {
   linear: ['write'],
   // Matching an action item's owner to a Jira user by email address needs to read users.
-  jira: ['write:jira-work', 'read:jira-user'],
+  jira: ['write:jira-work', 'read:jira-user', ...CONFLUENCE_SCOPES],
   github: [],
   azure: [],
 };
@@ -178,6 +186,25 @@ export async function jiraSites(accessToken: string): Promise<JiraSite[]> {
   try {
     const resources = await getAccessibleResources(accessToken, guarded);
     return resources.map(({ id, name, url }) => ({ id, name, url }));
+  } catch (error) {
+    throw tokenFailure('jira', error);
+  }
+}
+
+/**
+ * Whether what Atlassian says a grant reaches includes every Confluence scope
+ * for the site with this cloud id. A site can be listed once for each product,
+ * each with its own scopes, so all of its entries count together.
+ */
+export function hasConfluenceScopes(resources: readonly { id: string; scopes: readonly string[] }[], cloudId: string) {
+  const granted = new Set(resources.filter((resource) => resource.id === cloudId).flatMap((resource) => resource.scopes));
+  return CONFLUENCE_SCOPES.every((scope) => granted.has(scope));
+}
+
+/** Whether an Atlassian access token was granted the Confluence scopes for the site with this cloud id. */
+export async function confluenceGranted(accessToken: string, cloudId: string): Promise<boolean> {
+  try {
+    return hasConfluenceScopes(await getAccessibleResources(accessToken, guarded), cloudId);
   } catch (error) {
     throw tokenFailure('jira', error);
   }

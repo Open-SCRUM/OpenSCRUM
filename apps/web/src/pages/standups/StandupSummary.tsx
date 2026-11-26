@@ -1,13 +1,12 @@
-import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
+import { SummaryExport } from '../../components/SummaryExport.tsx';
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
 
 /**
- * The summary of a day as plain text, to copy into a chat or a tracker.
- * `version` changes whenever the stand-up does, so the summary stays current.
+ * The summary of a day as plain text, to copy into a chat or a tracker,
+ * download as a PDF or publish to Confluence. `version` changes whenever the stand-up does, so the summary stays current.
  */
 export function StandupSummary({
   id,
@@ -21,7 +20,6 @@ export function StandupSummary({
   const { t } = useTranslation('standups');
   const [text, setText] = useState<string>();
   const [error, setError] = useState<string>();
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     api<{ text: string }>('GET', `/api/standups/${id}/summary?day=${day}`).then(
@@ -39,23 +37,7 @@ export function StandupSummary({
         <h2 id="summary-heading" className="text-xl font-semibold">
           {t('summary.title')}
         </h2>
-        <Button
-          variant="outline"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(text);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 2000);
-            } catch {
-              // Browsers only allow copying on HTTPS or localhost. On a plain
-              // HTTP address, show the text so it can be copied by hand.
-              prompt(t('summary.prompt'), text);
-            }
-          }}
-        >
-          {copied ? <Check /> : <Copy />}
-          {copied ? t('summary.copied') : t('summary.copy')}
-        </Button>
+        <SummaryExport base={`/api/standups/${id}`} text={text} day={day} />
       </div>
       <pre
         tabIndex={0}

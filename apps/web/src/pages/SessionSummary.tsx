@@ -1,8 +1,7 @@
-import { Check, Copy, Download } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { SummaryExport } from '../components/SummaryExport.tsx';
 import { useFormat } from '../i18n';
 import { api } from '../api.ts';
 import { ErrorMessage } from '../ui.tsx';
@@ -30,7 +29,8 @@ const range = (lowest: string | null, highest: string | null) =>
 
 /**
  * The record of a session: each story with its estimate, the range of the
- * votes and the rounds it took, ready to copy as text or download as CSV.
+ * votes and the rounds it took, ready to copy as text, download as CSV or
+ * PDF, or publish to Confluence.
  * `version` changes whenever the session does, so the summary stays current.
  */
 export function SessionSummary({ sessionId, version }: { sessionId: string; version: string }) {
@@ -39,7 +39,6 @@ export function SessionSummary({ sessionId, version }: { sessionId: string; vers
   const base = `/api/planning/sessions/${sessionId}`;
   const [summary, setSummary] = useState<Summary>();
   const [error, setError] = useState<string>();
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     api<Summary>('GET', `${base}/summary`).then(setSummary, (e: Error) => setError(e.message));
@@ -54,31 +53,7 @@ export function SessionSummary({ sessionId, version }: { sessionId: string; vers
         <h2 id="summary-heading" className="text-xl font-semibold">
           {t('summary.title')}
         </h2>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(summary.text);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              } catch {
-                // Browsers only allow copying on HTTPS or localhost. On a plain
-                // HTTP address, show the text so it can be copied by hand.
-                prompt(t('summary.copyPrompt', { ns: 'meeting' }), summary.text);
-              }
-            }}
-          >
-            {copied ? <Check /> : <Copy />}
-            {copied ? t('summary.copied', { ns: 'meeting' }) : t('summary.copy', { ns: 'meeting' })}
-          </Button>
-          <Button asChild variant="outline">
-            <a href={`${base}/summary.csv`} download>
-              <Download />
-              {t('summary.downloadCsv', { ns: 'meeting' })}
-            </a>
-          </Button>
-        </div>
+        <SummaryExport base={base} text={summary.text} csv={`${base}/summary.csv`} />
       </div>
 
       {summary.rows.length === 0 ? (

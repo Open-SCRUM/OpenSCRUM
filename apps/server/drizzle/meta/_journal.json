@@ -351,6 +351,13 @@
       "when": 1795716656115,
       "tag": "0049_azure_devops_tracker",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1795717666975,
+      "tag": "0050_confluence_pages",
+      "breakpoints": true
     }
   ]
 }

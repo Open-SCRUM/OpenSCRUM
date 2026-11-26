@@ -5,7 +5,7 @@ import type { HealthAreaResult } from '@openscrum/shared';
 import { cn } from '@/lib/utils';
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
-import { SummaryActions } from '../meeting/SummaryActions.tsx';
+import { SummaryExport } from '../../components/SummaryExport.tsx';
 import { Spread, Verdict } from './HealthBits.tsx';
 import { useHealthText } from './useHealthText.ts';
 
@@ -23,7 +23,8 @@ type Summary = {
 
 /**
  * The record of a health check: each area's result, last time's result, notes
- * and the action items, ready to copy as text or download as Markdown.
+ * and the action items, ready to copy as text, download as Markdown or PDF, or
+ * publish to Confluence.
  * `version` changes whenever the health check does, so the summary stays current.
  */
 export function HealthCheckSummary({ id, version }: { id: string; version: string }) {
@@ -46,11 +47,7 @@ export function HealthCheckSummary({ id, version }: { id: string; version: strin
         <h2 id="summary-heading" className="text-xl font-semibold">
           {t('summary.title')}
         </h2>
-        <SummaryActions
-          text={summary.text}
-          csvPath={`${base}/summary.md`}
-          downloadLabel={t('summary.download')}
-        />
+        <SummaryExport base={base} text={summary.text} markdown={`${base}/summary.md`} />
       </div>
 
       <ul className="divide-y overflow-hidden rounded-lg border bg-card">

@@ -9,6 +9,8 @@ import { actionItemRoutes } from './action-items.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
+import { confluenceRoutes } from './confluence.ts';
+import { pdfRoutes } from './pdf.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
 import { config, isTrustedProxy } from './config.ts';
 import { db } from './db/client.ts';
@@ -233,6 +235,10 @@ export async function buildApp(
   await app.register(recurringRoutes, { pubsub: realtime.pubsub });
 
   await app.register(trackerRoutes);
+
+  // Every meeting's summary as a PDF, and published to Confluence (OPE-95).
+  await app.register(pdfRoutes);
+  await app.register(confluenceRoutes);
 
   await app.register(webhookRoutes, { multiTenant: auth.multiTenant });
   await app.register(chatNotificationRoutes, { multiTenant: auth.multiTenant });

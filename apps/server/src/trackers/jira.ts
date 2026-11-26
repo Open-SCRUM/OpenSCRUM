@@ -558,6 +558,29 @@ const certificateErrors = new Set([
 ]);
 
 /**
+ * How to reach Confluence Cloud on the site of a Jira Cloud connection: with
+ * the OAuth access token through Atlassian's gateway, or with the email
+ * address and API token on the site itself. `site` tells one site from
+ * another: the cloud id, or the address for a token.
+ */
+export type ConfluenceAccess = { site: string; siteUrl: string } & (
+  | { cloudId: string; accessToken: string }
+  | { email: string; token: string }
+);
+
+const CONFLUENCE = Symbol('confluence');
+
+/**
+ * Confluence on the site of a connected tracker, or undefined if it has none:
+ * only a Jira Cloud tracker does. Data Center's Confluence is a server of its
+ * own, which the Jira connection says nothing about. It is kept on the tracker
+ * under a symbol so that the tracker's token is used, renewed when it needed
+ * to be, without any other part of the server reading the connection.
+ */
+export const confluenceAccess = (tracker: Tracker): ConfluenceAccess | undefined =>
+  (tracker as Tracker & { [CONFLUENCE]?: ConfluenceAccess })[CONFLUENCE];
+
+/**
  * Jira Cloud, through the jira.js client, using an account's email address
  * and API token, or an access token from connecting with OAuth. OAuth goes
  * through Atlassian's gateway, by the site's cloud id, so `siteUrl` is then
@@ -665,7 +688,14 @@ export function jiraTracker(
 
   const options = () => ({ signal: AbortSignal.timeout(15_000) });
 
-  return {
+  // Confluence lives on the same Atlassian site and is reached with the same
+  // credentials (see confluenceAccess).
+  const confluence: ConfluenceAccess =
+    'cloudId' in credentials
+      ? { site: credentials.cloudId, siteUrl, cloudId: credentials.cloudId, accessToken: credentials.accessToken }
+      : { site: siteUrl, siteUrl, email: credentials.email, token: credentials.token };
+
+  const tracker: Tracker = {
     ...jiraSprints((use) =>
       guarded(() => {
         const agile = createAgileClient(clientConfig());
@@ -898,6 +928,7 @@ export function jiraTracker(
         freeText: true,
       })),
   };
+  return Object.assign(tracker, { [CONFLUENCE]: confluence });
 }
 
 /**
