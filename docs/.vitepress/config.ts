@@ -28,6 +28,7 @@ export default defineConfig({
           { text: 'Daily stand-ups', link: '/features/standups' },
           { text: 'Capacity planning', link: '/features/capacity' },
           { text: 'Jira and Linear', link: '/features/issue-trackers' },
+          { text: 'GitHub Issues', link: '/features/issue-trackers#github' },
           { text: 'Accounts and organisations', link: '/features/accounts-and-organisations' },
           { text: 'Appearance', link: '/features/appearance' },
           { text: 'Data retention', link: '/features/data-retention' },

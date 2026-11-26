@@ -320,15 +320,18 @@ export async function labelChoices(
     TRACKERS.find((candidate) => candidate === (story.source ?? query.provider)) ?? fail(400, 'Choose a tracker.');
   const tracker = (await connectedTracker(organizationId, provider)) ?? fail(404, `${trackerNames[provider]} is not connected.`);
   return usingTracker(provider, async () => {
-    // Jira's labels are the whole site's, so they need no project.
+    // Jira's labels are the whole site's, so they need no project. A Linear
+    // team's and a GitHub repository's are their own.
     if (provider === 'jira') return { provider, ...(await tracker.listLabels('')) };
     let team: string | null;
     if (story.source && story.externalId) {
       team = (await tracker.getIssues([story.externalId]))[0]?.projectId ?? null;
-      if (!team) fail(404, `${story.externalKey ?? 'The issue'} no longer exists in Linear, or this connection cannot see it.`);
+      if (!team) {
+        fail(404, `${story.externalKey ?? 'The issue'} no longer exists in ${trackerNames[provider]}, or this connection cannot see it.`);
+      }
     } else {
       team = query.project?.trim() || ((await actionTracker(organizationId, provider, teamId))?.destination?.projectId ?? null);
-      if (!team) fail(409, 'Choose a Linear team first.');
+      if (!team) fail(409, provider === 'github' ? 'Choose a GitHub repository first.' : 'Choose a Linear team first.');
     }
     return { provider, ...(await tracker.listLabels(team)) };
   });

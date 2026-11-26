@@ -105,6 +105,18 @@
     "loadFailed": "Die Tracker konnten nicht geladen werden.",
     "title": "Issue-Tracker",
     "descriptionManage": "Verbinden Sie Jira oder Linear, um Issues als Stories in Planning Poker zu importieren.",
+    "descriptionManageAny": "Verbinden Sie Jira, Linear oder GitHub, um Issues als Stories in Planning Poker zu importieren.",
+    "githubToken": "Persönliches Zugriffstoken",
+    "githubTokenHint": "Erstellen Sie ein Fine-grained Token in Ihren <a>GitHub-Einstellungen</a>, für die Repositories, aus denen importiert wird, mit Lese- und Schreibzugriff auf Issues. Alle Mitglieder Ihrer Organisation können dann die Issues importieren, die dieses Token sehen kann.",
+    "githubAccount": "GitHub-Konto",
+    "githubConnectNote": "„Mit GitHub verbinden“ meldet Sie an und verbindet ein Konto von Ihnen, das die App hat, oder führt Sie zur Installation, wenn keines sie hat. Um die App einer anderen Organisation hinzuzufügen, installieren Sie sie dort.",
+    "githubInstallElsewhere": "App für ein anderes Konto installieren",
+    "signInExpiredGitHub": "Diese Anmeldung ist abgelaufen. Verbinden Sie GitHub erneut.",
+    "githubCapacity": "Die Kapazitätsplanung liest keine Sprints aus GitHub. Ein Team, das in GitHub arbeitet, trägt seine Velocity und die Daten des Sprints in seinen Kapazitätsplan ein.",
+    "githubEstimateTo": "Wohin Schätzungen in GitHub gehen",
+    "githubEstimateLabel": "Ein Label „estimate: N“ am Issue",
+    "githubEstimateField": "{{project}}: {{field}}",
+    "githubEstimateNote": "Ein Zahlenfeld eines GitHub-Projekts erhält die Schätzung, und das Issue wird dem Projekt hinzugefügt, falls es noch nicht darin ist. Ohne Zahlenfeld erhält das Issue ein Label „estimate: N“ anstelle eines früheren.",
     "descriptionMember": "Issues aus diesen Trackern können als Stories in Planning Poker importiert werden.",
     "disconnectTitle": "{{name}} trennen?",
     "disconnectDescription": "Stories, die bereits importiert wurden, bleiben mit ihren Links erhalten.",
@@ -115,6 +127,10 @@
       "automatic": "Senden, sobald eine Schätzung gespeichert wird"
     },
     "sendingNote": {
+      "github": {
+        "oauth": "OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden.",
+        "token": "Erfordert ein Token, mit dem sich Issues in {{name}} bearbeiten lassen, und für ein Zahlenfeld auch Projekte. OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden."
+      },
       "jira": {
         "oauth": "OpenSCRUM ändert nur die Story Points des Issues, und nur bei Stories, die aus {{name}} importiert wurden.",
         "token": "Erfordert ein Token, mit dem sich Issues in {{name}} bearbeiten lassen. OpenSCRUM ändert nur die Story Points des Issues, und nur bei Stories, die aus {{name}} importiert wurden."
@@ -128,6 +144,10 @@
     "connectAgain": "Erneut verbinden, um Schätzungen zu senden",
     "outcome": {
       "connected": "{{name}} ist verbunden.",
+      "installRequested": "Die Eigentümer Ihrer GitHub-Organisation wurden gebeten, die App zu installieren. Verbinden Sie GitHub erneut, sobald sie es getan haben.",
+      "noInstallation": "Die App ist auf keinem GitHub-Konto installiert, auf das Sie Zugriff haben. Installieren Sie sie für Ihre Organisation oder Ihr eigenes Konto und verbinden Sie dann erneut.",
+      "notGitHubOwner": "Nur ein Eigentümer der GitHub-Organisation, auf der die App installiert ist, kann sie verbinden, weil die Verbindung jedes Repository erreicht, das der App dort gegeben wurde. Bitten Sie einen Eigentümer, GitHub zu verbinden.",
+      "githubInstalled": "Die GitHub-App ist installiert. Wählen Sie „Mit GitHub verbinden“, um sie zu verbinden.",
       "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
       "notAdmin": "Nur ein Eigentümer oder Administrator kann {{name}} verbinden.",
       "noSite": "Dieses Atlassian-Konto hat auf keine Jira-Cloud-Site Zugriff. Melden Sie sich mit einem Konto an, das Zugriff hat.",

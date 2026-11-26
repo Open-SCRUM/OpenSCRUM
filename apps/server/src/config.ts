@@ -75,6 +75,13 @@ const schema = z.object({
   LINEAR_CLIENT_SECRET: optional(z.string()),
   JIRA_CLIENT_ID: optional(z.string()),
   JIRA_CLIENT_SECRET: optional(z.string()),
+  // GitHub connects through a GitHub App: its ID, its slug (the name in its
+  // github.com/apps/ address), its private key and its client ID and secret.
+  GITHUB_APP_ID: optional(z.string()),
+  GITHUB_APP_SLUG: optional(z.string()),
+  GITHUB_APP_PRIVATE_KEY: optional(z.string()),
+  GITHUB_CLIENT_ID: optional(z.string()),
+  GITHUB_CLIENT_SECRET: optional(z.string()),
 });
 
 /** Reads the configuration from these environment variables, refusing settings that do not work together. */

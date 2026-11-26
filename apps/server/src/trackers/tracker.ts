@@ -1,6 +1,7 @@
 import type {
   ActionIssueType,
   ClosedSprint,
+  GitHubEstimateField,
   SprintListing,
   SprintPoints,
   TrackerIssue,
@@ -18,7 +19,7 @@ import type {
 export interface Tracker {
   /** Checks the credentials and resolves with a name for what they connect to. */
   verify(): Promise<string>;
-  /** The places issues live: Jira projects or Linear teams. */
+  /** The places issues live: Jira projects, Linear teams or GitHub repositories (as owner/name). */
   listProjects(): Promise<TrackerProject[]>;
   /**
    * Up to 50 unfinished issues, most recently updated first, narrowed down by
@@ -74,11 +75,13 @@ export interface Tracker {
   /**
    * The issues in progress that are assigned to whoever has `email` as their
    * address in the tracker, most recently updated first (up to 50). `scope` is
-   * a Linear team or a Jira project to limit them to; null means all of them.
-   * Nobody having that address, or the address being hidden, is not an error:
-   * the answer is an empty list.
+   * a Linear team, a Jira project or a GitHub repository to limit them to;
+   * null means all of them. Nobody having that address, or the address being
+   * hidden, is not an error: the answer is an empty list. GitHub only:
+   * `githubUserId` is the GitHub account the person's own account is linked
+   * to, which is used before the address.
    */
-  listInProgressFor(email: string, scope: string | null): Promise<TrackerIssue[]>;
+  listInProgressFor(email: string, scope: string | null, githubUserId?: string | null): Promise<TrackerIssue[]>;
   /**
    * The sprints (Jira) or cycles (Linear) that are active or still to come, for
    * planning. Jira sprints belong to a scrum board: with `scope.boardId` that
@@ -100,6 +103,10 @@ export interface Tracker {
    * refused with an `invalid` error that says so.
    */
   addToSprint(sprintId: string, issueIds: string[]): Promise<void>;
+  /** GitHub only: a repository's open milestones, soonest due first, by number, to filter its issues by. */
+  listMilestones?(projectId: string): Promise<{ id: string; name: string }[]>;
+  /** GitHub only: the number fields of the projects (Projects) that agreed estimates can be written to. */
+  listEstimateFields?(): Promise<GitHubEstimateField[]>;
 }
 
 /** Where a team's sprints are: a Linear team or Jira project, and for Jira the scrum board if one was chosen. */
@@ -107,7 +114,7 @@ export type SprintScope = { projectId: string; boardId?: string | null };
 
 /** An issue to create, from a retrospective action item or a story. */
 export type NewIssue = {
-  /** The Linear team, or the Jira project. */
+  /** The Linear team, the Jira project, or the GitHub repository. */
   projectId: string;
   /** Jira only. */
   issueTypeId?: string;
@@ -116,14 +123,14 @@ export type NewIssue = {
   retrospective?: { name: string; url: string };
   /** The description, in Markdown, when the issue does not come from a retrospective. */
   description?: string | null;
-  /** Labels to give it. Linear's must be ones the team already has. */
+  /** Labels to give it. Linear's must be ones the team already has, GitHub's ones the repository has. */
   labels?: string[];
   assigneeEmail: string | null;
 };
 
 /** An issue as read from its tracker, with what writing back to it needs. */
 export type TrackedIssue = TrackerIssueDetails & {
-  /** The Linear team or Jira project the issue is in. */
+  /** The Linear team, Jira project or GitHub repository the issue is in. */
   projectId: string | null;
   /** When the issue last changed in the tracker, as the tracker says it; null if it does not. */
   updatedAt: string | null;

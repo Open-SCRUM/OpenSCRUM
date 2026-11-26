@@ -1,4 +1,4 @@
-import { INSTANCE_SETTINGS, type InstanceSettingKey, type InstanceSettingsView } from '@openscrum/shared';
+import { INSTANCE_SETTINGS, trackerNames, type InstanceSettingKey, type InstanceSettingsView } from '@openscrum/shared';
 import { Check, Copy, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
 
@@ -16,7 +17,8 @@ import { ErrorMessage } from '../../ui.tsx';
 /** What the person has changed in a form and not yet saved: a new value, or null to remove one. */
 type Draft = Partial<Record<InstanceSettingKey, string | null>>;
 
-type FieldOptions = { label: string; hint?: ReactNode; placeholder?: string };
+/** `multiline` is for a value of several lines, such as a private key, which a one-line field would run together. */
+type FieldOptions = { label: string; hint?: ReactNode; placeholder?: string; multiline?: boolean };
 
 /** What a form lets its contents do. */
 type FormTools = {
@@ -102,7 +104,7 @@ export function SettingsForm({
     setSaved(false);
   };
 
-  const field = (key: InstanceSettingKey, { label, hint, placeholder }: FieldOptions) => {
+  const field = (key: InstanceSettingKey, { label, hint, placeholder, multiline = false }: FieldOptions) => {
     const state = view.settings[key];
     const secret = INSTANCE_SETTINGS[key].secret;
     if (state.source === 'environment') {
@@ -116,28 +118,34 @@ export function SettingsForm({
       );
     }
     const removing = draft[key] === null;
+    const shared = {
+      id: key,
+      className: 'min-w-0 flex-1',
+      autoComplete: 'off',
+      value: removing ? '' : (draft[key] ?? (secret ? '' : (state.value ?? ''))),
+      placeholder: removing
+        ? t('form.willBeRemoved')
+        : secret && state.source
+          ? state.last4
+            ? t('form.secretSetEnding', { last4: state.last4 })
+            : t('form.secretSet')
+          : placeholder,
+      readOnly: removing,
+    };
     return (
       <div key={key} className="space-y-1.5">
         <Label htmlFor={key}>{label}</Label>
         <div className="flex gap-2">
-          <Input
-            id={key}
-            className="min-w-0 flex-1"
-            type={secret ? 'password' : 'text'}
-            autoComplete="off"
-            value={removing ? '' : (draft[key] ?? (secret ? '' : (state.value ?? '')))}
-            placeholder={
-              removing
-                ? t('form.willBeRemoved')
-                : secret && state.source
-                  ? state.last4
-                    ? t('form.secretSetEnding', { last4: state.last4 })
-                    : t('form.secretSet')
-                  : placeholder
-            }
-            readOnly={removing}
-            onChange={(event) => change(key, event.target.value)}
-          />
+          {multiline ? (
+            // A secret of several lines is not shown again once saved, so it needs no hiding as it is typed.
+            <Textarea {...shared} rows={4} spellCheck={false} onChange={(event) => change(key, event.target.value)} />
+          ) : (
+            <Input
+              {...shared}
+              type={secret ? 'password' : 'text'}
+              onChange={(event) => change(key, event.target.value)}
+            />
+          )}
           {secret && state.source === 'app' && (
             <Button
               type="button"
@@ -289,6 +297,7 @@ const APP_DOCS = {
   GOOGLE: `${DOCS}#sign-in-with-google`,
   LINEAR: `${DOCS}#connect-with-linear`,
   JIRA: `${DOCS}#connect-with-jira`,
+  GITHUB: `${DOCS}#connect-with-github`,
 };
 
 /** An app registered with a provider: its redirect addresses to copy, a guide to registering it, and its client ID and secret. */
@@ -335,6 +344,50 @@ export function AppSettings({
           <>
             {field(`${prefix}_CLIENT_ID`, { label: t('app.clientId') })}
             {field(`${prefix}_CLIENT_SECRET`, { label: t('app.clientSecret') })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/**
+ * The GitHub App GitHub is connected through: the address to give it as its
+ * callback and setup URL, a guide to registering it, and the five things
+ * GitHub shows once it is registered.
+ */
+export function GitHubAppSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{trackerNames.github}</h3>
+      <p className="text-sm text-muted-foreground">
+        <a className="text-brand-text underline underline-offset-4" href={APP_DOCS.GITHUB} target="_blank" rel="noreferrer">
+          {t('app.register', { name: trackerNames.github })}
+        </a>
+      </p>
+      {view.redirectUrls.github.map((url) => (
+        <CopyValue key={url} label={t('github.callbackUrl')} value={url} />
+      ))}
+      <p className="text-sm text-muted-foreground">{t('github.callbackHint')}</p>
+      <SettingsForm
+        view={view}
+        keys={['GITHUB_APP_ID', 'GITHUB_APP_SLUG', 'GITHUB_APP_PRIVATE_KEY', 'GITHUB_CLIENT_ID', 'GITHUB_CLIENT_SECRET']}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field('GITHUB_APP_ID', { label: t('github.appId') })}
+            {field('GITHUB_APP_SLUG', { label: t('github.slug'), hint: t('github.slugHint') })}
+            {field('GITHUB_APP_PRIVATE_KEY', { label: t('github.privateKey'), hint: t('github.privateKeyHint'), multiline: true })}
+            {field('GITHUB_CLIENT_ID', { label: t('app.clientId') })}
+            {field('GITHUB_CLIENT_SECRET', { label: t('app.clientSecret') })}
           </>
         )}
       </SettingsForm>

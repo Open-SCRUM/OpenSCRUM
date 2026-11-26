@@ -409,10 +409,10 @@ export type RefreshResult = {
 // ── Issue trackers ──────────────────────────────────────────────────────────
 
 /** The issue trackers stories can be imported from. */
-export const TRACKERS = ['jira', 'linear'] as const;
+export const TRACKERS = ['jira', 'linear', 'github'] as const;
 export type TrackerProvider = (typeof TRACKERS)[number];
 
-export const trackerNames: Record<TrackerProvider, string> = { jira: 'Jira', linear: 'Linear' };
+export const trackerNames: Record<TrackerProvider, string> = { jira: 'Jira', linear: 'Linear', github: 'GitHub' };
 
 /** The two kinds of Jira: Atlassian's hosted one, and one a company runs itself. */
 export const JIRA_DEPLOYMENTS = ['cloud', 'datacenter'] as const;
@@ -435,6 +435,11 @@ export const connectJiraSchema = z.object({
 });
 
 export const connectLinearSchema = z.object({
+  token: z.string().trim().min(1).max(500),
+});
+
+/** A GitHub personal access token: the way to connect when the operator has not set up a GitHub App. */
+export const connectGitHubSchema = z.object({
   token: z.string().trim().min(1).max(500),
 });
 
@@ -470,7 +475,19 @@ export type TrackerWriteBack = {
    * it was connected with write access.
    */
   canWrite: boolean;
+  /** GitHub only: the Projects number field estimates go to; null while they go to an `estimate: N` label. */
+  estimateField?: GitHubEstimateField | null;
 };
+
+/** A number field of a GitHub project (Projects), which agreed estimates can be written to. */
+export type GitHubEstimateField = { projectId: string; projectTitle: string; fieldId: string; fieldName: string };
+
+/** Chooses the GitHub project and number field estimates go to, or (null) an `estimate: N` label instead. */
+export const githubEstimateFieldSchema = z.object({
+  field: z
+    .object({ projectId: z.string().trim().min(1).max(100), fieldId: z.string().trim().min(1).max(100) })
+    .nullable(),
+});
 
 /** Starting to connect with OAuth. `write` also asks for the access to change issues, which sending estimates needs. */
 export const startOAuthSchema = z.object({ write: z.boolean().optional() });
@@ -492,7 +509,13 @@ export type TrackerOAuthOutcome =
   | 'failed'
   | 'not_admin'
   | 'no_site'
-  | 'choose_site';
+  | 'choose_site'
+  /** GitHub only: someone who cannot install apps asked their organisation's owners to, who have not yet. */
+  | 'install_requested'
+  /** GitHub only: the app is installed where they can see it, but on an account they are not an owner of. */
+  | 'not_github_owner'
+  /** GitHub only: back from installing the app without what ties it to this sign-in, so connect again to finish. */
+  | 'github_installed';
 
 export const chooseJiraSiteSchema = z.object({
   /** Which pending sign-in this is for, as the callback handed it back. */
@@ -518,6 +541,10 @@ export type TrackerIssueFilter = {
   status?: string;
   /** Jira only: more JQL that the issues must match, within the project. */
   jql?: string;
+  /** GitHub only: a label the issues must have. */
+  label?: string;
+  /** GitHub only: closed issues instead of open ones. */
+  state?: 'open' | 'closed';
 };
 
 /** A status issues can be in, as the tracker names it. */
@@ -532,6 +559,9 @@ export type TrackerIssueFilterOptions = {
   } | null;
   /** The statuses of unfinished issues. */
   statuses: TrackerStatus[];
+  /** GitHub only: the repository's open milestones, by number, and its labels. */
+  milestones?: { id: string; name: string }[];
+  labels?: string[];
 };
 
 /** An issue with everything a story copies from it. */
@@ -594,7 +624,7 @@ export type StorySync = {
  */
 export const createInTrackerSchema = z.object({
   provider: z.enum(TRACKERS),
-  projectId: z.string().trim().min(1).max(100).optional(),
+  projectId: z.string().trim().min(1).max(200).optional(),
   issueTypeId: z.string().trim().min(1).max(100).optional(),
 });
 
@@ -693,6 +723,11 @@ export const INSTANCE_SETTINGS = {
   LINEAR_CLIENT_SECRET: { secret: true },
   JIRA_CLIENT_ID: { secret: false },
   JIRA_CLIENT_SECRET: { secret: true },
+  GITHUB_APP_ID: { secret: false },
+  GITHUB_APP_SLUG: { secret: false },
+  GITHUB_APP_PRIVATE_KEY: { secret: true },
+  GITHUB_CLIENT_ID: { secret: false },
+  GITHUB_CLIENT_SECRET: { secret: true },
 } as const;
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
 
@@ -718,6 +753,8 @@ export type InstanceSettingsView = {
     google: string[];
     linear: string[];
     jira: string[];
+    /** The GitHub App's callback URL, which is its setup URL too. */
+    github: string[];
   };
 };
 

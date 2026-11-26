@@ -201,6 +201,7 @@
     "title": "Wohin sollen Aktionspunkte in {{tracker}} gehen?",
     "description": "Alle in Ihrer Organisation senden an denselben Ort, daher wählen Sie dies nur einmal aus.",
     "team": "Team",
+    "repository": "Repository",
     "project": "Projekt",
     "issueType": "Ticket-Typ",
     "tracker": "Tracker"

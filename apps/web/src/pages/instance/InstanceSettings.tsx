@@ -13,7 +13,7 @@ import { api } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections } from '../../ui.tsx';
 import { Webhooks } from '../Webhooks.tsx';
 import { PasswordResetLinks } from './PasswordResetLinks.tsx';
-import { AppSettings, EmailSection, PublicAddress } from './sections.tsx';
+import { AppSettings, EmailSection, GitHubAppSettings, PublicAddress } from './sections.tsx';
 
 /**
  * What an instance administrator uses to set up email, sign-in and tracker
@@ -88,10 +88,11 @@ export function InstanceSettings() {
         </Section>
         <Section
           title={t('settings.trackers.title')}
-          description={t('settings.trackers.description')}
+          description={t('settings.trackers.descriptionAny')}
         >
           <div id="trackers" className="scroll-mt-6 space-y-10">
             {trackers}
+            <GitHubAppSettings view={view} onSaved={setView} />
           </div>
         </Section>
         <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>

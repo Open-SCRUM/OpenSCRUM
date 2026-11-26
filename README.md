@@ -15,6 +15,7 @@ User and self-hosting documentation lives in [`docs/`](docs) and is built as a w
 - [Daily stand-ups](docs/features/standups.md)
 - [Capacity planning](docs/features/capacity.md)
 - [Jira and Linear import](docs/features/issue-trackers.md)
+- [GitHub Issues](docs/features/issue-trackers.md#github)
 - [Self-hosting installation](docs/self-hosting/installation.md)
 - [Configuration reference](docs/self-hosting/configuration.md)
 
