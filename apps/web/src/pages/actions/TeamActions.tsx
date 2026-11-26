@@ -1,8 +1,10 @@
-import type { MeetingActionsState } from '@openscrum/shared';
+import type { ActionItem, MeetingActionsState } from '@openscrum/shared';
 import { ArrowRight } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ActionItemRow } from './ActionItemRow.tsx';
+import { SendControls } from './Sending.tsx';
 
 /** The team's action list for a team, or the organisation-wide one. */
 export const actionListPath = (teamId: string | null) => (teamId ? `/actions?team=${teamId}` : '/actions');
@@ -32,10 +34,17 @@ export function TeamActions({
   state,
   canChange,
   onError,
+  controls,
 }: {
   state: MeetingActionsState;
   canChange: boolean;
   onError: (message: string | undefined) => void;
+  /**
+   * The meeting's own controls for an item, such as sending it to a tracker,
+   * where the meeting can do that. Without them, an item that was sent shows
+   * the issue it went to.
+   */
+  controls?: (item: ActionItem) => ReactNode;
 }) {
   const { t } = useTranslation('actions');
   const { teamId } = state;
@@ -60,7 +69,9 @@ export function TeamActions({
             canChange={canChange}
             showMeeting
             onError={onError}
-          />
+          >
+            {controls?.(item) ?? (item.sent && <SendControls item={item} sendTo={[]} onSend={() => {}} />)}
+          </ActionItemRow>
         ))}
       </ul>
     </section>

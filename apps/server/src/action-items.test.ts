@@ -789,6 +789,22 @@ describe('owners of action items', () => {
     assert.deepEqual(await ownersIn(''), [['Organisation item', null]]);
   });
 
+  test('keep their items when the team itself is deleted, as its meetings become organisation-wide', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const web = await teamOf(owner, 'Web', [owner, member]);
+    const memberId = await userIdOf(member);
+    await addAction(owner, await retroIn(owner, web, 'Web retro'), 'Web item', memberId);
+    const check = await healthCheckIn(owner, web);
+    await addHealthAction(owner, check, 'Web check item', { ownerId: memberId });
+
+    assert.equal((await owner('DELETE', `/api/teams/${web}`)).statusCode, 204);
+    const items = (await listFor(owner)).items.map((item) => [item.title, item.owner?.name ?? null]).sort();
+    assert.deepEqual(items, [
+      ['Web check item', 'member'],
+      ['Web item', 'member'],
+    ]);
+  });
+
   test('who delete their account lose their items, and the items stay', async () => {
     const { owner, member } = await organisationWithMember(selfHosted);
     const memberId = await userIdOf(member);

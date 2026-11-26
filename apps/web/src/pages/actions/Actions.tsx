@@ -15,6 +15,7 @@ import { useOrganisation } from '../../organisation.ts';
 import { ErrorMessage, PageHeader } from '../../ui.tsx';
 import { useTeams } from '../teams/useTeams.ts';
 import { ActionItemRow } from './ActionItemRow.tsx';
+import { SendControls } from './Sending.tsx';
 
 type StatusFilter = ActionItemStatus | 'all';
 const STATUS_FILTERS: StatusFilter[] = [...ACTION_ITEM_STATUSES, 'all'];
@@ -147,7 +148,10 @@ export function Actions() {
               showMeeting
               onChanged={load}
               onError={setError}
-            />
+            >
+              {/* Items are sent from their meeting; here, where one went. */}
+              {item.sent && <SendControls item={item} sendTo={[]} onSend={() => {}} />}
+            </ActionItemRow>
           ))}
         </ul>
       )}

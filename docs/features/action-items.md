@@ -30,7 +30,7 @@ A retrospective and a health check show their own action items, and the team's *
 
 A new action item can be given an owner and a due date as it is added. Stand-up items are made from a blocker with **Make action item** and then work like any other: see [Daily stand-ups](./standups#blockers-and-action-items).
 
-[Sending action items to Jira, Linear or GitHub](./retrospectives#sending-action-items) works from a retrospective and from a health check, to the same place in the tracker.
+[Sending action items to Jira, Linear or GitHub](./retrospectives#sending-action-items) works from a retrospective and from a health check, to the same place in the tracker. A retrospective can also send the open items of the team's earlier retrospectives; other items are sent from their own meeting. Wherever an item is shown, one that was sent links to its issue.
 
 ## Owners
 
@@ -39,6 +39,7 @@ An item's owner is someone in the meeting's team, or anyone in the organisation 
 - When someone **leaves the team**, the team's items they owned stay on its list with no owner.
 - When someone **leaves the organisation**, or is removed from it, every item they owned there stays, with no owner.
 - When someone **deletes their account**, the same.
+- When a **team is deleted**, its meetings belong to the whole organisation from then on, and their items move to the organisation-wide list with their owners.
 
 ## Reminders
 

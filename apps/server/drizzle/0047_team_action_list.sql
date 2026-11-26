@@ -34,9 +34,16 @@ ALTER TABLE "standup_action_details" ADD CONSTRAINT "standup_action_details_orga
 -- owned stay on its list with no owner; when they leave the organisation, all
 -- of theirs there do. Leaving happens in several places (the team page,
 -- leaving or being removed from the organisation, which also takes people out
--- of its teams), so these triggers do it whatever the way.
+-- of its teams), so these triggers do it whatever the way. A team being
+-- deleted takes its members with it, but not out of the organisation: its
+-- meetings become organisation-wide, where they can still own the items, so
+-- then nothing changes. By the time this runs for such a member the team's
+-- row is gone, whichever order the cascade ran in.
 CREATE FUNCTION "unown_team_action_items"() RETURNS trigger AS $$
 BEGIN
+	IF NOT EXISTS (SELECT 1 FROM "teams" WHERE "id" = OLD."team_id") THEN
+		RETURN OLD;
+	END IF;
 	UPDATE "retrospective_actions" a SET "owner_id" = NULL FROM "retrospectives" m
 		WHERE m."id" = a."retrospective_id" AND m."team_id" = OLD."team_id" AND a."owner_id" = OLD."user_id";
 	UPDATE "health_check_actions" a SET "owner_id" = NULL FROM "health_checks" m

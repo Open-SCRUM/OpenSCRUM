@@ -676,7 +676,21 @@ export function Retrospective({
 
       <div className="space-y-12">
         {/* Everything the team still has to do, from all its meetings, not only the last retrospective. */}
-        <TeamActions state={state} canChange={canChangeActions} onError={setError} />
+        <TeamActions
+          state={state}
+          canChange={canChangeActions}
+          onError={setError}
+          // An earlier retrospective's items can be sent from here, as from their own; other meetings' are sent from theirs.
+          controls={(item) =>
+            canChangeActions && item.kind === 'retrospective' ? (
+              <SendControls
+                item={item}
+                sendTo={state.sendTo}
+                onSend={(provider) => sendVia(provider, `actions/${item.id}/send`)}
+              />
+            ) : undefined
+          }
+        />
 
         {writing && (
           <section aria-labelledby="write-heading" className="space-y-4">
