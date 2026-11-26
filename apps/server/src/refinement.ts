@@ -691,7 +691,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
    */
   async function refresh(refinement: Refinement, stories: Story[]): Promise<RefreshResult> {
     const result: RefreshResult = { updated: 0, missing: [], failed: [] };
-    for (const provider of ['jira', 'linear'] as const) {
+    for (const provider of TRACKERS) {
       const imported = stories.filter((story) => story.source === provider && story.externalId);
       if (imported.length === 0) continue;
       try {

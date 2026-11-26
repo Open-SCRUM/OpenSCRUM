@@ -3,10 +3,13 @@ import {
   type ActionDestination,
   type RetroSendTarget,
   chooseJiraSiteSchema,
+  connectGitHubSchema,
   connectJiraSchema,
   connectLinearSchema,
   estimateWriteBackSchema,
+  githubEstimateFieldSchema,
   type EstimateWriteBack,
+  type GitHubEstimateField,
   type JiraDeployment,
   type JiraSite,
   TRACKERS,
@@ -35,6 +38,8 @@ import {
   normaliseJiraDataCenterUrl,
   normaliseJiraSite,
 } from './jira.ts';
+import { githubTracker } from './github.ts';
+import { githubInstallations, githubInstallUrl, githubSignInUrl, installationToken } from './github-app.ts';
 import { linearTracker } from './linear.ts';
 import {
   authorizeUrl,
@@ -72,6 +77,10 @@ const RENEW_BEFORE_MS = 5 * 60_000;
 const expiresSoon = (connection: Connection) =>
   connection.expiresAt !== null && connection.expiresAt.getTime() - Date.now() < RENEW_BEFORE_MS;
 
+/** Whether a new access token can be had: with a refresh token, or for a GitHub App installation from the app's key. */
+const renewable = (connection: Connection) =>
+  connection.encryptedRefreshToken !== null || connection.installationId !== null;
+
 /**
  * The token to use for a connection. One made with OAuth gets a new access
  * token first if the current one is about to expire. The row is locked while
@@ -79,7 +88,7 @@ const expiresSoon = (connection: Connection) =>
  * new refresh token each time, and the old one stops working.
  */
 async function currentToken(connection: Connection, token: string): Promise<string> {
-  if (!connection.encryptedRefreshToken || !expiresSoon(connection)) return token;
+  if (!renewable(connection) || !expiresSoon(connection)) return token;
 
   const { provider } = connection;
   return db.transaction(async (tx) => {
@@ -89,12 +98,14 @@ async function currentToken(connection: Connection, token: string): Promise<stri
       .where(eq(trackerConnections.id, connection.id))
       .for('update');
     // It was disconnected while we waited.
-    if (!locked || !locked.encryptedRefreshToken) return token;
+    if (!locked || !renewable(locked)) return token;
     if (!expiresSoon(locked)) return decrypt(locked.encryptedToken);
 
     let renewed: OAuthTokens;
     try {
-      renewed = await refreshTokens(provider, decrypt(locked.encryptedRefreshToken));
+      renewed = locked.installationId
+        ? await installationToken(locked.installationId)
+        : await refreshTokens(provider, decrypt(locked.encryptedRefreshToken!));
     } catch (error) {
       if (!(error instanceof TrackerError)) throw error;
       if (error.kind === 'rejected') fail(409, reconnectMessage(provider));
@@ -156,7 +167,13 @@ export async function connectedTracker(
   }
   const oauth = connection.method === 'oauth';
   let tracker: Tracker;
-  if (provider === 'linear') tracker = linearTracker({ token, oauth });
+  if (provider === 'github') {
+    tracker = githubTracker({
+      token,
+      installation: connection.installationId !== null,
+      estimateField: connection.estimateField,
+    });
+  } else if (provider === 'linear') tracker = linearTracker({ token, oauth });
   else if (oauth) {
     tracker = jiraTracker({
       siteUrl: connection.siteUrl!,
@@ -240,7 +257,7 @@ export async function writableTracker(
  * needs its issue type as well. (The organisation's is always complete.)
  */
 const sendable = (provider: TrackerProvider, destination: ActionDestination | null) =>
-  destination && (provider === 'linear' || destination.issueTypeId) ? destination : null;
+  destination && (provider !== 'jira' || destination.issueTypeId) ? destination : null;
 
 /**
  * The trackers an organisation can send retrospective action items to: those
@@ -315,10 +332,24 @@ type PendingConsent = {
   provider: TrackerProvider;
   /** Whether the admin is agreeing to OpenSCRUM changing issues (to send estimates), not only reading them. */
   write?: boolean;
+  /** GitHub only: the installation GitHub said was just made, while the admin is sent to sign in to the app. */
+  installationId?: string;
+  /** GitHub only: the admin was sent to install the app, so is not sent there again. */
+  installing?: boolean;
 };
 
-/** What is remembered between agreeing at Atlassian and choosing which site. */
-type PendingSite = Omit<PendingConsent, 'provider'> & { tokens: string; sites: JiraSite[] };
+/**
+ * What is remembered between agreeing at Atlassian and choosing which site,
+ * or for GitHub between signing in and choosing which installation (each a
+ * "site", by the account it is on). Jira's tokens are kept meanwhile; GitHub
+ * makes an installation's tokens when it is chosen. Left out, it is Jira, as
+ * before GitHub could be connected.
+ */
+type PendingSite = Omit<PendingConsent, 'provider'> & {
+  provider?: 'jira' | 'github';
+  tokens?: string;
+  sites: JiraSite[];
+};
 
 export const trackerRoutes: FastifyPluginAsync = async (app) => {
   // Everything here needs a signed-in member of an organisation.
@@ -364,7 +395,44 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       method: row.method,
       mode: row.estimateWriteBack,
       canWrite: canWrite(row),
+      ...(row.provider === 'github' && { estimateField: row.estimateField }),
     }));
+  });
+
+  // GitHub only: the number fields of projects that agreed estimates can be written to.
+  app.get('/api/trackers/github/estimate-fields', async (request): Promise<GitHubEstimateField[]> => {
+    requireAdmin(request);
+    const tracker = await requireTracker(request, 'github');
+    return usingTracker('github', () => tracker.listEstimateFields!());
+  });
+
+  // GitHub only: chooses the project's number field estimates go to, or
+  // (null) an `estimate: N` label. A field is checked against GitHub first.
+  app.put('/api/trackers/github/estimate-field', async (request) => {
+    requireAdmin(request);
+    const body = githubEstimateFieldSchema.safeParse(request.body);
+    if (!body.success) fail(400, 'Choose a project and its number field, or a label.');
+    const chosen = body.data.field;
+    let estimateField: GitHubEstimateField | null = null;
+    if (chosen) {
+      const tracker = await requireTracker(request, 'github');
+      const fields = await usingTracker('github', () => tracker.listEstimateFields!());
+      estimateField =
+        fields.find((field) => field.projectId === chosen.projectId && field.fieldId === chosen.fieldId) ??
+        fail(400, 'That number field is not in a GitHub project this connection can see.');
+    }
+    const [updated] = await db
+      .update(trackerConnections)
+      .set({ estimateField })
+      .where(
+        and(
+          eq(trackerConnections.organizationId, request.org!.organizationId),
+          eq(trackerConnections.provider, 'github'),
+        ),
+      )
+      .returning({ id: trackerConnections.id });
+    if (!updated) fail(404, 'GitHub is not connected.');
+    return { estimateField };
   });
 
   // Chooses whether agreed estimates are written back to the tracker, and
@@ -443,6 +511,11 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         details = { siteUrl, email, token, deployment };
         tracker = jiraTracker({ siteUrl, email, token });
       }
+    } else if (provider === 'github') {
+      const body = connectGitHubSchema.safeParse(request.body);
+      if (!body.success) fail(400, 'Enter a GitHub personal access token.');
+      details = { siteUrl: null, email: null, token: body.data.token, deployment: 'cloud' };
+      tracker = githubTracker({ token: body.data.token });
     } else {
       const body = connectLinearSchema.safeParse(request.body);
       if (!body.success) fail(400, 'Enter your Linear API key.');
@@ -470,6 +543,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       encryptedRefreshToken: null,
       expiresAt: null,
       cloudId: null,
+      installationId: null,
       oauthWrite: false,
       createdBy: user.id,
     });
@@ -496,16 +570,22 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /** Saves a connection, replacing the organisation's existing one to the tracker. */
-  async function saveConnection(values: typeof trackerConnections.$inferInsert) {
+  async function saveConnection(connecting: typeof trackerConnections.$inferInsert) {
     const [previous] = await db
       .select()
       .from(trackerConnections)
       .where(
         and(
-          eq(trackerConnections.organizationId, values.organizationId),
-          eq(trackerConnections.provider, values.provider),
+          eq(trackerConnections.organizationId, connecting.organizationId),
+          eq(trackerConnections.provider, connecting.provider),
         ),
       );
+    // The GitHub project estimates went to belongs to the account connected
+    // before, so connecting another account asks for it to be chosen again.
+    const values =
+      previous && connecting.provider === 'github' && previous.label !== connecting.label
+        ? { ...connecting, estimateField: null }
+        : connecting;
     await db
       .insert(trackerConnections)
       .values(values)
@@ -574,11 +654,32 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     return { url: authorizeUrl(provider, state, pending.write) };
   });
 
+  // GitHub only: starts installing the app on an account, such as another
+  // organisation, rather than signing in to connect where it is installed.
+  app.post('/api/trackers/github/install', async (request) => {
+    requireAdmin(request);
+    oauthApp('github');
+    const pending: PendingConsent = {
+      organizationId: request.org!.organizationId,
+      userId: request.org!.user.id,
+      provider: 'github',
+      installing: true,
+    };
+    return { url: githubInstallUrl(await remember('tracker-oauth', pending)) };
+  });
+
   // Where the tracker sends the admin back to. Saves the connection, or says
   // what is left to do, and returns them to Settings with how it went.
   app.get<{
     Params: { provider: string };
-    Querystring: { code?: string; state?: string; error?: string };
+    Querystring: {
+      code?: string;
+      state?: string;
+      error?: string;
+      /** GitHub only: the installation just made or changed, and whether it was installed or only requested. */
+      installation_id?: string;
+      setup_action?: string;
+    };
   }>('/api/trackers/:provider/oauth/callback', async (request, reply) => {
     const provider = providerOf(request.params.provider);
     oauthApp(provider);
@@ -588,6 +689,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     // The state is used up whatever happens, so a link cannot be replayed.
     const pending = await recall<PendingConsent>('tracker-oauth', request.query.state);
     const { organizationId, user } = request.org!;
+    // GitHub may send someone back from installing the app without the state.
+    // Nothing is connected without it, but they are told that the app is
+    // installed, and that connecting again (which signs in) connects it.
+    if (provider === 'github' && !pending && request.query.installation_id && request.query.setup_action !== 'request') {
+      return back('github_installed');
+    }
     if (
       !pending ||
       pending.provider !== provider ||
@@ -597,6 +704,46 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       return back('failed');
     }
     if (request.org!.role !== 'owner' && request.org!.role !== 'admin') return back('not_admin');
+
+    if (provider === 'github') {
+      const { code, installation_id: installationId, setup_action: setupAction } = request.query;
+      // Someone who cannot install apps on the organisation only asked its owners to.
+      if (setupAction === 'request') return back('install_requested');
+      if (request.query.error) return back('cancelled');
+      try {
+        if (!code) {
+          // Installed, but the app is not set to have people sign in while
+          // installing. Signing in is what proves they can reach the
+          // installation, so that comes next, with a new state.
+          const again = await remember('tracker-oauth', { ...pending, installationId } satisfies PendingConsent);
+          return reply.redirect(githubSignInUrl(again));
+        }
+        // Only installations on an account this person owns: seeing one is not enough.
+        const { owned, refused } = await githubInstallations(code);
+        // The installation GitHub said was made, if it did; else any this person owns.
+        const wanted = installationId ?? pending.installationId;
+        const sites = wanted ? owned.filter((site) => site.id === wanted) : owned;
+        if (sites.length === 0) {
+          if (wanted ? refused.includes(wanted) : refused.length > 0) return back('not_github_owner');
+          if (wanted) return back('failed');
+          // Signed in, and the app is on no account of theirs yet: install it
+          // next, once. Coming back from installing never sends them again.
+          if (pending.installing) return back('no_site');
+          const installing = await remember('tracker-oauth', { ...pending, installing: true } satisfies PendingConsent);
+          return reply.redirect(githubInstallUrl(installing));
+        }
+        if (sites.length === 1) {
+          await connectGitHub({ organizationId, userId: user.id, installation: sites[0]! });
+          return back('connected');
+        }
+        const waiting: PendingSite = { organizationId, userId: user.id, provider: 'github', sites };
+        return back('choose_site', { pending: await remember('tracker-oauth-site', waiting) });
+      } catch (error) {
+        request.log.warn({ err: error, provider }, 'Could not connect GitHub with its app');
+        return back('failed');
+      }
+    }
+
     if (request.query.error || !request.query.code) return back('cancelled');
 
     try {
@@ -639,47 +786,89 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
-  /** The Jira sign-in the admin is choosing a site for, if it is theirs and has not run out. */
-  async function waitingSites(request: FastifyRequest, pending: string | undefined) {
+  /** The trackers whose sign-in can reach several places to choose between: Jira sites, GitHub installations. */
+  const choosingProvider = (value: string) =>
+    value === 'jira' || value === 'github' ? value : fail(404, 'Unknown tracker.');
+
+  /** The sign-in the admin is choosing a Jira site or GitHub installation for, if it is theirs and has not run out. */
+  async function waitingSites(request: FastifyRequest, provider: 'jira' | 'github', pending: string | undefined) {
     requireAdmin(request);
     const waiting = await recall<PendingSite>('tracker-oauth-site', pending, true);
     if (
       !waiting ||
+      (waiting.provider ?? 'jira') !== provider ||
       waiting.userId !== request.org!.user.id ||
       waiting.organizationId !== request.org!.organizationId
     ) {
-      fail(404, 'That sign-in has run out. Connect Jira again.');
+      fail(404, `That sign-in has run out. Connect ${trackerNames[provider]} again.`);
     }
     return waiting;
   }
 
-  // The sites an admin can choose between after agreeing at Atlassian.
-  app.get<{ Querystring: { pending?: string } }>(
-    '/api/trackers/jira/oauth/sites',
+  // The sites (GitHub: installations) an admin can choose between after agreeing.
+  app.get<{ Params: { provider: string }; Querystring: { pending?: string } }>(
+    '/api/trackers/:provider/oauth/sites',
     async (request): Promise<JiraSite[]> =>
-      (await waitingSites(request, request.query.pending)).sites,
+      (await waitingSites(request, choosingProvider(request.params.provider), request.query.pending)).sites,
   );
 
-  // Finishes connecting Jira with the site the admin chose.
-  app.post('/api/trackers/jira/oauth/site', async (request): Promise<TrackerConnection> => {
-    const body = chooseJiraSiteSchema.safeParse(request.body);
-    if (!body.success) fail(400, 'Choose a Jira site.');
-    const waiting = await waitingSites(request, body.data.pending);
-    const site = waiting.sites.find((entry) => entry.id === body.data.cloudId);
-    if (!site) fail(400, 'Choose a Jira site.');
-    // A sign-in can only be finished once.
-    if (!(await recall('tracker-oauth-site', body.data.pending))) {
-      fail(404, 'That sign-in has run out. Connect Jira again.');
-    }
-    return connectWithOAuth({
-      organizationId: waiting.organizationId,
-      userId: waiting.userId,
-      provider: 'jira',
-      tokens: readTokens(waiting.tokens),
-      site,
-      write: waiting.write === true,
+  // Finishes connecting with the site (GitHub: installation) the admin chose.
+  app.post<{ Params: { provider: string } }>(
+    '/api/trackers/:provider/oauth/site',
+    async (request): Promise<TrackerConnection> => {
+      const provider = choosingProvider(request.params.provider);
+      const choose = provider === 'jira' ? 'Choose a Jira site.' : 'Choose a GitHub account.';
+      const body = chooseJiraSiteSchema.safeParse(request.body);
+      if (!body.success) fail(400, choose);
+      const waiting = await waitingSites(request, provider, body.data.pending);
+      const site = waiting.sites.find((entry) => entry.id === body.data.cloudId);
+      if (!site) fail(400, choose);
+      // A sign-in can only be finished once.
+      if (!(await recall('tracker-oauth-site', body.data.pending))) {
+        fail(404, `That sign-in has run out. Connect ${trackerNames[provider]} again.`);
+      }
+      if (provider === 'github') {
+        return usingTracker('github', () =>
+          connectGitHub({ organizationId: waiting.organizationId, userId: waiting.userId, installation: site }),
+        );
+      }
+      return connectWithOAuth({
+        organizationId: waiting.organizationId,
+        userId: waiting.userId,
+        provider: 'jira',
+        tokens: readTokens(waiting.tokens!),
+        site,
+        write: waiting.write === true,
+      });
+    },
+  );
+
+  /**
+   * Connects a GitHub App installation that the admin was shown to reach.
+   * Its access token is made now, checked against GitHub, and made again
+   * before it runs out. What the connection may change is the app's own
+   * permissions, so it can always be told to write.
+   */
+  async function connectGitHub(details: { organizationId: string; userId: string; installation: JiraSite }) {
+    const { organizationId, userId, installation } = details;
+    const tokens = await installationToken(installation.id);
+    await githubTracker({ token: tokens.accessToken, installation: true }).verify();
+    await saveConnection({
+      organizationId,
+      provider: 'github',
+      label: installation.name,
+      siteUrl: null,
+      email: null,
+      deployment: 'cloud',
+      method: 'oauth',
+      cloudId: null,
+      installationId: installation.id,
+      oauthWrite: true,
+      createdBy: userId,
+      ...storedTokens(tokens),
     });
-  });
+    return { provider: 'github' as const, label: installation.name };
+  }
 
   /** Checks tokens from a consent screen against the tracker, and saves them as the connection. */
   async function connectWithOAuth(details: {
@@ -749,19 +938,33 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
 
   app.get<{
     Params: { provider: string };
-    Querystring: { project?: string; search?: string; sprint?: string; status?: string; jql?: string };
+    Querystring: {
+      project?: string;
+      search?: string;
+      sprint?: string;
+      status?: string;
+      jql?: string;
+      label?: string;
+      state?: string;
+    };
   }>('/api/trackers/:provider/issues', async (request) => {
     const provider = providerOf(request.params.provider);
     const tracker = await requireTracker(request, provider);
-    const { project = '', search = '', sprint = '', status = '', jql = '' } = request.query;
-    // Only Jira has JQL.
+    const { project = '', search = '', sprint = '', status = '', jql = '', label = '', state = '' } = request.query;
+    // Only Jira has JQL, and only GitHub filters by label and open or closed here.
     if (provider !== 'jira' && jql.trim()) fail(400, `${trackerNames[provider]} has no JQL.`);
+    if (provider !== 'github' && (label.trim() || state.trim())) {
+      fail(400, `${trackerNames[provider]} issues are not filtered by label or state here.`);
+    }
+    if (state.trim() && state.trim() !== 'open' && state.trim() !== 'closed') fail(400, 'GitHub issues are open or closed.');
     return usingTracker(provider, () =>
       tracker.listIssues(project, {
         search: search.trim().slice(0, 100) || undefined,
         sprint: sprint.trim().slice(0, 100) || undefined,
         status: status.trim().slice(0, 100) || undefined,
         jql: jql.trim().slice(0, 2000) || undefined,
+        label: label.trim().slice(0, 100) || undefined,
+        state: state.trim() === 'closed' ? 'closed' : undefined,
       }),
     );
   });
@@ -775,6 +978,15 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       const tracker = await requireTracker(request, provider);
       const { project = '' } = request.query;
       return usingTracker(provider, async () => {
+        // GitHub has milestones instead of sprints, any of which can be chosen, and labels.
+        if (tracker.listMilestones) {
+          const [statuses, milestones, labels] = await Promise.all([
+            tracker.listStatuses(project),
+            tracker.listMilestones(project),
+            tracker.listLabels(project),
+          ]);
+          return { sprints: null, statuses, milestones, labels: labels.labels };
+        }
         // The same lookup as capacity planning. A Jira project with several
         // scrum boards has the sprints of them all; one with none has none.
         const listing = await tracker.listSprints({ projectId: project });

@@ -4,6 +4,7 @@ import {
   jiraDeploymentNames,
   TRACKERS,
   trackerNames,
+  type GitHubEstimateField,
   type JiraDeployment,
   type JiraSite,
   type TrackerConnection,
@@ -44,7 +45,7 @@ export function Trackers({ canManage }: { canManage: boolean }) {
     outcome: params.get('tracker') as TrackerOAuthOutcome | null,
     provider: TRACKERS.find((provider) => provider === params.get('provider')),
   }));
-  // Jira only: the sign-in an admin who can reach several sites is choosing a site for.
+  // The sign-in an admin who can reach several Jira sites, or GitHub installations, is choosing one for.
   const [choosing, setChoosing] = useState(
     returned.outcome === 'choose_site' ? params.get('pending') : null,
   );
@@ -103,7 +104,7 @@ export function Trackers({ canManage }: { canManage: boolean }) {
   return (
     <Section
       title={t('trackers.title')}
-      description={canManage ? t('trackers.descriptionManage') : t('trackers.descriptionMember')}
+      description={canManage ? t('trackers.descriptionManageAny') : t('trackers.descriptionMember')}
     >
       <div className="space-y-4">
         <ErrorMessage>{error}</ErrorMessage>
@@ -140,6 +141,12 @@ export function Trackers({ canManage }: { canManage: boolean }) {
                           onChanged={load}
                         />
                       )}
+                      {provider === 'github' && writeBack.find((entry) => entry.provider === 'github' && entry.mode !== 'off') && (
+                        <GitHubEstimateDestination
+                          field={writeBack.find((entry) => entry.provider === 'github')!.estimateField ?? null}
+                          onChanged={load}
+                        />
+                      )}
                       <ConfirmButton
                         tone="destructive"
                         variant="outline"
@@ -156,13 +163,19 @@ export function Trackers({ canManage }: { canManage: boolean }) {
                       provider={provider}
                       dataCenter={options?.jiraDataCenter ?? false}
                       oauth={options?.oauth.includes(provider) ?? false}
-                      choosing={provider === 'jira' ? choosing : null}
+                      choosing={provider === returned.provider ? choosing : null}
                       onConnected={async () => {
                         setChoosing(null);
                         await load();
                       }}
                     />
                   )}
+                </CardContent>
+              )}
+              {/* Capacity planning has no GitHub sprints to read, which everyone planning should know. */}
+              {provider === 'github' && (
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{t('trackers.githubCapacity')}</p>
                 </CardContent>
               )}
             </Card>
@@ -235,6 +248,62 @@ function EstimateSending({
   );
 }
 
+/**
+ * GitHub only: where agreed estimates go. A number field of one of the
+ * connection's projects, or, without one, an `estimate: N` label.
+ */
+function GitHubEstimateDestination({
+  field,
+  onChanged,
+}: {
+  field: GitHubEstimateField | null;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation('settings');
+  const [fields, setFields] = useState<GitHubEstimateField[]>();
+  const [error, setError] = useState<string>();
+  const id = useId();
+  useEffect(() => {
+    api<GitHubEstimateField[]>('GET', '/api/trackers/github/estimate-fields').then(setFields, (failure: Error) =>
+      setError(failure.message),
+    );
+  }, []);
+
+  const same = (a: GitHubEstimateField, b: GitHubEstimateField) => a.projectId === b.projectId && a.fieldId === b.fieldId;
+  // The chosen field stays listed while the list loads, or if GitHub no longer has it.
+  const choices = [...(field && !fields?.some((each) => same(each, field)) ? [field] : []), ...(fields ?? [])];
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{t('trackers.githubEstimateTo')}</Label>
+      <NativeSelect
+        id={id}
+        value={field ? String(choices.findIndex((each) => same(each, field))) : ''}
+        onChange={async (event) => {
+          const chosen = choices[Number(event.target.value)];
+          setError(
+            await errorMessage(
+              api('PUT', '/api/trackers/github/estimate-field', {
+                field: event.target.value && chosen ? { projectId: chosen.projectId, fieldId: chosen.fieldId } : null,
+              }),
+            ),
+          );
+          await onChanged();
+        }}
+      >
+        <NativeSelectOption value="">{t('trackers.githubEstimateLabel')}</NativeSelectOption>
+        {choices.map((each, index) => (
+          <NativeSelectOption key={`${each.projectId} ${each.fieldId}`} value={String(index)}>
+            {t('trackers.githubEstimateField', { project: each.projectTitle, field: each.fieldName })}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <p className="text-sm text-muted-foreground">{t('trackers.githubEstimateNote')}</p>
+      <ErrorMessage>{error}</ErrorMessage>
+    </div>
+  );
+}
+
 /** What an admin is told when they come back from a tracker's consent screen. */
 function OAuthOutcomeMessage({
   outcome,
@@ -245,17 +314,24 @@ function OAuthOutcomeMessage({
 }) {
   const { t } = useTranslation('settings');
   const name = trackerNames[provider];
-  if (outcome === 'connected') {
+  // What went well, or is under way, rather than wrong.
+  const news: Partial<Record<TrackerOAuthOutcome, string>> = {
+    connected: t('trackers.outcome.connected', { name }),
+    install_requested: t('trackers.outcome.installRequested'),
+    github_installed: t('trackers.outcome.githubInstalled'),
+  };
+  if (news[outcome]) {
     return (
       <Alert>
-        <AlertDescription>{t('trackers.outcome.connected', { name })}</AlertDescription>
+        <AlertDescription>{news[outcome]}</AlertDescription>
       </Alert>
     );
   }
   const reasons: Partial<Record<TrackerOAuthOutcome, string>> = {
     cancelled: t('trackers.outcome.cancelled', { name }),
     not_admin: t('trackers.outcome.notAdmin', { name }),
-    no_site: t('trackers.outcome.noSite'),
+    no_site: provider === 'github' ? t('trackers.outcome.noInstallation') : t('trackers.outcome.noSite'),
+    not_github_owner: t('trackers.outcome.notGitHubOwner'),
   };
   return <ErrorMessage>{reasons[outcome] ?? t('trackers.outcome.failed', { name })}</ErrorMessage>;
 }
@@ -272,7 +348,7 @@ function ConnectForm({
   dataCenter: boolean;
   /** Whether the operator has set this tracker up for "Connect with". */
   oauth: boolean;
-  /** Jira only: set when an admin has agreed at Atlassian and still has to choose a site. */
+  /** Set when an admin has agreed at Atlassian (or GitHub) and still has to choose a site (or account). */
   choosing: string | null;
   onConnected: () => Promise<void>;
 }) {
@@ -280,7 +356,9 @@ function ConnectForm({
   const [deployment, setDeployment] = useState<JiraDeployment>('cloud');
   const deploymentId = useId();
   const server = provider === 'jira' && dataCenter && deployment === 'datacenter';
-  if (choosing) return <ChooseSite pending={choosing} onConnected={onConnected} />;
+  if (choosing && (provider === 'jira' || provider === 'github')) {
+    return <ChooseSite provider={provider} pending={choosing} onConnected={onConnected} />;
+  }
 
   // Data Center has no OAuth: it is only for Jira Cloud.
   const withOAuth = oauth && !server;
@@ -288,6 +366,13 @@ function ConnectForm({
   return (
     <div className="space-y-4">
       {withOAuth && <ConnectWithOAuth provider={provider} />}
+      {/* Connecting signs in where the app is installed; installing it on another account is its own step. */}
+      {withOAuth && provider === 'github' && (
+        <>
+          <p className="text-sm text-muted-foreground">{t('trackers.githubConnectNote')}</p>
+          <ConnectWithOAuth provider="github" install label={t('trackers.githubInstallElsewhere')} />
+        </>
+      )}
       {withOAuth && <p className="text-sm text-muted-foreground">{t('trackers.pasteInstead')}</p>}
       <Form
         submitLabel={t('trackers.connect', { name: trackerNames[provider] })}
@@ -367,6 +452,30 @@ function ConnectForm({
               }
             />
           </>
+        ) : provider === 'github' ? (
+          <Field
+            label={t('trackers.githubToken')}
+            name="token"
+            type="password"
+            autoComplete="off"
+            required
+            hint={
+              <Trans
+                t={t}
+                i18nKey="trackers.githubTokenHint"
+                components={{
+                  a: (
+                    <a
+                      className="text-brand-text underline underline-offset-4"
+                      href="https://github.com/settings/personal-access-tokens/new"
+                      target="_blank"
+                      rel="noreferrer"
+                    />
+                  ),
+                }}
+              />
+            }
+          />
         ) : (
           <Field
             label={t('trackers.apiKey')}
@@ -386,11 +495,14 @@ function ConnectForm({
 function ConnectWithOAuth({
   provider,
   write = false,
+  install = false,
   label,
 }: {
   provider: TrackerProvider;
   /** Also ask for the access to change issues, so that estimates can be sent. */
   write?: boolean;
+  /** GitHub only: install the app on an account first, rather than sign in to connect where it is. */
+  install?: boolean;
   label?: string;
 }) {
   const { t } = useTranslation('settings');
@@ -401,12 +513,15 @@ function ConnectWithOAuth({
     <div className="space-y-2">
       <Button
         type="button"
+        variant={install ? 'outline' : 'default'}
         disabled={pending}
         onClick={async () => {
           setPending(true);
           setError(undefined);
           try {
-            const { url } = await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });
+            const { url } = install
+              ? await api<{ url: string }>('POST', '/api/trackers/github/install')
+              : await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });
             window.location.assign(url);
           } catch (failure) {
             setError((failure as Error).message);
@@ -421,38 +536,57 @@ function ConnectWithOAuth({
   );
 }
 
-/** After agreeing at Atlassian: which of the sites the account reaches to connect. */
-function ChooseSite({ pending, onConnected }: { pending: string; onConnected: () => Promise<void> }) {
+/**
+ * After agreeing: which of the Jira sites the Atlassian account reaches, or
+ * which of the GitHub accounts the app is installed on, to connect.
+ */
+function ChooseSite({
+  provider,
+  pending,
+  onConnected,
+}: {
+  provider: 'jira' | 'github';
+  pending: string;
+  onConnected: () => Promise<void>;
+}) {
   const { t } = useTranslation('settings');
   const [sites, setSites] = useState<JiraSite[]>();
   const [expired, setExpired] = useState(false);
   const siteId = useId();
   useEffect(() => {
-    api<JiraSite[]>('GET', `/api/trackers/jira/oauth/sites?${new URLSearchParams({ pending })}`).then(
+    api<JiraSite[]>('GET', `/api/trackers/${provider}/oauth/sites?${new URLSearchParams({ pending })}`).then(
       setSites,
       () => setExpired(true),
     );
-  }, [pending]);
+  }, [provider, pending]);
 
-  if (expired) return <ErrorMessage>{t('trackers.signInExpired')}</ErrorMessage>;
+  if (expired) {
+    return <ErrorMessage>{t(provider === 'jira' ? 'trackers.signInExpired' : 'trackers.signInExpiredGitHub')}</ErrorMessage>;
+  }
   if (!sites) return null;
   return (
     <Form
-      submitLabel={t('trackers.connect', { name: trackerNames.jira })}
+      submitLabel={t('trackers.connect', { name: trackerNames[provider] })}
       action={async (values) => {
         const error = await errorMessage(
-          api('POST', '/api/trackers/jira/oauth/site', { pending, cloudId: values.cloudId }),
+          api('POST', `/api/trackers/${provider}/oauth/site`, { pending, cloudId: values.cloudId }),
         );
         if (!error) await onConnected();
         return error;
       }}
     >
       <div className="space-y-2">
-        <Label htmlFor={siteId}>{t('trackers.jiraSite')}</Label>
+        <Label htmlFor={siteId}>{t(provider === 'jira' ? 'trackers.jiraSite' : 'trackers.githubAccount')}</Label>
         <NativeSelect id={siteId} name="cloudId">
           {sites.map((site) => (
             <NativeSelectOption key={site.id} value={site.id}>
-              {site.name} ({new URL(site.url).hostname})
+              {provider === 'jira' ? (
+                <>
+                  {site.name} ({new URL(site.url).hostname})
+                </>
+              ) : (
+                site.name
+              )}
             </NativeSelectOption>
           ))}
         </NativeSelect>

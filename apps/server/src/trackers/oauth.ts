@@ -9,6 +9,7 @@ import {
 } from 'jira.js/core';
 import { config } from '../config.ts';
 import { trackerApp } from '../instance-settings.ts';
+import { githubSignInUrl, revokeInstallationToken } from './github-app.ts';
 import { TrackerError } from './tracker.ts';
 
 /**
@@ -20,6 +21,8 @@ import { TrackerError } from './tracker.ts';
 const SCOPES: Record<TrackerProvider, string[]> = {
   linear: ['read'],
   jira: ['read:jira-work', 'offline_access'],
+  // A GitHub App has no scopes: its permissions are set when it is registered.
+  github: [],
 };
 
 /** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`. */
@@ -27,6 +30,7 @@ const WRITE_SCOPES: Record<TrackerProvider, string[]> = {
   linear: ['write'],
   // Matching an action item's owner to a Jira user by email address needs to read users.
   jira: ['write:jira-work', 'read:jira-user'],
+  github: [],
 };
 
 /** The scopes to ask for, with or without the access to change issues. */
@@ -105,6 +109,9 @@ async function linearTokens(params: Record<string, string>): Promise<OAuthTokens
 
 /** The address to send someone to, to agree to OpenSCRUM reading their tracker (and, with `write`, changing issues). */
 export function authorizeUrl(provider: TrackerProvider, state: string, write = false): string {
+  // GitHub: signing in to the app, which shows the installations the admin
+  // owns. Where it is installed on none, the callback sends them to install it.
+  if (provider === 'github') return githubSignInUrl(state);
   const { clientId } = trackerOAuthApp(provider)!;
   const redirectUri = trackerRedirectUri(provider);
   if (provider === 'jira') {
@@ -172,11 +179,13 @@ export async function jiraSites(accessToken: string): Promise<JiraSite[]> {
 
 /**
  * Takes back the access OpenSCRUM was given, where the tracker allows it.
- * Linear does. Atlassian has no way to revoke a grant from outside: it is
- * removed by the person, under Connected apps in their Atlassian account.
- * Never throws: if the grant cannot be revoked it expires or is removed there.
+ * Linear does, and GitHub for an installation's token. Atlassian has no way
+ * to revoke a grant from outside: it is removed by the person, under Connected
+ * apps in their Atlassian account. Never throws: if the grant cannot be
+ * revoked it expires or is removed there.
  */
 export async function revokeGrant(provider: TrackerProvider, tokens: { accessToken: string; refreshToken: string | null }) {
+  if (provider === 'github') return revokeInstallationToken(tokens.accessToken);
   if (provider !== 'linear') return;
   try {
     await guarded(LINEAR_REVOKE_URL, {

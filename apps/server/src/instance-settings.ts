@@ -1,3 +1,4 @@
+import { createPrivateKey } from 'node:crypto';
 import { fromNodeHeaders } from 'better-auth/node';
 import {
   INSTANCE_SETTINGS,
@@ -41,6 +42,43 @@ const LABELS: Record<InstanceSettingKey, string> = {
   LINEAR_CLIENT_SECRET: 'The Linear client secret',
   JIRA_CLIENT_ID: 'The Jira client ID',
   JIRA_CLIENT_SECRET: 'The Jira client secret',
+  GITHUB_APP_ID: 'The GitHub App ID',
+  GITHUB_APP_SLUG: "The GitHub App's name in its address",
+  GITHUB_APP_PRIVATE_KEY: "The GitHub App's private key",
+  GITHUB_CLIENT_ID: 'The GitHub client ID',
+  GITHUB_CLIENT_SECRET: 'The GitHub client secret',
+};
+
+/** What a GitHub App needs, all together. */
+const GITHUB_APP_KEYS = [
+  'GITHUB_APP_ID',
+  'GITHUB_APP_SLUG',
+  'GITHUB_APP_PRIVATE_KEY',
+  'GITHUB_CLIENT_ID',
+  'GITHUB_CLIENT_SECRET',
+] as const satisfies InstanceSettingKey[];
+
+/**
+ * A private key as GitHub hands it out (a .pem file), however it arrived: with
+ * its line breaks, with them written as \n (as an environment variable often
+ * has them), or with none at all, as a one-line field leaves it.
+ */
+export function pemOf(value: string) {
+  const text = value.trim().replace(/\\n/g, '\n');
+  const parts = /^(-----BEGIN [A-Z ]+-----)\s*([A-Za-z0-9+/=\s]+?)\s*(-----END [A-Z ]+-----)$/.exec(text);
+  if (!parts) return text;
+  const body = parts[2]!.replace(/\s+/g, '').match(/.{1,64}/g)!.join('\n');
+  return `${parts[1]}\n${body}\n${parts[3]}\n`;
+}
+
+/** Whether this is a private key Node can read. */
+const readableKey = (value: string) => {
+  try {
+    createPrivateKey(pemOf(value));
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 /** The values saved in the app, decrypted. */
@@ -98,11 +136,20 @@ export const signInProviderApps = (): Partial<
   google: appFor('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'),
 });
 
-/** The OAuth app registered with an issue tracker, or undefined if the instance has none. */
-export const trackerApp = (provider: TrackerProvider) =>
-  provider === 'linear'
-    ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
-    : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
+/** The GitHub App the instance has, or undefined until every part of it is set. */
+export function githubAppSettings() {
+  const [appId, slug, privateKey, clientId, clientSecret] = GITHUB_APP_KEYS.map(instanceSetting);
+  if (!appId || !slug || !privateKey || !clientId || !clientSecret) return undefined;
+  return { appId, slug, privateKey: pemOf(privateKey), clientId, clientSecret };
+}
+
+/** The OAuth app registered with an issue tracker (for GitHub, its GitHub App), or undefined if the instance has none. */
+export const trackerApp = (provider: TrackerProvider): { clientId: string; clientSecret: string } | undefined =>
+  provider === 'github'
+    ? githubAppSettings()
+    : provider === 'linear'
+      ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
+      : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
 
 /**
  * Something built from the settings that cannot change once built, such as
@@ -153,6 +200,22 @@ function problemsWith(value: (key: InstanceSettingKey) => string | undefined): s
     if (Boolean(value(`${prefix}_CLIENT_ID`)) !== Boolean(value(`${prefix}_CLIENT_SECRET`))) {
       problems.push(`Enter both the client ID and the client secret for ${name}, or leave both empty.`);
     }
+  }
+  const github = GITHUB_APP_KEYS.filter((key) => value(key)).length;
+  if (github > 0 && github < GITHUB_APP_KEYS.length) {
+    problems.push(
+      "Enter all of the GitHub App's details: its ID, its name in its address, its private key, and its client ID and secret. Or leave them all empty.",
+    );
+  }
+  const appId = value('GITHUB_APP_ID');
+  if (appId && !/^\d+$/.test(appId)) problems.push('The GitHub App ID is a number, such as 123456.');
+  const slug = value('GITHUB_APP_SLUG');
+  if (slug && !/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+    problems.push("The GitHub App's name in its address is the part after github.com/apps/, such as openscrum.");
+  }
+  const privateKey = value('GITHUB_APP_PRIVATE_KEY');
+  if (privateKey && !readableKey(privateKey)) {
+    problems.push("The GitHub App's private key must be the whole of the .pem file GitHub gave you.");
   }
   return problems;
 }
@@ -228,6 +291,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
       google: signInUrls('google'),
       linear: [trackerRedirectUri('linear')],
       jira: [trackerRedirectUri('jira')],
+      github: [trackerRedirectUri('github')],
     },
   };
 }

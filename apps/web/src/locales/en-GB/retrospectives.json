@@ -201,6 +201,7 @@
     "title": "Where should action items go in {{tracker}}?",
     "description": "Everyone in your organisation sends to the same place, so you only choose this once.",
     "team": "Team",
+    "repository": "Repository",
     "project": "Project",
     "issueType": "Issue type",
     "tracker": "Tracker"

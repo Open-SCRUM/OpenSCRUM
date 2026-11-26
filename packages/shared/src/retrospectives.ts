@@ -170,14 +170,14 @@ export type ActionDestination = {
 };
 
 export const actionDestinationSchema = z.object({
-  projectId: z.string().trim().min(1).max(100),
+  projectId: z.string().trim().min(1).max(200),
   projectName: z.string().trim().min(1).max(200),
   issueTypeId: z.string().trim().min(1).max(100).optional(),
   issueTypeName: z.string().trim().min(1).max(200).optional(),
 });
 
 /** Sends an action item, or every open one, to this tracker. */
-export const sendRetroActionSchema = z.object({ provider: z.enum(['jira', 'linear']) });
+export const sendRetroActionSchema = z.object({ provider: z.enum(['jira', 'linear', 'github']) });
 
 /** A way of picking an issue type for Jira: what the project can create. */
 export type ActionIssueType = { id: string; name: string };
