@@ -16,6 +16,7 @@ import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
+import { passwordResetLinkRoutes } from './password-reset-links.ts';
 import { planningRoutes } from './planning.ts';
 import { healthCheckRoutes } from './health-checks.ts';
 import { standupRoutes } from './standups.ts';
@@ -199,6 +200,7 @@ export async function buildApp(
 
   await app.register(instanceSettingsRoutes, { auth });
   await app.register(operatorDashboardRoutes, { auth });
+  await app.register(passwordResetLinkRoutes, { auth });
   await app.register(clientErrorRoutes);
   await app.register(setupRoutes, { gate: auth.setup, multiTenant: auth.multiTenant });
   await app.register(signInRoutes, {
