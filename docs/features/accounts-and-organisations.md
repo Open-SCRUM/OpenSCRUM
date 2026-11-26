@@ -55,7 +55,7 @@ If nobody who could make a link can sign in, for example because the only owner 
 docker compose exec app node apps/server/src/reset-password-cli.ts owner@example.com
 ```
 
-Without Docker, run `node --env-file-if-exists=.env apps/server/src/reset-password-cli.ts owner@example.com` from the OpenSCRUM folder, so that it has the same environment as the server. It prints a link starting with your [`PUBLIC_URL`](/self-hosting/configuration#public-url). Open it to choose a new password. Like any other reset link, it works for one hour and only once, and stops the account's earlier reset links from working.
+Without Docker, run `pnpm --filter @openscrum/server reset-password owner@example.com` from the OpenSCRUM folder. It reads the same `.env` as the server. It prints a link starting with your [`PUBLIC_URL`](/self-hosting/configuration#public-url). Open it to choose a new password. Like any other reset link, it works for one hour and only once, and stops the account's earlier reset links from working.
 
 ## Signing in through your organisation
 

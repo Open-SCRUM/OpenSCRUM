@@ -1,7 +1,7 @@
 // Prints a one-time link to choose a new password for the account with this
 // address, for when nobody can sign in to make one in the app (see
-// password-reset-links.ts): `node apps/server/src/reset-password-cli.ts <email>`,
-// or in the Docker image
+// password-reset-links.ts): `pnpm --filter @openscrum/server reset-password <email>`,
+// `node apps/server/src/reset-password-cli.ts <email>`, or in the Docker image
 // `docker compose exec app node apps/server/src/reset-password-cli.ts <email>`.
 // The link works once, for an hour, and stops the account's other reset links
 // from working. It exits 0 once it has printed the link and 1, saying why,
