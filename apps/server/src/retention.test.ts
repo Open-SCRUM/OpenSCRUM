@@ -228,12 +228,17 @@ describe('deleting old meetings', () => {
 describe('keeping a skeleton', () => {
   test("keeps each meeting's name and date, and the agreed estimates, and nothing else", async () => {
     const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
+    // Watching without voting says who took part too.
+    const [planning] = await db.execute(sql`select id from planning_sessions`);
+    await owner('POST', `/api/planning/sessions/${planning!.id}/role`, { role: 'observer' });
+    assert.equal(await count('planning_observers', organizationId), 1);
     await ageEverything(100);
     await turnOn(owner, 90, true);
 
     await runRetention();
 
     assert.deepEqual(await meetings(organizationId), [1, 1, 1]);
+    assert.equal(await count('planning_observers', organizationId), 0);
     const [session] = await db.execute(
       sql`select name, created_at, guest_link, created_by from planning_sessions`,
     );

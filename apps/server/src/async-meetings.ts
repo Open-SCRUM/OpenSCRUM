@@ -12,6 +12,7 @@ import { config } from './config.ts';
 import { db } from './db/client.ts';
 import {
   members,
+  planningObservers,
   planningSessions,
   planningStories,
   planningVotes,
@@ -96,7 +97,8 @@ async function waitingFor(organizationId: string, teamId: string | null, takingP
 
 /**
  * Each person's progress in an async planning poker session: how many of its
- * stories they have voted on. A facilitator who does not vote is not waited for.
+ * stories they have voted on. A facilitator who does not vote, and anyone
+ * watching without voting, is not waited for.
  */
 export async function planningProgress(session: typeof planningSessions.$inferSelect) {
   const total = await db.$count(planningStories, eq(planningStories.sessionId, session.id));
@@ -108,13 +110,21 @@ export async function planningProgress(session: typeof planningSessions.$inferSe
     .groupBy(planningVotes.userId);
   const done = new Map(voted.map((row) => [row.userId, row.done]));
   const notVoting = session.facilitated && !session.facilitatorVotes ? session.facilitatorId : null;
+  const watching = new Set(
+    (
+      await db
+        .select({ userId: planningObservers.userId })
+        .from(planningObservers)
+        .where(and(eq(planningObservers.sessionId, session.id), isNotNull(planningObservers.userId)))
+    ).map((row) => row.userId),
+  );
   const people = await waitingFor(
     session.organizationId,
     session.teamId,
     voted.flatMap((row) => (row.userId ? [row.userId] : [])),
   );
   return people
-    .filter((person) => person.userId !== notVoting)
+    .filter((person) => person.userId !== notVoting && !watching.has(person.userId))
     .map<AsyncPerson>((person) => {
       const votes = done.get(person.userId) ?? 0;
       return { ...person, done: votes, total, finished: total > 0 && votes >= total };

@@ -1,5 +1,5 @@
 {
-  "id": "3d16b306-2678-48a3-8f24-2db40ad7d21a",
+  "id": "4d3d8948-d205-4aa2-aa17-446e3ee2b453",
   "prevId": "4adb198e-5185-4c31-ae15-e53203b211b2",
   "version": "7",
   "dialect": "postgresql",
@@ -2323,6 +2323,125 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.planning_observers": {
+      "name": "planning_observers",
+      "schema": "",
+      "columns": {
+        "organization_id": {
+          "name": "organization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "session_id": {
+          "name": "session_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "guest_id": {
+          "name": "guest_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "planning_observers_organization_id_organisations_id_fk": {
+          "name": "planning_observers_organization_id_organisations_id_fk",
+          "tableFrom": "planning_observers",
+          "tableTo": "organisations",
+          "columnsFrom": [
+            "organization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "planning_observers_session_id_planning_sessions_id_fk": {
+          "name": "planning_observers_session_id_planning_sessions_id_fk",
+          "tableFrom": "planning_observers",
+          "tableTo": "planning_sessions",
+          "columnsFrom": [
+            "session_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "planning_observers_user_id_users_id_fk": {
+          "name": "planning_observers_user_id_users_id_fk",
+          "tableFrom": "planning_observers",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "planning_observers_guest_id_planning_guests_id_fk": {
+          "name": "planning_observers_guest_id_planning_guests_id_fk",
+          "tableFrom": "planning_observers",
+          "tableTo": "planning_guests",
+          "columnsFrom": [
+            "guest_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "planning_observers_session_user_unique": {
+          "name": "planning_observers_session_user_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "session_id",
+            "user_id"
+          ]
+        },
+        "planning_observers_session_guest_unique": {
+          "name": "planning_observers_session_guest_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "session_id",
+            "guest_id"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "planning_observers_one_person": {
+          "name": "planning_observers_one_person",
+          "value": "(\"planning_observers\".\"user_id\" is null) <> (\"planning_observers\".\"guest_id\" is null)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.planning_sessions": {
@@ -5850,200 +5969,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.chat_announcements": {
-      "name": "chat_announcements",
-      "schema": "",
-      "columns": {
-        "event": {
-          "name": "event",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "meeting_id": {
-          "name": "meeting_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {
-        "chat_announcements_event_meeting_id_pk": {
-          "name": "chat_announcements_event_meeting_id_pk",
-          "columns": [
-            "event",
-            "meeting_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.team_chat_channels": {
-      "name": "team_chat_channels",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "team_id": {
-          "name": "team_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "organization_id": {
-          "name": "organization_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "url_hint": {
-          "name": "url_hint",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "locale": {
-          "name": "locale",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notify_started": {
-          "name": "notify_started",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "notify_closing_soon": {
-          "name": "notify_closing_soon",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "notify_ended": {
-          "name": "notify_ended",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "failing_since": {
-          "name": "failing_since",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "last_error": {
-          "name": "last_error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "team_chat_channels_organization_idx": {
-          "name": "team_chat_channels_organization_idx",
-          "columns": [
-            {
-              "expression": "organization_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "team_chat_channels_team_id_teams_id_fk": {
-          "name": "team_chat_channels_team_id_teams_id_fk",
-          "tableFrom": "team_chat_channels",
-          "tableTo": "teams",
-          "columnsFrom": [
-            "team_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "team_chat_channels_organization_id_organisations_id_fk": {
-          "name": "team_chat_channels_organization_id_organisations_id_fk",
-          "tableFrom": "team_chat_channels",
-          "tableTo": "organisations",
-          "columnsFrom": [
-            "organization_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "team_chat_channels_team_id_unique": {
-          "name": "team_chat_channels_team_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "team_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.team_settings": {
       "name": "team_settings",
       "schema": "",
@@ -6474,13 +6399,7 @@
           "name": "webhook_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
-        },
-        "chat_channel_id": {
-          "name": "chat_channel_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "event": {
           "name": "event",
@@ -6604,27 +6523,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "webhook_deliveries_chat_channel_idx": {
-          "name": "webhook_deliveries_chat_channel_idx",
-          "columns": [
-            {
-              "expression": "chat_channel_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -6653,30 +6551,12 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "webhook_deliveries_chat_channel_id_team_chat_channels_id_fk": {
-          "name": "webhook_deliveries_chat_channel_id_team_chat_channels_id_fk",
-          "tableFrom": "webhook_deliveries",
-          "tableTo": "team_chat_channels",
-          "columnsFrom": [
-            "chat_channel_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "webhook_deliveries_one_target": {
-          "name": "webhook_deliveries_one_target",
-          "value": "num_nonnulls(\"webhook_deliveries\".\"webhook_id\", \"webhook_deliveries\".\"chat_channel_id\") = 1"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.webhooks": {
