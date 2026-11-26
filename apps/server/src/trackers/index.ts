@@ -568,16 +568,22 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
   );
 
   /** Saves a connection, replacing the organisation's existing one to the tracker. */
-  async function saveConnection(values: typeof trackerConnections.$inferInsert) {
+  async function saveConnection(connecting: typeof trackerConnections.$inferInsert) {
     const [previous] = await db
       .select()
       .from(trackerConnections)
       .where(
         and(
-          eq(trackerConnections.organizationId, values.organizationId),
-          eq(trackerConnections.provider, values.provider),
+          eq(trackerConnections.organizationId, connecting.organizationId),
+          eq(trackerConnections.provider, connecting.provider),
         ),
       );
+    // The GitHub project estimates went to belongs to the account connected
+    // before, so connecting another account asks for it to be chosen again.
+    const values =
+      previous && connecting.provider === 'github' && previous.label !== connecting.label
+        ? { ...connecting, estimateField: null }
+        : connecting;
     await db
       .insert(trackerConnections)
       .values(values)
@@ -690,12 +696,15 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
           const again = await remember('tracker-oauth', { ...pending, installationId } satisfies PendingConsent);
           return reply.redirect(githubSignInUrl(again));
         }
-        const reachable = await githubInstallations(code);
-        // The installation GitHub said was made, if it did; else any this person can reach.
+        // Only installations on an account this person owns: seeing one is not enough.
+        const { owned, refused } = await githubInstallations(code);
+        // The installation GitHub said was made, if it did; else any this person owns.
         const wanted = installationId ?? pending.installationId;
-        const sites = wanted ? reachable.filter((site) => site.id === wanted) : reachable;
-        if (wanted && sites.length === 0) return back('failed');
-        if (sites.length === 0) return back('no_site');
+        const sites = wanted ? owned.filter((site) => site.id === wanted) : owned;
+        if (sites.length === 0) {
+          if (wanted ? refused.includes(wanted) : refused.length > 0) return back('not_github_owner');
+          return back(wanted ? 'failed' : 'no_site');
+        }
         if (sites.length === 1) {
           await connectGitHub({ organizationId, userId: user.id, installation: sites[0]! });
           return back('connected');

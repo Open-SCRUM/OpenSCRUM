@@ -33,6 +33,9 @@ const MAX_PAGES = 10;
 /** The most accounts asked about at once, for the projects and the stand-up issues of all of them. */
 const MAX_OWNERS = 10;
 
+/** The most pages of a repository's issues read to find 50 that are not pull requests. */
+const MAX_ISSUE_PAGES = 5;
+
 /** An agreed estimate as a label, which is how it is sent without a project. */
 const estimateLabel = (card: string) => `estimate: ${card}`;
 const isEstimateLabel = (name: string) => /^estimate:\s*/i.test(name);
@@ -76,6 +79,9 @@ const rateLimited = (error: HttpFailure) =>
   error.status === 429 ||
   (error.status === 403 &&
     (String(error.response?.headers['x-ratelimit-remaining']) === '0' || /rate limit/i.test(saidBy(error))));
+
+/** The same, for anything Octokit threw. */
+export const isRateLimited = (error: unknown) => isHttpFailure(error) && rateLimited(error);
 
 /** How to describe a failure that depends on what was being done. */
 type Wording = {
@@ -224,6 +230,7 @@ const inProgressQuery = `
           number
           title
           url
+          updatedAt
           repository { name }
           projectItems(first: 10) {
             nodes {
@@ -431,18 +438,25 @@ export function githubTracker({
       const notFound = { notFound: `GitHub could not find ${projectId}, or this connection cannot see it.` };
       return run(async () => {
         if (!text) {
-          const { data } = await octokit.rest.issues.listForRepo({
-            owner,
-            repo,
-            state,
-            sort: 'updated',
-            direction: 'desc',
-            per_page: 100,
-            ...(sprint && { milestone: sprint === 'backlog' ? 'none' : sprint }),
-            ...(label && { labels: label }),
-          });
-          // Pull requests are issues too, as GitHub's issues list sees them.
-          return data.filter((issue) => !issue.pull_request).slice(0, 50).map((issue) => asIssue(repo, issue));
+          // Pull requests are issues too, as GitHub's issues list sees them,
+          // so a page can be mostly those: read on until there are 50 issues.
+          const found: TrackerIssue[] = [];
+          for (let page = 1; page <= MAX_ISSUE_PAGES && found.length < 50; page++) {
+            const { data } = await octokit.rest.issues.listForRepo({
+              owner,
+              repo,
+              state,
+              sort: 'updated',
+              direction: 'desc',
+              per_page: 100,
+              page,
+              ...(sprint && { milestone: sprint === 'backlog' ? 'none' : sprint }),
+              ...(label && { labels: label }),
+            });
+            found.push(...data.filter((issue) => !issue.pull_request).map((issue) => asIssue(repo, issue)));
+            if (data.length < 100) break;
+          }
+          return found.slice(0, 50);
         }
 
         // Text is looked for in titles with GitHub's search; a number (#214) is also the issue itself.
@@ -680,30 +694,35 @@ export function githubTracker({
       return run(async () => {
         const login = await loginFor(email, githubUserId);
         if (!login) return [];
-        // Only what the connection is connected to, not everything public the person works on.
+        // Only what the connection is connected to, not everything public the
+        // person works on. One search for each account that owns repositories
+        // here, as GitHub's search may take several owners to mean all of them.
         const where = scope ? [`repo:${scope}`] : (await owners()).map((owner) => `user:${owner}`);
-        if (where.length === 0) return [];
-        const query = ['is:issue', 'is:open', 'archived:false', `assignee:${login}`, ...where, 'sort:updated-desc'].join(' ');
         type Found = {
           id?: string;
           number: number;
           title: string;
           url: string;
+          updatedAt: string;
           repository: { name: string };
           projectItems: { nodes: ({ status: { name?: string } | null } | null)[] } | null;
         };
-        let nodes: (Found | null)[];
-        try {
-          nodes = (await octokit.graphql<{ search: { nodes: (Found | null)[] } }>(inProgressQuery, { search: query })).search.nodes;
-        } catch (error) {
-          // Without access to projects, the statuses cannot be read: then open and assigned is in progress.
-          const projectsOnly =
-            isGraphqlFailure(error) &&
-            error.data !== undefined &&
-            error.errors.every((each) => each.path?.includes('projectItems'));
-          if (!projectsOnly) throw error;
-          nodes = (error.data as { search?: { nodes: (Found | null)[] } }).search?.nodes ?? [];
-        }
+        const search = async (qualifier: string) => {
+          const query = ['is:issue', 'is:open', 'archived:false', `assignee:${login}`, qualifier, 'sort:updated-desc'].join(' ');
+          try {
+            return (await octokit.graphql<{ search: { nodes: (Found | null)[] } }>(inProgressQuery, { search: query })).search.nodes;
+          } catch (error) {
+            // Without access to projects, the statuses cannot be read: then open and assigned is in progress.
+            const projectsOnly =
+              isGraphqlFailure(error) &&
+              error.data !== undefined &&
+              error.errors.every((each) => each.path?.includes('projectItems'));
+            if (!projectsOnly) throw error;
+            return (error.data as { search?: { nodes: (Found | null)[] } }).search?.nodes ?? [];
+          }
+        };
+        const nodes: (Found | null)[] = [];
+        for (const qualifier of where) nodes.push(...(await search(qualifier)));
         return nodes
           .filter((node): node is Found & { id: string } => Boolean(node?.id))
           .filter((issue) => {
@@ -711,6 +730,8 @@ export function githubTracker({
             const statuses = (issue.projectItems?.nodes ?? []).flatMap((item) => (item?.status?.name ? [item.status.name] : []));
             return statuses.length === 0 || statuses.some(isInProgress);
           })
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .slice(0, 50)
           .map((issue) => ({ id: issue.id, key: keyOf(issue.repository.name, issue.number), title: issue.title, url: issue.url }));
       });
     },

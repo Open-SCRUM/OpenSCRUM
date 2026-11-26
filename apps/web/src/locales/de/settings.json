@@ -144,6 +144,7 @@
       "connected": "{{name}} ist verbunden.",
       "installRequested": "Die Eigentümer Ihrer GitHub-Organisation wurden gebeten, die App zu installieren. Verbinden Sie GitHub erneut, sobald sie es getan haben.",
       "noInstallation": "Die App ist auf keinem GitHub-Konto installiert, auf das Sie Zugriff haben. Installieren Sie sie für Ihre Organisation oder Ihr eigenes Konto und verbinden Sie dann erneut.",
+      "notGitHubOwner": "Nur ein Eigentümer der GitHub-Organisation, auf der die App installiert ist, kann sie verbinden, weil die Verbindung jedes Repository erreicht, das der App dort gegeben wurde. Bitten Sie einen Eigentümer, GitHub zu verbinden.",
       "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
       "notAdmin": "Nur ein Eigentümer oder Administrator kann {{name}} verbinden.",
       "noSite": "Dieses Atlassian-Konto hat auf keine Jira-Cloud-Site Zugriff. Melden Sie sich mit einem Konto an, das Zugriff hat.",

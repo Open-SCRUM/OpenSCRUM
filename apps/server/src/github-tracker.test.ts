@@ -31,6 +31,20 @@ const TOKEN = 'github_pat_good';
 const API = 'https://api.github.com';
 const ACME = 9001;
 const BETA = 9002;
+/** On an organisation the person signing in is only a member of. */
+const GAMMA = 9003;
+/** On the personal account of the person signing in, and on someone else's. */
+const OWN = 9004;
+const FRIENDS = 9005;
+
+/** Where the app is installed, and on what kind of account. */
+const INSTALLED_ON: Record<number, { id: number; login: string; type: 'Organization' | 'User' }> = {
+  [ACME]: { id: 501, login: 'acme', type: 'Organization' },
+  [BETA]: { id: 502, login: 'beta', type: 'Organization' },
+  [GAMMA]: { id: 503, login: 'gamma', type: 'Organization' },
+  [OWN]: { id: 1001, login: 'ada-gh', type: 'User' },
+  [FRIENDS]: { id: 2002, login: 'friend-gh', type: 'User' },
+};
 
 type Call = { method: string; url: URL; authorization: string | null; body: any };
 
@@ -71,6 +85,12 @@ function pretendGitHub() {
   const calls: Call[] = [];
   const settings = {
     userInstallations: [ACME],
+    /** The person's membership of each organisation, as GitHub tells it to them. */
+    memberships: {
+      acme: { state: 'active', role: 'admin' },
+      beta: { state: 'active', role: 'admin' },
+      gamma: { state: 'active', role: 'member' },
+    } as Record<string, { state: string; role: string }>,
     installationGone: false,
     noProjectsAccess: false,
     tokenLifetimeMs: 60 * 60_000,
@@ -210,6 +230,8 @@ function pretendGitHub() {
         const login = /assignee:(\S+)/.exec(query)?.[1];
         const inScope = /repo:acme\/web\b/.test(query) || /user:acme\b/.test(query);
         assert.match(query, /is:issue is:open/);
+        // One owner or repository a search: GitHub may read several as all of them at once.
+        assert.equal(query.match(/\b(?:user|repo):/g)?.length, 1, query);
         const found = issues.filter(
           (entry) => inScope && !entry.pr && entry.state === 'open' && entry.assignees.includes(login ?? ''),
         );
@@ -295,7 +317,7 @@ function pretendGitHub() {
     const minting = /^\/app\/installations\/(\d+)\/access_tokens$/.exec(path);
     if (minting && method === 'POST') {
       if (!signedByApp(authorization)) return Response.json({ message: 'A JSON web token could not be decoded' }, { status: 401 });
-      if (settings.installationGone || ![ACME, BETA].includes(Number(minting[1]))) return notFound();
+      if (settings.installationGone || !INSTALLED_ON[Number(minting[1])]) return notFound();
       issued += 1;
       const minted = `ghs_installation_${issued}`;
       installationTokens.set(minted, Number(minting[1]));
@@ -304,15 +326,25 @@ function pretendGitHub() {
         { status: 201 },
       );
     }
-    if (path === '/user/installations') {
-      if (token !== 'ghu_person') return Response.json({ message: 'Bad credentials' }, { status: 401 });
-      const accounts: Record<number, string> = { [ACME]: 'acme', [BETA]: 'beta' };
-      const installations = settings.userInstallations.map((id) => ({
-        id,
-        account: { login: accounts[id], html_url: `https://github.com/${accounts[id]}`, type: 'Organization' },
-      }));
-      return Response.json({ total_count: installations.length, installations });
+    // The person who signed in to the app: GitHub lists every installation
+    // they can see a repository of, whether or not they own the account.
+    if (token === 'ghu_person') {
+      if (path === '/user') return Response.json({ id: 1001, login: 'ada-gh' });
+      if (path === '/user/installations') {
+        const installations = settings.userInstallations.map((id) => ({
+          id,
+          account: { ...INSTALLED_ON[id], html_url: `https://github.com/${INSTALLED_ON[id]!.login}` },
+        }));
+        return Response.json({ total_count: installations.length, installations });
+      }
+      const membership = /^\/user\/memberships\/orgs\/([^/]+)$/.exec(path);
+      if (membership) {
+        const found = settings.memberships[membership[1]!];
+        return found ? Response.json({ ...found, organization: { login: membership[1] } }) : notFound();
+      }
+      return notFound();
     }
+    if (path.startsWith('/user/installations')) return Response.json({ message: 'Bad credentials' }, { status: 401 });
 
     const reach = reachOf(token);
     if (!reach) return Response.json({ message: 'Bad credentials' }, { status: 401 });
@@ -363,7 +395,9 @@ function pretendGitHub() {
         .filter((entry) => !milestone || (milestone === 'none' ? entry.milestone === null : entry.milestone === Number(milestone)))
         .filter((entry) => !label || entry.labels.includes(label))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-      return Response.json(found.map(restIssue));
+      const perPage = Number(url.searchParams.get('per_page') ?? 30);
+      const from = (Number(url.searchParams.get('page') ?? 1) - 1) * perPage;
+      return Response.json(found.slice(from, from + perPage).map(restIssue));
     }
     if (rest === '/issues' && method === 'POST') {
       const created = issue(issues.length + 1, body.title, {
@@ -593,6 +627,73 @@ describe('connecting GitHub through the GitHub App', () => {
     assert.equal((await owner('POST', '/api/trackers/github/oauth/site', { pending, cloudId: String(BETA) })).statusCode, 404);
   });
 
+  test("someone who can see an organisation's installation but is not its owner connects nothing", async () => {
+    const { calls, settings } = pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    // A member of gamma, or an outside collaborator on one of its repositories: GitHub lists the installation to both.
+    settings.userInstallations = [GAMMA];
+    const queries: Record<string, string>[] = [
+      { code: 'github-code', installation_id: String(GAMMA), setup_action: 'install' },
+      { code: 'github-code' },
+    ];
+    for (const query of queries) {
+      const back = await comeBack(owner, { ...query, state: await startInstalling(owner) });
+      assert.equal(outcome(back).get('tracker'), 'not_github_owner', JSON.stringify(query));
+    }
+    // Nor does an admin whose membership is not active yet, nor an outside collaborator, who is not a member at all.
+    settings.memberships.gamma = { state: 'pending', role: 'admin' };
+    assert.equal(outcome(await installApp(owner, GAMMA)).get('tracker'), 'not_github_owner');
+    delete settings.memberships.gamma;
+    assert.equal(outcome(await installApp(owner, GAMMA)).get('tracker'), 'not_github_owner');
+
+    assert.deepEqual((await owner('GET', '/api/trackers')).json(), []);
+    // No token was ever made for the installation.
+    assert.equal(calls.filter((call) => call.url.pathname.endsWith('/access_tokens')).length, 0);
+  });
+
+  test('choosing among several, only the accounts the person owns are offered', async () => {
+    const { settings } = pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    settings.userInstallations = [ACME, GAMMA, OWN, FRIENDS];
+    const back = await comeBack(owner, { code: 'github-code', state: await startInstalling(owner) });
+    assert.equal(outcome(back).get('tracker'), 'choose_site');
+    const pending = outcome(back).get('pending')!;
+    // An organisation they administer, and their own account; not gamma, nor a friend's account.
+    assert.deepEqual(
+      (await owner('GET', `/api/trackers/github/oauth/sites?pending=${pending}`)).json().map((site: { name: string }) => site.name),
+      ['acme', 'ada-gh'],
+    );
+    for (const refused of [GAMMA, FRIENDS]) {
+      const chosen = await owner('POST', '/api/trackers/github/oauth/site', { pending, cloudId: String(refused) });
+      assert.equal(chosen.statusCode, 400);
+    }
+    assert.deepEqual((await owner('GET', '/api/trackers')).json(), []);
+    const own = await owner('POST', '/api/trackers/github/oauth/site', { pending, cloudId: String(OWN) });
+    assert.deepEqual(own.json(), { provider: 'github', label: 'ada-gh' });
+
+    // With only one they own among them, it is connected straight away.
+    settings.userInstallations = [GAMMA, BETA, FRIENDS];
+    const single = await comeBack(owner, { code: 'github-code', state: await startInstalling(owner) });
+    assert.equal(outcome(single).get('tracker'), 'connected');
+    assert.equal((await stored()).installation_id, String(BETA));
+  });
+
+  test("GitHub's rate limit while making a token does not ask for GitHub to be connected again", async () => {
+    pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    await installApp(owner);
+    await db.execute(sql`update tracker_connections set expires_at = now()`);
+    const real = globalThis.fetch;
+    mock.method(globalThis, 'fetch', async (input: URL | string, init?: RequestInit) =>
+      String(input).endsWith('/access_tokens')
+        ? Response.json({ message: 'API rate limit exceeded' }, { status: 403, headers: { 'x-ratelimit-remaining': '0' } })
+        : real(input, init),
+    );
+    const response = await owner('GET', '/api/trackers/github/projects');
+    assert.equal(response.statusCode, 502);
+    assert.match(response.json().message, /limiting how often/);
+  });
+
   test("disconnecting, or connecting with a token instead, revokes the installation's token", async () => {
     const { revoked } = pretendGitHub();
     const { owner } = await organisationWithMember(selfHosted);
@@ -640,6 +741,28 @@ describe('importing issues from GitHub', () => {
       assert.equal((await member('GET', `/api/trackers/github/issues?project=${project}${query}`)).statusCode, 400, query);
     }
     assert.equal((await member('GET', '/api/trackers/github/issues?project=acme/secret')).statusCode, 400);
+  });
+
+  test('issues are found past a page of pull requests', async () => {
+    const { issues } = pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    await connect(owner);
+    // 150 pull requests, all updated since the issues were.
+    for (let number = 100; number < 250; number++) {
+      issues.push({
+        node: `PR_kwDOweb${number}`,
+        number,
+        title: `Pull request ${number}`,
+        body: null,
+        state: 'open',
+        labels: [],
+        milestone: null,
+        assignees: [],
+        pr: true,
+        updatedAt: '2027-01-01T00:00:00Z',
+      });
+    }
+    assert.deepEqual(await list(owner, ''), ['web#7', 'web#6', 'web#5', 'web#2', 'web#1']);
   });
 
   test("the filters are the repository's open milestones and its labels, without the estimate labels", async () => {
@@ -758,6 +881,19 @@ describe('estimates sent to GitHub', () => {
 
     // Back to labels.
     assert.deepEqual((await owner('PUT', '/api/trackers/github/estimate-field', { field: null })).json(), { estimateField: null });
+  });
+
+  test('connecting another GitHub account asks for the number field again; the same account keeps it', async () => {
+    pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    await connect(owner);
+    const field = { projectId: 'PVT_roadmap', fieldId: 'PVTF_points' };
+    await owner('PUT', '/api/trackers/github/estimate-field', { field });
+    await connect(owner);
+    assert.equal((await owner('GET', '/api/trackers/write-back')).json()[0].estimateField.fieldName, 'Points');
+    // The app, installed on acme, is another account than the token's octocat.
+    await installApp(owner);
+    assert.equal((await owner('GET', '/api/trackers/write-back')).json()[0].estimateField, null);
   });
 
   test("a project field cannot be chosen without access to the account's projects", async () => {
@@ -952,7 +1088,8 @@ describe('stand-ups with GitHub', () => {
       state.people.find((person: { userId: string }) => person.userId === userId).issues.map((issue: { key: string }) => issue.key);
     assert.deepEqual(state.problems, []);
     // web#5 is on the board, in Todo.
-    assert.deepEqual(issuesFor(memberId), ['web#1', 'web#6']);
+    // Most recently updated first.
+    assert.deepEqual(issuesFor(memberId), ['web#6', 'web#1']);
     assert.deepEqual(issuesFor(ownerId), ['web#7']);
 
     // One of them can be ticked to mention.
@@ -966,13 +1103,13 @@ describe('stand-ups with GitHub', () => {
   test('a repository limits them, nobody GitHub knows has none, and without projects open and assigned is enough', async () => {
     const { settings } = pretendGitHub();
     const github = githubTracker({ token: TOKEN });
-    assert.deepEqual(keys(await github.listInProgressFor('member@example.com', 'acme/web')), ['web#1', 'web#6']);
+    assert.deepEqual(keys(await github.listInProgressFor('member@example.com', 'acme/web')), ['web#6', 'web#1']);
     assert.deepEqual(await github.listInProgressFor('member@example.com', 'acme/other'), []);
     assert.deepEqual(await github.listInProgressFor('nobody@example.com', null), []);
     assert.deepEqual(keys(await github.listInProgressFor('nobody@example.com', null, '777')), ['web#7']);
     await assert.rejects(github.listInProgressFor('member@example.com', 'not a repository'), TrackerError);
     settings.noProjectsAccess = true;
-    assert.deepEqual(keys(await github.listInProgressFor('member@example.com', null)), ['web#1', 'web#5', 'web#6']);
+    assert.deepEqual(keys(await github.listInProgressFor('member@example.com', null)), ['web#6', 'web#5', 'web#1']);
   });
 });
 

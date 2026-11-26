@@ -144,6 +144,7 @@
       "connected": "{{name}} is connected.",
       "installRequested": "Your GitHub organisation's owners have been asked to install the app. Connect GitHub again once they have.",
       "noInstallation": "The app is not installed on any GitHub account you can reach. Install it on your organisation, or your own account, then connect again.",
+      "notGitHubOwner": "Only an owner of the GitHub organisation the app is installed on can connect it, because the connection reaches every repository the app was given there. Ask an owner to connect GitHub.",
       "cancelled": "Connecting {{name}} was cancelled.",
       "notAdmin": "Only an owner or admin can connect {{name}}.",
       "noSite": "That Atlassian account cannot reach any Jira Cloud site. Sign in with one that can.",

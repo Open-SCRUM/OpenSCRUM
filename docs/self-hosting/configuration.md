@@ -239,6 +239,7 @@ By default an owner or admin connects GitHub by pasting a fine-grained personal 
 4. Under **Webhook**, untick **Active**: OpenSCRUM does not use webhooks.
 5. Under **Permissions**, give the app:
    - **Repository permissions**: **Issues**, read and write. **Metadata**, read-only, is added for you.
+   - **Organization permissions**: **Members**, read-only. OpenSCRUM uses it while someone connects, to check that they are an owner of the organisation the app is installed on: the connection reaches every repository the app was given there, so a member or an outside collaborator who can see the installation may not connect it. Without this permission nobody can connect an organisation's installation, only one on their own account.
    - **Organization permissions**: **Projects**, read and write. This is only needed to send estimates to a project's number field and to read project statuses for stand-ups; without it, estimates go to labels.
 6. Under **Where can this GitHub App be installed?**, choose **Any account** if organisations other than your own will connect.
 7. Create the app. On its page, copy the **App ID** into `GITHUB_APP_ID` and the **Client ID** into `GITHUB_CLIENT_ID`. Generate a client secret for `GITHUB_CLIENT_SECRET`, and a private key: put the whole of the `.pem` file GitHub downloads into `GITHUB_APP_PRIVATE_KEY`. In an environment file, write its line breaks as `\n`, or paste it on the **Instance settings** page instead.

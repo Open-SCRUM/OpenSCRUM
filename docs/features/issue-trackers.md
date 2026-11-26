@@ -86,12 +86,12 @@ OpenSCRUM works with GitHub Issues on github.com. A "project" here is a **reposi
 Where the person who runs OpenSCRUM has [registered a GitHub App](/self-hosting/configuration#connect-with-github), the **GitHub** box has a **Connect with GitHub** button.
 
 1. Choose **Connect with GitHub**. GitHub asks where to install the app: your organisation, or your own account. Choose it, and choose **All repositories** or only the ones OpenSCRUM should see. You can change that later in GitHub, and OpenSCRUM sees the change straight away.
-2. Install it, and GitHub asks you to authorise the app. That is how OpenSCRUM checks you can reach the installation you came back from.
+2. Install it, and GitHub asks you to authorise the app. That is how OpenSCRUM checks that you own the account the app is installed on: for an organisation, that you are one of its owners; otherwise, that it is your own account.
 3. You come back to **Settings**, and the box shows **Connected** and the account's name.
 
-If you can reach the app on more than one account, you choose which one to connect. If you are not allowed to install apps on the organisation, GitHub asks its owners to approve it instead, and **Settings** says so: connect again once they have.
+Only an owner can connect, because the connection reaches every repository the app was given on that account, including ones you might not see yourself. A member of the organisation, or an outside collaborator on one of its repositories, can see the installation but connects nothing: **Settings** says to ask an owner. If you own more than one account the app is installed on, you choose which one to connect; accounts you do not own are not offered. If you are not allowed to install apps on the organisation, GitHub asks its owners to approve it instead, and **Settings** says so: connect again once they have.
 
-What the connection can do is what the app was given when it was registered: read and write issues, and read and write the organisation's projects. So there is no separate step to give it write access for [sending estimates](#sending-agreed-estimates). OpenSCRUM makes a new access token for the installation, from the app's own key, before the last one runs out. Disconnecting revokes the current token. To remove the app itself, uninstall it on GitHub, under the account's **Settings**, **Applications**, **Installed GitHub Apps**.
+What the connection can do is what the app was given when it was registered: read and write issues, read and write the organisation's projects, and read its members (for the owner check above). So there is no separate step to give it write access for [sending estimates](#sending-agreed-estimates). OpenSCRUM makes a new access token for the installation, from the app's own key, before the last one runs out. Disconnecting revokes the current token. To remove the app itself, uninstall it on GitHub, under the account's **Settings**, **Applications**, **Installed GitHub Apps**.
 
 #### Connect with a personal access token {#github-token}
 

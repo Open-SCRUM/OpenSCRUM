@@ -326,6 +326,7 @@ function OAuthOutcomeMessage({
     not_admin: t('trackers.outcome.notAdmin', { name }),
     no_site: provider === 'github' ? t('trackers.outcome.noInstallation') : t('trackers.outcome.noSite'),
     install_requested: t('trackers.outcome.installRequested'),
+    not_github_owner: t('trackers.outcome.notGitHubOwner'),
   };
   return <ErrorMessage>{reasons[outcome] ?? t('trackers.outcome.failed', { name })}</ErrorMessage>;
 }

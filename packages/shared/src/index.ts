@@ -481,7 +481,9 @@ export type TrackerOAuthOutcome =
   | 'no_site'
   | 'choose_site'
   /** GitHub only: someone who cannot install apps asked their organisation's owners to, who have not yet. */
-  | 'install_requested';
+  | 'install_requested'
+  /** GitHub only: the app is installed where they can see it, but on an account they are not an owner of. */
+  | 'not_github_owner';
 
 export const chooseJiraSiteSchema = z.object({
   /** Which pending sign-in this is for, as the callback handed it back. */

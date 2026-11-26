@@ -7,7 +7,7 @@ import type { JiraSite } from '@openscrum/shared';
 import { App } from 'octokit';
 import { config } from '../config.ts';
 import { githubAppSettings } from '../instance-settings.ts';
-import { GitHubOctokit } from './github.ts';
+import { GitHubOctokit, isRateLimited } from './github.ts';
 import { TrackerError } from './tracker.ts';
 
 /** Where GitHub sends people back to, after installing the app or signing in to it. Also the app's setup URL. */
@@ -32,8 +32,14 @@ function requireApp() {
   return app;
 }
 
-/** What a failed request to GitHub as the app means: 401, 403 and 404 say the installation or its grant is gone. */
+/**
+ * What a failed request to GitHub as the app means: a 4xx says the
+ * installation or its grant is gone, unless it is GitHub's rate limit.
+ */
 function failure(error: unknown) {
+  if (isRateLimited(error)) {
+    return new TrackerError('unavailable', 'GitHub is limiting how often OpenSCRUM can ask it. Try again in a few minutes.');
+  }
   const status = (error as { status?: unknown }).status;
   if (error instanceof Error && error.name === 'HttpError' && typeof status === 'number' && status >= 400 && status < 500) {
     return new TrackerError('rejected', 'GitHub did not accept the connection.');
@@ -61,22 +67,56 @@ export function githubSignInUrl(state: string) {
 }
 
 /**
- * The installations of the app that the person who signed in with `code` can
- * reach, each as the account it is installed on. GitHub's own word, rather
- * than the installation id in the address, which anyone could change.
+ * The installations of the app that the person who signed in with `code`
+ * may connect, each as the account it is installed on, and the ids of those
+ * they can see but may not. GitHub's own word, rather than the installation
+ * id in the address, which anyone could change.
+ *
+ * GitHub lists an installation to anyone who can read one of its
+ * repositories, an outside collaborator included, while its token reaches
+ * every repository in it. So only the account's own owner may connect it:
+ * the person themselves for a personal account, an active admin of the
+ * organisation for an organisation. (Reading the membership needs the app's
+ * Members permission; without it nobody is found to be an admin.)
  */
-export async function githubInstallations(code: string): Promise<JiraSite[]> {
+export async function githubInstallations(code: string): Promise<{ owned: JiraSite[]; refused: string[] }> {
   const app = requireApp();
   try {
     const { authentication } = await app.oauth.createToken({ code });
     const user = new GitHubOctokit({ auth: authentication.token });
+    const { data: me } = await user.request('GET /user');
     const installations = await user.paginate('GET /user/installations', { per_page: 100 });
-    return installations.flatMap((installation) => {
+
+    const ownsAccount = async (account: { id: number; login: string; type?: string }) => {
+      if (account.type === 'User') return account.id === me.id;
+      if (account.type !== 'Organization') return false;
+      try {
+        const { data } = await user.request('GET /user/memberships/orgs/{org}', { org: account.login });
+        return data.state === 'active' && data.role === 'admin';
+      } catch (error) {
+        // Not a member, or the membership cannot be read: not an admin, then.
+        const status = (error as { status?: unknown }).status;
+        if (status === 403 || status === 404) return false;
+        throw error;
+      }
+    };
+
+    const owned: JiraSite[] = [];
+    const refused: string[] = [];
+    for (const installation of installations) {
       const account = installation.account;
-      if (!account) return [];
-      const login = 'login' in account ? account.login : account.slug;
-      return [{ id: String(installation.id), name: login, url: account.html_url ?? `https://github.com/${login}` }];
-    });
+      // An enterprise's installation has no login, and no owner to check here.
+      if (!account || !('login' in account) || !(await ownsAccount(account))) {
+        refused.push(String(installation.id));
+        continue;
+      }
+      owned.push({
+        id: String(installation.id),
+        name: account.login,
+        url: account.html_url ?? `https://github.com/${account.login}`,
+      });
+    }
+    return { owned, refused };
   } catch (error) {
     throw failure(error);
   }
