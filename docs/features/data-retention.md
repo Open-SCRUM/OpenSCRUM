@@ -16,6 +16,8 @@ When it is on, you choose how long a meeting may go without a change: 30, 90, 18
 - [team health checks](./health-checks), with their areas, votes, notes, action items and guests, except [open action items](#open-action-items)
 - days of [stand-ups](./standups), with their answers, ticked issues and blockers. The stand-up itself stays, because it recurs, and so do action items that are not done or dropped yet
 
+[Scheduled meetings](./retrospectives#scheduling-the-next-one) are settings, like a stand-up, so a series still to come, or paused, is never old: the meetings it creates are, by the rules above. A meeting scheduled once that has been created is over; its schedule is deleted once its date is older than the period, in both modes, and the meeting itself stays until it is old in turn.
+
 Each organisation has its own setting, and it only ever applies to that organisation's meetings.
 
 ### When a meeting counts as changed

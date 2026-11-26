@@ -76,6 +76,14 @@ All the health check's action items are listed under the list of areas, each wit
 
 Under them, **the team's open action items** lists the items from the team's other meetings (its retrospectives, health checks and stand-ups) that are not done or dropped yet, so the team can check on them too, and change them right there. **All action items** opens the team's whole list.
 
+## Scheduling the next one {#scheduling-the-next-one}
+
+Health checks work best at a steady rhythm, such as every four weeks. Once the votes are revealed, **Schedule the next one** at the bottom of the page sets up the next health check: a **Name**, a **Date** and **Time** in your own time zone, and under **Repeat**, **Does not repeat** or **Every week** up to **Every 4 weeks**.
+
+The day before each date, OpenSCRUM creates the health check, ready to vote on. It has the same team, hosting and **areas** as the one it was scheduled from, including areas the team added or removed, with what green and red look like for each. Whoever scheduled it hosts it, while they are still in the organisation. It starts with **no guest link**. A repeating one stays at the same time of day in the time zone it was scheduled in, when the clocks change.
+
+The series is shown in place of the form, and under **Scheduled** at the top of the **Health checks** page, with a calendar invite to **Download (.ics)** for Apple Calendar or Outlook, **Add to Google Calendar** and **Add to Outlook** links, and **Pause** and **Stop**. These work as for [retrospectives](./retrospectives#scheduling-the-next-one): the invite opens the latest health check of the series, pausing skips the dates until you carry on, and stopping keeps the health checks already created.
+
 ### Sending action items to Jira or Linear
 
 If your organisation's tracker connection has write access, each action item has a **Send to Jira** (or **Send to Linear**, or **Send to GitHub**) button, and **Send all open** sends every item of this health check that is not done or dropped and has not been sent yet. It works as a [retrospective's](./retrospectives#sending-action-items) does, and goes to the same place in the tracker, chosen once for the whole organisation (or the team's own, where it has one): the issue's title is the item's, its description links back to the health check, and it is assigned to the item's owner when they have an account in the tracker with the same email address. Once sent, the item shows the issue's key as a link. If the tracker refuses, the item says why. The buttons only appear when there is a connection that can create issues.

@@ -27,6 +27,7 @@ import { Refinement } from './pages/refinement/Refinement.tsx';
 import { Refinements } from './pages/refinement/Refinements.tsx';
 import { Retrospective } from './pages/retrospectives/Retrospective.tsx';
 import { Retrospectives } from './pages/retrospectives/Retrospectives.tsx';
+import { ScheduledMeeting } from './components/ScheduleNext.tsx';
 import { Setup } from './pages/setup/Setup.tsx';
 import { useSetupOpen } from './pages/setup/useSetupOpen.ts';
 import { Settings } from './pages/Settings.tsx';
@@ -104,6 +105,7 @@ export function App() {
         <Route path="/health-checks" element={<HealthChecks />} />
         <Route path="/health-checks/history" element={<HealthHistory />} />
         <Route path="/health-checks/:id" element={<HealthCheck />} />
+        <Route path="/scheduled/:id" element={<ScheduledMeeting />} />
         <Route path="/standups" element={<Standups />} />
         <Route path="/standups/:id/:day?" element={<Standup />} />
         <Route path="/capacity/:planId?" element={<Capacity />} />
