@@ -348,6 +348,7 @@ export async function guestStateOf(
             .where(and(eq(guests.meetingId, meeting.id), inArray(guests.id, ids)))
         ).map((row) => row.id);
   return {
+    guestId: viewer.guestOf !== null ? viewer.id : null,
     viewerIsGuest: viewer.guestOf !== null,
     canManageGuests: canManage,
     guestLinksAllowed: organisation?.allowed ?? true,

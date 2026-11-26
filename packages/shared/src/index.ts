@@ -216,6 +216,11 @@ export type GuestMeetingKind = (typeof GUEST_MEETING_KINDS)[number];
  * besides its own state, as planning poker's does in `PlanningState`.
  */
 export type MeetingGuestState = {
+  /**
+   * For a guest, their own id, as it appears in `participants` and among the
+   * answers; null for a member, who is known by their user id.
+   */
+  guestId: string | null;
   /** Whether the viewer joined by the guest link rather than being a member. */
   viewerIsGuest: boolean;
   /** Whether the viewer may turn the guest link on and off: whoever started the meeting, an owner or an admin. */

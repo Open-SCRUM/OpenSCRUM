@@ -1,4 +1,8 @@
 {
+  "guests": {
+    "description": "Anyone with the link can join this health check with just a name, without an account. They can rate the areas, as secretly as everyone else, and write the notes once the votes are revealed. They see nothing else, and stay in for 24 hours.",
+    "kept": "Their votes stay, with nobody’s name on them."
+  },
   "reveal": {
     "revealed": "Votes revealed.",
     "verdict": "{{area}}: {{rating}}."

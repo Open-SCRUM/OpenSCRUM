@@ -11,11 +11,13 @@ import {
   type HealthCheckState,
   type HealthRating,
   type HealthTrend,
+  type MeetingGuestState,
 } from '@openscrum/shared';
 import { ArrowLeft, ArrowRight, Check, ClipboardList, Minus, TrendingDown, TrendingUp, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { GuestLeave, GuestLink, GuestMark } from '@/components/GuestLink';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -25,7 +27,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-socket';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
-import { initials, useOrganisation } from '../../organisation.ts';
+import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ConfirmButton, ErrorMessage, Form } from '../../ui.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
@@ -43,7 +45,7 @@ import { useHealthText } from './useHealthText.ts';
 function useHealthCheck(id: string) {
   const { t } = useTranslation('health-checks');
   const navigate = useNavigate();
-  return useLiveSocket<HealthCheckState>(
+  return useLiveSocket<HealthCheckState & MeetingGuestState>(
     `/ws/health-checks/${id}`,
     `/api/health-checks/${id}`,
     (event) => {
@@ -264,11 +266,20 @@ function Notes({
   );
 }
 
-export function HealthCheck() {
+export function HealthCheck({
+  onLeave,
+}: {
+  /** For a guest: leaves the health check, which the guest's page then says. */
+  onLeave?: (name: string) => void;
+} = {}) {
   const { t } = useTranslation('health-checks');
   const text = useHealthText();
   const id = useParams().id!;
-  const { user, organisation } = useOrganisation();
+  // A guest opens the health check at /guest/health-checks/:id, outside the
+  // app, where there is no organisation to list people from.
+  const inGuestPage = useLocation().pathname.startsWith('/guest/');
+  const organisation = useContext(OrganisationContext);
+  const members = organisation?.organisation.members ?? [];
   const { state, connected } = useHealthCheck(id);
   const [error, setError] = useState<string>();
   const [showSummary, setShowSummary] = useState(false);
@@ -300,10 +311,16 @@ export function HealthCheck() {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">{t('notAvailable.title')}</h1>
-        <p className="text-muted-foreground">{t('notAvailable.description')}</p>
-        <Button asChild variant="outline">
-          <Link to="/health-checks">{t('notAvailable.back')}</Link>
-        </Button>
+        {inGuestPage ? (
+          <p className="text-muted-foreground">{t('guests.gone', { ns: 'meeting' })}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground">{t('notAvailable.description')}</p>
+            <Button asChild variant="outline">
+              <Link to="/health-checks">{t('notAvailable.back')}</Link>
+            </Button>
+          </>
+        )}
       </div>
     );
   }
@@ -316,6 +333,14 @@ export function HealthCheck() {
 
   // An archived health check can be looked at but not changed until it is restored.
   const readOnly = state.archived;
+  // A guest rates the areas and writes the notes, and leaves the action
+  // items, the summary and the health check itself to the members.
+  const guest = state.viewerIsGuest;
+  const actionsReadOnly = readOnly || guest;
+  const guestIds = new Set(state.guestIds);
+  // Who the viewer is in the meeting: a guest by their guest id, a member by their user id.
+  const viewerId = state.guestId ?? organisation?.user.id ?? '';
+  const myName = state.participants.find((person) => person.userId === viewerId)?.name;
   // In a facilitated health check only the facilitator gets the controls that
   // move it on; everyone else does not see them.
   const facilitating = !readOnly && state.canFacilitate;
@@ -348,9 +373,9 @@ export function HealthCheck() {
         noun={t('noun')}
         deleteDescription={t('deleteDescription')}
         list={{ path: '/health-checks', label: t('allHealthChecks') }}
-        host={readOnly ? undefined : { meeting: state, userId: user.id }}
+        host={readOnly || guest ? undefined : { meeting: state, userId: viewerId }}
         summary={
-          state.phase === 'discuss'
+          state.phase === 'discuss' && !guest
             ? {
                 shown: showSummary,
                 onToggle: () => setShowSummary(!showSummary),
@@ -359,7 +384,19 @@ export function HealthCheck() {
               }
             : undefined
         }
-        share={{ path: `/health-checks/${id}` }}
+        share={
+          guest
+            ? undefined
+            : {
+                path: `/health-checks/${id}`,
+                extra: state.canManageGuests && state.guestLinksAllowed && (
+                  <GuestLink basePath={base} state={state} description={t('guests.description')} kept={t('guests.kept')} />
+                ),
+              }
+        }
+        // A guest can only take part: there is nothing in the menu for them.
+        hideMenu={guest}
+        actions={onLeave && <GuestLeave name={myName} onLeave={() => onLeave(state.name)} />}
       />
 
       <div className={cn(column && 'mx-auto max-w-3xl')}>
@@ -379,6 +416,7 @@ export function HealthCheck() {
                 {initials(person.name)}
               </span>
               <span className={cn(!presenting && 'max-w-36 truncate')}>{person.name}</span>
+              {guestIds.has(person.userId) && <GuestMark />}
             </li>
           ))}
         </ul>
@@ -389,9 +427,11 @@ export function HealthCheck() {
               <Alert role="status">
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   {t('archivedNotice')}
-                  <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
-                    {t('restore')}
-                  </Button>
+                  {!guest && (
+                    <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
+                      {t('restore')}
+                    </Button>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -697,7 +737,7 @@ export function HealthCheck() {
                     />
                   </section>
 
-                  {!readOnly && (
+                  {!actionsReadOnly && (
                     <Form
                       key={`action-${current.id}`}
                       className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
@@ -725,7 +765,7 @@ export function HealthCheck() {
                         <Label htmlFor="action-owner">{t('owner')}</Label>
                         <NativeSelect id="action-owner" name="ownerId" className="w-full">
                           <option value="">{t('noOwner')}</option>
-                          {organisation.members.map((member) => (
+                          {members.map((member) => (
                             <option key={member.userId} value={member.userId}>
                               {member.user.name}
                             </option>
@@ -803,7 +843,7 @@ export function HealthCheck() {
                       <li key={item.id} className="space-y-2 rounded-lg border bg-card p-3">
                         <div className="flex items-start gap-2">
                           <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-sm">
-                            {readOnly ? (
+                            {actionsReadOnly ? (
                               <Check
                                 aria-hidden
                                 className={cn('mt-0.5 size-4 shrink-0', !item.done && 'invisible')}
@@ -818,11 +858,11 @@ export function HealthCheck() {
                               />
                             )}
                             <span className={cn('wrap-anywhere', item.done && 'text-muted-foreground line-through')}>
-                              {readOnly && <span className="sr-only">{item.done ? t('done') : t('notDone')} </span>}
+                              {actionsReadOnly && <span className="sr-only">{item.done ? t('done') : t('notDone')} </span>}
                               {item.title}
                             </span>
                           </label>
-                          {!readOnly && (
+                          {!actionsReadOnly && (
                             <Button
                               variant="ghost"
                               size="icon-sm"
@@ -835,9 +875,9 @@ export function HealthCheck() {
                         </div>
                         <p className="text-xs text-muted-foreground">
                           {shownAreaName(item.areaId)}
-                          {readOnly && item.owner && ` · ${item.owner.name}`}
+                          {actionsReadOnly && item.owner && ` · ${item.owner.name}`}
                         </p>
-                        {!readOnly && (
+                        {!actionsReadOnly && (
                           <NativeSelect
                             size="sm"
                             className="w-full"
@@ -850,7 +890,7 @@ export function HealthCheck() {
                             }
                           >
                             <option value="">{t('noOwner')}</option>
-                            {organisation.members.map((member) => (
+                            {members.map((member) => (
                               <option key={member.userId} value={member.userId}>
                                 {member.user.name}
                               </option>

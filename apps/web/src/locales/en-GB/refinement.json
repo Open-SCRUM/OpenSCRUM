@@ -1,4 +1,8 @@
 {
+  "guests": {
+    "description": "Anyone with the link can join this meeting with just a name, without an account. They can see the stories, answer “Do we understand this?”, and write the notes and acceptance criteria. They see nothing else, and stay in for 24 hours.",
+    "kept": "Their answers go with them; the notes and criteria they wrote stay."
+  },
   "deleted": "The meeting you had open was deleted.",
   "noun": "meeting",
   "deleteDescription": "Its stories, notes and answers are deleted too, for everyone.",

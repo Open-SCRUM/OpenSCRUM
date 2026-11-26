@@ -3,15 +3,17 @@ import {
   SESSION_DELETED_CLOSE_CODE,
   trackerNames,
   type AsyncRetrospectiveState,
+  type MeetingGuestState,
   type RetroAction,
   type RetrospectiveState,
   type RetroSendTarget,
   type TrackerProvider,
 } from '@openscrum/shared';
 import { Check, ChevronRight, ExternalLink, FolderInput, Minus, Pencil, Plus, Settings2, Undo2, X } from 'lucide-react';
-import { useRef, useState, type CSSProperties } from 'react';
+import { useContext, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { GuestLeave, GuestLink, GuestMark } from '@/components/GuestLink';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -28,7 +30,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useKeepFocus, useLiveSocket } from '@/lib/live-socket';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
-import { initials, useOrganisation } from '../../organisation.ts';
+import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ErrorMessage, Form, InlineForm } from '../../ui.tsx';
 import { MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
@@ -51,7 +53,7 @@ type Card = RetrospectiveState['cards'][number];
 function useRetrospective(id: string) {
   const { t } = useTranslation('retrospectives');
   const navigate = useNavigate();
-  return useLiveSocket<AsyncRetrospectiveState>(
+  return useLiveSocket<AsyncRetrospectiveState & MeetingGuestState>(
     `/ws/retrospectives/${id}`,
     `/api/retrospectives/${id}`,
     (event) => {
@@ -362,11 +364,20 @@ function ActionItem({
   );
 }
 
-export function Retrospective() {
+export function Retrospective({
+  onLeave,
+}: {
+  /** For a guest: leaves the retrospective, which the guest's page then says. */
+  onLeave?: (name: string) => void;
+} = {}) {
   const { t } = useTranslation('retrospectives');
   const text = useRetroText();
   const id = useParams().id!;
-  const { organisation, user } = useOrganisation();
+  // A guest opens the retrospective at /guest/retrospectives/:id, outside the
+  // app, where there is no organisation to list people from.
+  const inGuestPage = useLocation().pathname.startsWith('/guest/');
+  const organisation = useContext(OrganisationContext);
+  const members = organisation?.organisation.members ?? [];
   const { state, connected } = useRetrospective(id);
   // On a shared screen: the board large, without the presenter's own cards and votes.
   const presenting = usePresenting();
@@ -395,10 +406,16 @@ export function Retrospective() {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">{t('notAvailable.title')}</h1>
-        <p className="text-muted-foreground">{t('notAvailable.description')}</p>
-        <Button asChild variant="outline">
-          <Link to="/retrospectives">{t('notAvailable.back')}</Link>
-        </Button>
+        {inGuestPage ? (
+          <p className="text-muted-foreground">{t('guests.gone', { ns: 'meeting' })}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground">{t('notAvailable.description')}</p>
+            <Button asChild variant="outline">
+              <Link to="/retrospectives">{t('notAvailable.back')}</Link>
+            </Button>
+          </>
+        )}
       </div>
     );
   }
@@ -416,6 +433,13 @@ export function Retrospective() {
       : destination.projectName;
   // An archived retrospective can be looked at but not changed until it is restored.
   const readOnly = state.archived;
+  // A guest writes, groups and votes, and leaves the rest to the members:
+  // action items, sending them, the summary and the meeting itself.
+  const guest = state.viewerIsGuest;
+  const guestIds = new Set(state.guestIds);
+  // Who the viewer is in the meeting: a guest by their guest id, a member by their user id.
+  const viewerId = state.guestId ?? organisation?.user.id ?? '';
+  const myName = state.participants.find((person) => person.userId === viewerId)?.name;
   // In a facilitated retrospective only the facilitator gets the controls that move the board.
   const facilitating = !readOnly && state.canFacilitate;
   const step = phase === 'discuss' ? undefined : phase;
@@ -542,8 +566,8 @@ export function Retrospective() {
           sendTo={readOnly ? [] : state.sendTo}
           onSend={(provider) => sendVia(provider, `actions/${action.id}/send`)}
           onDone={(done) => send('POST', `actions/${action.id}/done`, { done })}
-          onRemove={removable && !readOnly ? () => send('DELETE', `actions/${action.id}`) : undefined}
-          readOnly={readOnly}
+          onRemove={removable && !readOnly && !guest ? () => send('DELETE', `actions/${action.id}`) : undefined}
+          readOnly={readOnly || guest}
         />
       ))}
     </ul>
@@ -565,8 +589,20 @@ export function Retrospective() {
         list={{ path: '/retrospectives', label: t('allRetrospectives') }}
         // Presenting, the timer is drawn large in the meeting instead.
         status={!readOnly && !presenting && <Timer kind="retrospective" id={id} canControl={state.canFacilitate} />}
-        host={readOnly ? undefined : { meeting: state, userId: user.id }}
-        share={{ path: `/retrospectives/${id}` }}
+        host={readOnly || guest ? undefined : { meeting: state, userId: viewerId }}
+        share={
+          guest
+            ? undefined
+            : {
+                path: `/retrospectives/${id}`,
+                extra: state.canManageGuests && state.guestLinksAllowed && (
+                  <GuestLink basePath={base} state={state} description={t('guests.description')} kept={t('guests.kept')} />
+                ),
+              }
+        }
+        // A guest can only take part: there is nothing in the menu for them.
+        hideMenu={guest}
+        actions={onLeave && <GuestLeave name={myName} onLeave={() => onLeave(state.name)} />}
       />
 
       <div className="mb-8 space-y-4">
@@ -665,6 +701,7 @@ export function Retrospective() {
                 {initials(person.name)}
               </span>
               <span className={cn(!presenting && 'max-w-36 truncate')}>{person.name}</span>
+              {guestIds.has(person.userId) && <GuestMark />}
             </li>
           ))}
         </ul>
@@ -675,9 +712,11 @@ export function Retrospective() {
               <Alert role="status">
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   {t('archivedNotice')}
-                  <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
-                    {t('restore')}
-                  </Button>
+                  {!guest && (
+                    <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
+                      {t('restore')}
+                    </Button>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -973,7 +1012,7 @@ export function Retrospective() {
                   ))}
                 </div>
               )}
-              {!readOnly && (
+              {!readOnly && !guest && (
                 <Form
                   className="grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
                   submitLabel={t('add')}
@@ -1000,7 +1039,7 @@ export function Retrospective() {
                     <Label htmlFor="action-owner">{t('owner')}</Label>
                     <NativeSelect id="action-owner" name="ownerId" className="w-full">
                       <option value="">{t('noOwner')}</option>
-                      {organisation.members.map((member) => (
+                      {members.map((member) => (
                         <option key={member.userId} value={member.userId}>
                           {member.user.name}
                         </option>
@@ -1012,10 +1051,13 @@ export function Retrospective() {
               )}
             </section>
 
-            <RetrospectiveSummary
-              id={id}
-              version={JSON.stringify([state.name, state.totals, state.groups, state.cards, state.actions])}
-            />
+            {/* The summary is the members', to keep and share. */}
+            {!guest && (
+              <RetrospectiveSummary
+                id={id}
+                version={JSON.stringify([state.name, state.totals, state.groups, state.cards, state.actions])}
+              />
+            )}
           </>
         )}
 

@@ -1,4 +1,8 @@
 {
+  "guests": {
+    "description": "Jeder, der den Link hat, kann diesem Meeting nur mit einem Namen und ohne Konto beitreten. Gäste sehen die Stories, beantworten „Verstehen wir das?“ und schreiben Notizen und Akzeptanzkriterien mit. Sonst sehen sie nichts, und sie bleiben 24 Stunden dabei.",
+    "kept": "Ihre Antworten gehen mit ihnen; die Notizen und Kriterien, die sie geschrieben haben, bleiben."
+  },
   "deleted": "Das Meeting, das Sie geöffnet hatten, wurde gelöscht.",
   "noun": "Meeting",
   "deleteDescription": "Die zugehörigen Stories, Notizen und Antworten werden ebenfalls für alle gelöscht.",

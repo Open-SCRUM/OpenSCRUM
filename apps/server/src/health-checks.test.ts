@@ -869,7 +869,10 @@ describe('guests in a health check', () => {
     const votes = await db.execute(sql`select guest_id from health_check_votes where guest_id is not null`);
     assert.equal(votes.length, 2);
     for (const call of [owner, member, guest]) {
-      assert.ok(!(await call('GET', `${base}/${id}`)).body.includes(String(votes[0]!.guest_id)));
+      const state = (await call('GET', `${base}/${id}`)).json() as GuestView;
+      // The guest is told their own id, as `guestId`, and it is nowhere else.
+      assert.equal(state.guestId, call === guest ? votes[0]!.guest_id : null);
+      assert.ok(!JSON.stringify({ ...state, guestId: null }).includes(String(votes[0]!.guest_id)));
     }
     assert.doesNotMatch((await owner('GET', `${base}/${id}/summary`)).body, /Gwen/);
   });
