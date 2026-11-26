@@ -405,7 +405,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     return {
       id: healthCheck.id,
       name: healthCheck.name,
-      teamId: healthCheck.teamId,
+      // `teamId` comes with the action items below.
       archived: healthCheck.archivedAt !== null,
       canDelete: !guest && canDelete(healthCheck, viewerId, role),
       facilitated: healthCheck.facilitated,

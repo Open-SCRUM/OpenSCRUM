@@ -25,6 +25,7 @@ export default defineConfig({
           { text: 'Refinement', link: '/features/refinement' },
           { text: 'Retrospectives', link: '/features/retrospectives' },
           { text: 'Team health checks', link: '/features/health-checks' },
+          { text: 'Action items', link: '/features/action-items' },
           { text: 'Daily stand-ups', link: '/features/standups' },
           { text: 'Capacity planning', link: '/features/capacity' },
           { text: 'Jira and Linear', link: '/features/issue-trackers' },
