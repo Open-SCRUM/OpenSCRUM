@@ -52,6 +52,24 @@ export const enGB: EmailTemplates = {
     };
   },
 
+  errorAlert: ({ site, total, server, browser, windowMinutes, topErrors }) => {
+    const errors = `${total} ${total === 1 ? 'error' : 'errors'}`;
+    const period = windowMinutes === 1 ? 'in the last minute' : `in the last ${windowMinutes} minutes`;
+    return {
+      subject: `OpenSCRUM at ${site}: ${errors} ${period}`,
+      greeting: 'Hello,',
+      lines: [
+        `OpenSCRUM at ${site} recorded ${errors} ${period}: ${server} on the server and ${browser} in browsers.`,
+        'The most frequent:',
+        ...topErrors.map(
+          ({ source, message, count }) => `${count} × ${source === 'server' ? 'Server' : 'Browser'}: ${message}`,
+        ),
+      ],
+      linkLabel: 'Open the operator dashboard',
+      footer: 'You are sent this as an administrator of this instance. No other alert follows for an hour.',
+    };
+  },
+
   test: {
     subject: 'OpenSCRUM test email',
     text: 'This is a test email from OpenSCRUM. If you can read it, email is set up.',

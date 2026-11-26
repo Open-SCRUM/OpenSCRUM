@@ -7,6 +7,8 @@ import type { Auth } from './auth.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import { errorEvents } from './db/schema.ts';
+// Registers the job that alerts the operator when many of these are recorded.
+import './error-alerts.ts';
 import { jobs, type Job } from './jobs.ts';
 
 // Errors are kept in OpenSCRUM's own database for the operator dashboard, so
