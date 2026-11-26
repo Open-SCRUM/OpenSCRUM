@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
+import { ScheduledList } from '../../components/ScheduleNext.tsx';
 import { api, errorMessage } from '../../api.ts';
 import { InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
@@ -89,6 +90,8 @@ export function HealthChecks() {
           <TeamPicker id="health-check-team" teams={teams} value={startIn} onChange={setStartIn} />
         </InlineForm>
       </PageHeader>
+
+      <ScheduledList kind="health-check" query={teamFilter.query} />
 
       <section aria-labelledby="health-checks-heading" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

@@ -14,6 +14,7 @@ import {
   planningSessions,
   planningStories,
   planningVotes,
+  recurringMeetings,
   refinementChecks,
   refinements,
   refinementStories,
@@ -197,6 +198,23 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .from(actionReminderOptOuts)
       .innerJoin(organisations, eq(organisations.id, actionReminderOptOuts.organizationId))
       .where(eq(actionReminderOptOuts.userId, user.id));
+    // The meetings they scheduled. Deleting the account keeps these, without
+    // them: the meetings are the team's, and an owner or admin can stop them.
+    const scheduledMeetings = await db
+      .select({
+        organisation: organisations.name,
+        kind: recurringMeetings.kind,
+        name: recurringMeetings.name,
+        startsAt: recurringMeetings.startsAt,
+        nextAt: recurringMeetings.nextAt,
+        timeZone: recurringMeetings.timeZone,
+        repeatWeeks: recurringMeetings.repeatWeeks,
+        pausedAt: recurringMeetings.pausedAt,
+      })
+      .from(recurringMeetings)
+      .innerJoin(organisations, eq(organisations.id, recurringMeetings.organizationId))
+      .where(eq(recurringMeetings.createdBy, user.id))
+      .orderBy(asc(recurringMeetings.createdAt));
 
     const standupUpdates = await db
       .select({
@@ -244,6 +262,7 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
         actionRemindersOff,
         standupUpdates,
         capacityDaysAway,
+        scheduledMeetings,
       },
       null,
       2,
