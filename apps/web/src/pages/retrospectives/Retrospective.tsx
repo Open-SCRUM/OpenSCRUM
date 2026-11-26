@@ -589,7 +589,15 @@ export function Retrospective({
         list={{ path: '/retrospectives', label: t('allRetrospectives') }}
         // Presenting, the timer is drawn large in the meeting instead.
         status={!readOnly && !presenting && <Timer kind="retrospective" id={id} canControl={state.canFacilitate} />}
-        host={readOnly || guest ? undefined : { meeting: state, userId: viewerId }}
+        host={
+          readOnly || guest
+            ? undefined
+            : {
+                // Guests are never handed the role, so they are not offered.
+                meeting: { ...state, participants: state.participants.filter((person) => !guestIds.has(person.userId)) },
+                userId: viewerId,
+              }
+        }
         share={
           guest
             ? undefined

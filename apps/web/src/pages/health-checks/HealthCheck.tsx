@@ -373,7 +373,15 @@ export function HealthCheck({
         noun={t('noun')}
         deleteDescription={t('deleteDescription')}
         list={{ path: '/health-checks', label: t('allHealthChecks') }}
-        host={readOnly || guest ? undefined : { meeting: state, userId: viewerId }}
+        host={
+          readOnly || guest
+            ? undefined
+            : {
+                // Guests are never handed the role, so they are not offered.
+                meeting: { ...state, participants: state.participants.filter((person) => !guestIds.has(person.userId)) },
+                userId: viewerId,
+              }
+        }
         summary={
           state.phase === 'discuss' && !guest
             ? {
