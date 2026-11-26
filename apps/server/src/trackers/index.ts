@@ -694,13 +694,21 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     // The GitHub project estimates went to belongs to the account connected
     // before, and the Azure DevOps field and the project action items went
     // to belong to the organisation, so connecting another account or
-    // organisation asks for them to be chosen again.
+    // organisation asks for them to be chosen again. Connecting only one
+    // project of the same organisation asks again where action items go,
+    // as the place chosen may be outside it.
+    const narrowed =
+      connecting.provider === 'azure' &&
+      Boolean(connecting.projectScope) &&
+      previous?.projectScope?.id !== connecting.projectScope?.id;
     const values =
       previous && connecting.provider === 'github' && previous.label !== connecting.label
         ? { ...connecting, estimateField: null }
         : previous && connecting.provider === 'azure' && previous.siteUrl !== connecting.siteUrl
           ? { ...connecting, azureEstimateField: null, actionDestination: null }
-          : connecting;
+          : previous && narrowed
+            ? { ...connecting, actionDestination: null }
+            : connecting;
     await db
       .insert(trackerConnections)
       .values(values)

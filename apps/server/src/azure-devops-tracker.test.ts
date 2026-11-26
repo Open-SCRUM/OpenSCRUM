@@ -755,6 +755,11 @@ describe('connecting Azure DevOps with a personal access token', () => {
   test('a Project Administrator connects only their own project, and the connection reaches nothing else', async () => {
     pretend();
     const { owner } = await organisationWithMember(selfHosted);
+    // Connected to the whole organisation before, with action items going to Fabrikam.
+    await connect(owner);
+    await db.execute(
+      sql`update tracker_connections set action_destination = ${JSON.stringify({ projectId: FABRIKAM, projectName: 'Fabrikam' })}::jsonb where provider = 'azure'`,
+    );
 
     const whole = await connect(owner, 'pat-member');
     assert.equal(whole.statusCode, 403);
@@ -766,6 +771,8 @@ describe('connecting Azure DevOps with a personal access token', () => {
     const connected = await connect(owner, 'pat-member', 'tailspin');
     assert.deepEqual(connected.json(), { provider: 'azure', label: 'contoso / Tailspin' });
     assert.deepEqual((await stored()).project_scope, { id: TAILSPIN, name: 'Tailspin' });
+    // Where action items went may be outside the project now, so it is chosen again.
+    assert.equal((await stored()).action_destination, null);
     assert.deepEqual((await owner('GET', '/api/trackers/azure/projects')).json(), [
       { id: TAILSPIN, name: 'Tailspin' },
       { id: `${TAILSPIN}/${TAILSPIN_TEAM}`, name: 'Tailspin / Tailspin Team' },
@@ -1171,6 +1178,10 @@ describe('story edits sent to Azure DevOps', () => {
     await owner('POST', `${session}/stories`, { title: 'Seat maps' });
     const [first, second] = await storiesOf(owner, session);
     const story = `${session}/stories/${first!.id}`;
+    // With no project asked for, and none chosen for the team or the organisation, there are no tags to offer yet.
+    const nowhere = await owner('GET', `${story}/labels?provider=azure`);
+    assert.equal(nowhere.statusCode, 409);
+    assert.equal(nowhere.json().message, 'Choose an Azure DevOps project or team first.');
     // Tags are free text in Azure DevOps.
     assert.deepEqual((await owner('GET', `${story}/labels?provider=azure&project=${FABRIKAM}`)).json(), {
       provider: 'azure',

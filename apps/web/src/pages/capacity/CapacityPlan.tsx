@@ -1,6 +1,7 @@
 import {
   calculateCapacity,
   sprintFit,
+  trackerNames,
   type CapacityState,
   type CapacityTrackerData,
 } from '@openscrum/shared';
@@ -218,7 +219,7 @@ export function CapacityPlan({ id }: { id: string }) {
                 <p className="text-sm text-muted-foreground">
                   {t('inSprint.summary', {
                     count: inSprint.issues,
-                    tracker: state.provider === 'jira' ? 'Jira' : 'Linear',
+                    tracker: state.provider ? trackerNames[state.provider] : t('theTracker'),
                   })}
                   {inSprint.unestimated > 0 && ` ${t('inSprint.unestimated', { count: inSprint.unestimated })}`}
                 </p>
