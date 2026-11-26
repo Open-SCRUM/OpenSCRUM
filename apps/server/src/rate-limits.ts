@@ -1,7 +1,10 @@
 import { createHmac } from 'node:crypto';
 import { GUEST_HOURS } from '@openscrum/shared';
+import { getSessionCookie } from 'better-auth/cookies';
+import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq, gt, inArray, lt, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { Auth } from './auth.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import { rateLimitCounters } from './db/schema.ts';
@@ -260,6 +263,14 @@ export async function countOne(rule: Pick<Rule, 'name' | 'windowSeconds'>, subje
   return { count: row!.count, retryAfter: secondsUntil(row!.resetsAt, now) };
 }
 
+/** Takes back one counted against `rule` for `subject`, for something that was refused after all. */
+export async function giveBack(rule: Pick<Rule, 'name'>, subject: string) {
+  await db
+    .update(rateLimitCounters)
+    .set({ count: sql`${rateLimitCounters.count} - 1` })
+    .where(and(eq(rateLimitCounters.key, keyOf(rule.name, subject)), gt(rateLimitCounters.count, 0)));
+}
+
 /** The count so far against `rule` for `subject`, without counting anything: 0 once its window is over. */
 export async function countOf(rule: Pick<Rule, 'name'>, subject: string, now = new Date()) {
   const [row] = await db
@@ -344,9 +355,27 @@ declare module 'fastify' {
   }
 }
 
-/** Whether the general limits count this request: the API, but not the health check a proxy keeps asking. */
+/**
+ * The path of the request, decoded as the router decodes it, so that
+ * `/%61pi/…` is seen to be the API as it is. One that cannot be decoded is
+ * left as it came.
+ */
+function decodedPath(request: FastifyRequest) {
+  const raw = request.url.split('?')[0]!;
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/**
+ * Whether the general limits count this request: the API, but not the health
+ * check a proxy keeps asking. Judged by the route the router matched, and for
+ * a request that matched none (a 404) by its decoded path.
+ */
 const counted = (request: FastifyRequest) => {
-  const path = request.url.split('?')[0]!;
+  const path = request.routeOptions.url ?? decodedPath(request);
   return path.startsWith('/api/') && path !== '/api/health';
 };
 
@@ -354,22 +383,45 @@ const counted = (request: FastifyRequest) => {
 const BETTER_AUTH_TOO_MANY = 'Too many requests. Please try again later.';
 
 /**
- * Makes `limits` the app's, and limits every API request: per address before
- * anything else is done with it, and per signed-in person once the route has
- * found who they are. A request with an API token has the token's own limit
- * (see api-tokens.ts) rather than its owner's. Call it before any route is
+ * Makes `auth.limits` the app's, and limits every API request: per address
+ * before anything else is done with it, and per signed-in person once every
+ * hook that finds who they are has run. Call it before any route is
  * registered, so that the hooks reach them all.
  */
-export function addRateLimits(app: FastifyInstance, limits: Limits) {
+export function addRateLimits(app: FastifyInstance, auth: Pick<Auth, 'limits' | 'api'>) {
+  const { limits } = auth;
   app.decorate('limits', limits);
 
   app.addHook('onRequest', async (request) => {
     if (counted(request)) await enforce(limits.perAddress, clientAddress(request));
   });
 
-  app.addHook('preHandler', async (request) => {
+  /**
+   * Who is asking, for the limit per person. Most routes have found them by
+   * now (`request.org`, see app.ts). The rest, such as the account's routes
+   * and Better Auth's own, and anyone signed in without an organisation, are
+   * looked up from their session, when the request has a session cookie. A
+   * request with an API token has the token's own limit (see api-tokens.ts)
+   * rather than its owner's.
+   */
+  const signedInAs = async (request: FastifyRequest) => {
     const { org } = request;
-    if (org && !org.token && counted(request)) await enforce(limits.perUser, org.user.id);
+    if (org) return org.token ? undefined : org.user.id;
+    const headers = fromNodeHeaders(request.headers);
+    if (!getSessionCookie(headers)) return undefined;
+    return (await auth.api.getSession({ headers }))?.user.id;
+  };
+
+  const limitPerPerson = async (request: FastifyRequest) => {
+    if (limits.perUser.max === 0 || !counted(request)) return;
+    const userId = await signedInAs(request);
+    if (userId) await enforce(limits.perUser, userId);
+  };
+
+  // A route's own preHandler hooks run after every hook its plugins added, so
+  // this one, added last to each route, comes after any that sets `request.org`.
+  app.addHook('onRoute', (route) => {
+    route.preHandler = [route.preHandler ?? []].flat().concat(limitPerPerson as never);
   });
 
   // Better Auth answers its own limits with a 429 that has X-Retry-After but
@@ -381,7 +433,9 @@ export function addRateLimits(app: FastifyInstance, limits: Limits) {
   };
   app.addHook('onSend', async (request: FastifyRequest, reply: FastifyReply, payload: unknown) => {
     const retryAfter = Number(reply.getHeader('x-retry-after'));
-    if (reply.statusCode !== 429 || !request.url.startsWith('/api/auth/') || !(retryAfter > 0)) return payload;
+    if (reply.statusCode !== 429 || request.routeOptions.url !== '/api/auth/*' || !(retryAfter > 0)) {
+      return payload;
+    }
     reply.header('retry-after', String(retryAfter));
     let said: unknown;
     try {
@@ -390,7 +444,7 @@ export function addRateLimits(app: FastifyInstance, limits: Limits) {
       return payload;
     }
     if (said !== BETTER_AUTH_TOO_MANY) return payload;
-    const message = betterAuthMessages[request.url.split('?')[0]!] ?? 'Too many attempts.';
+    const message = betterAuthMessages[decodedPath(request)] ?? 'Too many attempts.';
     return JSON.stringify({ code: 'TOO_MANY_REQUESTS', message: `${message} ${waitFor(retryAfter)}`, retryAfter });
   });
 }

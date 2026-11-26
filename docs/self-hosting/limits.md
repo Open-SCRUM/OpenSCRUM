@@ -30,7 +30,9 @@ The per-minute limits apply when the server runs in production, as it does from 
 | Sending invitations | 20 a minute | Address | `RATE_LIMIT_INVITATIONS` |
 
 - The [health check](./configuration#health-check), `/api/health`, is never limited, so that a proxy asking it every few seconds is not refused.
+- Someone signed in is counted on every route, their account's and signing in and out included, whether or not they are in an organisation yet.
 - A request with an [API token](/features/api#rate-limit) has the token's own limit of 600 a minute, not its owner's 300.
+- A path written another way, such as with `%61` for `a`, is counted as the route it reaches.
 - Live meetings send their changes over their live connections, which these limits do not count. Those connections have [limits of their own](./scaling#live-connection-limits).
 - Signing in has some further limits per address, which are fixed: 3 tries in 10 seconds to sign up or to change a password or email address, 3 a minute to ask for a password reset or a confirmation email, and 100 in 10 seconds for anything else under `/api/auth`.
 - A browser that has already joined a session as a guest keeps its place when it joins again, rather than taking another. A session takes at most 200 guests in all.

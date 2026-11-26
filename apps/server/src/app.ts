@@ -98,7 +98,7 @@ export async function buildApp(
   app.decorateRequest('org', null);
   // Limits every API request per address and per person (rate-limits.ts), and
   // gives the routes the limits and quotas of their own.
-  addRateLimits(app, auth.limits);
+  addRateLimits(app, auth);
   // Notes every response of 500 or more for the operator dashboard (errors.ts).
   recordServerErrors(app, auth);
 

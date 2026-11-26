@@ -21,8 +21,8 @@ import { emailTemplates } from './emails/index.ts';
 import { followSettings, isListedAdmin, signInProviderApps } from './instance-settings.ts';
 import { announceOrganisation, announceSignUp, forgetAccount } from './instance-webhooks.ts';
 import {
-  countOf,
   countOne,
+  giveBack,
   limitsFor,
   signInFailed,
   signInSucceeded,
@@ -190,13 +190,18 @@ export function createAuth({
       { rule: limits.invitationsPerOrganisation, subject: organizationId, code: 'ORGANISATION_INVITATIONS_PER_DAY' },
       { rule: limits.invitationsPerUser, subject: inviterId, code: 'INVITATIONS_PER_DAY' },
     ].filter(({ rule }) => rule.max > 0);
-    // Both are checked before either is counted, so that an invitation one
-    // cap refuses does not use up the other.
-    for (const { rule, subject, code } of caps) {
-      const { count, retryAfter } = await countOf(rule, subject);
-      if (count >= rule.max) throw limitReached(rule, retryAfter, code);
+    // Counted first and checked after, in one statement each, so that
+    // invitations sent at the same moment cannot all slip under a cap. One
+    // that is refused gives back what it counted, so it uses up neither cap.
+    const counted: typeof caps = [];
+    for (const cap of caps) {
+      const { count, retryAfter } = await countOne(cap.rule, cap.subject);
+      counted.push(cap);
+      if (count > cap.rule.max) {
+        for (const { rule, subject } of counted) await giveBack(rule, subject);
+        throw limitReached(cap.rule, retryAfter, cap.code);
+      }
     }
-    for (const { rule, subject } of caps) await countOne(rule, subject);
   };
 
   /** Counts an organisation about to be created against its creator's daily cap. */

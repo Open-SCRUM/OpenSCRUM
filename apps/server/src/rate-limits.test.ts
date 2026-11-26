@@ -1,3 +1,6 @@
+// Runs on a real PostgreSQL server (testing-postgres.ts): the limits must hold
+// for requests that arrive at the same moment, which only a server with
+// connections of its own runs side by side. PGlite runs one query at a time.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -5,12 +8,12 @@ import { pathToFileURL } from 'node:url';
 import { after, beforeEach, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { LimitSettings } from './rate-limits.ts';
-import { createOrganisation, db, sql, signUp, visitor } from './testing.ts';
+import { activeOrganisation, createOrganisation, db, sql, signUp, visitor } from './testing-postgres.ts';
 
 const { buildApp } = await import('./app.ts');
 const { createAuth } = await import('./auth.ts');
-const { rateLimitCounters, rateLimits } = await import('./db/schema.ts');
-const { countOne, limitsFor, waitFor } = await import('./rate-limits.ts');
+const { invitations, rateLimitCounters, rateLimits } = await import('./db/schema.ts');
+const { countOf, countOne, limitsFor, waitFor } = await import('./rate-limits.ts');
 
 const apps: FastifyInstance[] = [];
 after(async () => {
@@ -46,6 +49,9 @@ async function signedIn(app: FastifyInstance, email: string) {
 }
 
 const retryAfter = (response: { headers: Record<string, unknown> }) => Number(response.headers['retry-after']);
+
+/** Forgets what signing up and setting up counted, so that a test counts only its own requests. */
+const startCounting = () => db.delete(rateLimitCounters);
 
 describe('the limits an instance runs with', () => {
   test('per minute, are on in production and otherwise off, unless RATE_LIMITS says', () => {
@@ -136,6 +142,7 @@ describe('every API request', () => {
     const app = await limitedApp({ perUser: 3 });
     const ada = await signedIn(app, 'ada@example.com');
     const bob = await signedIn(app, 'bob@example.com');
+    await startCounting();
     for (let request = 1; request <= 3; request++) {
       assert.equal((await ada('GET', '/api/planning/sessions')).statusCode, 200);
     }
@@ -146,10 +153,55 @@ describe('every API request', () => {
     assert.equal((await bob('GET', '/api/planning/sessions')).statusCode, 200);
   });
 
+  test('per person reaches the routes that find who is asking in a hook of their own', async () => {
+    const app = await limitedApp({ perUser: 3 });
+    const ada = await signedIn(app, 'ada@example.com');
+    await startCounting();
+    // The webhook routes find the member in a preHandler hook (see webhooks.ts).
+    for (let request = 1; request <= 3; request++) {
+      assert.equal((await ada('GET', '/api/webhooks')).statusCode, 200);
+    }
+    assert.equal((await ada('GET', '/api/webhooks')).statusCode, 429);
+    assert.equal((await ada('GET', '/api/retention')).statusCode, 429);
+  });
+
+  test('per person reaches the routes that only need a session, and people with no organisation', async () => {
+    const app = await limitedApp({ perUser: 3 });
+    const cy = visitor(app);
+    await signUp(cy, 'cy@example.com');
+    await startCounting();
+    assert.equal((await cy('GET', '/api/account')).statusCode, 200);
+    assert.equal((await cy('GET', '/api/auth/get-session')).statusCode, 200);
+    assert.equal((await cy('GET', '/api/account')).statusCode, 200);
+    const refused = await cy('GET', '/api/account');
+    assert.equal(refused.statusCode, 429);
+    assert.match(refused.json().message, /^Too many requests\./);
+    // Signed out, the same address goes on, counted per address only.
+    assert.equal((await visitor(app)('GET', '/api/instance')).statusCode, 200);
+  });
+
+  test('cannot be got round by writing the path another way', async () => {
+    const app = await limitedApp({ perAddress: 2 });
+    const call = visitor(app);
+    // The router decodes the path, so these reach the API as plainly as /api/instance.
+    for (const path of ['/%61pi/instance', '/a%70i/instance']) {
+      const response = await call('GET', path);
+      assert.equal(response.statusCode, 200);
+      assert.equal(typeof response.json().signUpOpen, 'boolean');
+    }
+    assert.equal((await call('GET', '/%61pi/instance')).statusCode, 429);
+    assert.equal((await call('GET', '/api/%69nstance')).statusCode, 429);
+    // A path that matches no route is counted too. One that cannot be decoded
+    // is refused by the router at once, before anything is done with it.
+    assert.equal((await call('GET', '/%61pi/nothing-here')).statusCode, 429);
+    assert.equal((await call('GET', '/api/%E0%A4%A')).statusCode, 400);
+  });
+
   test('with an API token has the token’s own limit rather than its owner’s', async () => {
     const app = await limitedApp({ perUser: 2 });
     const ada = await signedIn(app, 'ada@example.com');
     const { token } = (await ada('POST', '/api/api-tokens', { name: 'CI', scope: 'read' })).json();
+    await startCounting();
     for (let request = 1; request <= 3; request++) {
       const response = await app.inject({
         method: 'GET',
@@ -158,6 +210,7 @@ describe('every API request', () => {
       });
       assert.equal(response.statusCode, 200);
     }
+    assert.equal((await ada('GET', '/api/planning/sessions')).statusCode, 200);
     assert.equal((await ada('GET', '/api/planning/sessions')).statusCode, 200);
     assert.equal((await ada('GET', '/api/planning/sessions')).statusCode, 429);
   });
@@ -294,6 +347,33 @@ describe('the routes with tighter limits', () => {
     // The routes that do not reach the tracker are not held back, nor is anyone else.
     assert.equal((await ada('GET', '/api/trackers/options')).statusCode, 200);
     assert.equal((await bob('GET', '/api/trackers/linear/projects')).statusCode, 404);
+  });
+});
+
+describe('requests at the same moment', () => {
+  const statusesOf = async (requests: Promise<{ statusCode: number }>[]) =>
+    (await Promise.all(requests)).map((response) => response.statusCode).sort();
+
+  test('cannot slip past a limit together', async () => {
+    const app = await limitedApp({ perAddress: 5 });
+    const call = visitor(app);
+    const statuses = await statusesOf(Array.from({ length: 12 }, () => call('GET', '/api/instance')));
+    assert.deepEqual(statuses, [...Array(5).fill(200), ...Array(7).fill(429)]);
+  });
+
+  test('cannot send more invitations than the daily cap', async () => {
+    const app = await limitedApp({ rateLimits: false, invitationsPerUser: 3 });
+    const ada = await signedIn(app, 'ada@example.com');
+    const organizationId = await activeOrganisation(ada);
+    const statuses = await statusesOf(
+      Array.from({ length: 8 }, (_, index) =>
+        ada('POST', '/api/auth/organization/invite-member', { email: `person${index}@example.com`, role: 'member' }),
+      ),
+    );
+    assert.deepEqual(statuses, [200, 200, 200, 429, 429, 429, 429, 429]);
+    assert.equal(await db.$count(invitations), 3);
+    // Those refused gave back what they counted against the organisation's cap.
+    assert.equal((await countOf(limitsFor(true).invitationsPerOrganisation, organizationId)).count, 3);
   });
 });
 

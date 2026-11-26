@@ -443,6 +443,13 @@ describe('invitations (hosted)', () => {
     assert.equal(refused.json().message, 'You are sending invitations too quickly. Wait a minute and try again.');
     assert.equal(refused.json().code, 'TOO_MANY_REQUESTS');
     assert.equal(refused.headers['retry-after'], '60');
+    // Writing the path another way does not get round it.
+    const encoded = await ada('POST', '/api/auth/organization/invite-m%65mber', {
+      email: 'four@example.com',
+      role: 'member',
+    });
+    assert.notEqual(encoded.statusCode, 200, encoded.body);
+    assert.equal(await db.$count(invitations, eq(invitations.email, 'four@example.com')), 0);
   });
 
   test('a self-hosted install has no daily cap on them unless one is set', async () => {

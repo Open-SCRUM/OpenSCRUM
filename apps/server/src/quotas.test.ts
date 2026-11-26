@@ -83,6 +83,15 @@ describe('meetings per organisation', () => {
     assert.equal((await call('POST', '/api/planning/sessions', { name: 'Sprint 13' })).statusCode, 200);
   });
 
+  test('the sample session of a new organisation counts, however often it is started', async () => {
+    const app = await appWithQuotas({ meetingsPerOrganisation: 1 });
+    const { call } = await owner(app, 'ada@example.com');
+    assert.equal((await call('POST', '/api/onboarding/sample-session')).statusCode, 200);
+    const again = await call('POST', '/api/onboarding/sample-session');
+    assert.equal(again.statusCode, 409);
+    assert.match(again.json().message, /^This organisation has 1 meetings, as many as it can hold\./);
+  });
+
   test('a self-hosted install has no quota', async () => {
     const { call } = await owner(selfHosted, 'ada@example.com');
     for (let meeting = 1; meeting <= 3; meeting++) {
@@ -129,6 +138,15 @@ describe('stories per organisation', () => {
     const { call: bea } = await owner(app, 'bea@example.com');
     const { id: theirs } = (await bea('POST', '/api/planning/sessions', { name: 'Sprint 1' })).json();
     assert.equal((await bea('POST', `/api/planning/sessions/${theirs}/stories`, { title: 'Theirs' })).statusCode, 204);
+  });
+
+  test('the sample session’s stories count too', async () => {
+    const app = await appWithQuotas({ storiesPerOrganisation: 1 });
+    const { call, organizationId } = await owner(app, 'ada@example.com');
+    const refused = await call('POST', '/api/onboarding/sample-session');
+    assert.equal(refused.statusCode, 409);
+    assert.equal(refused.json().message, 'This organisation has room for 1 more stories, fewer than you are adding.');
+    assert.equal(await meetingCount(organizationId), 0);
   });
 
   test('handing refinement stories to planning counts the copies', async () => {
