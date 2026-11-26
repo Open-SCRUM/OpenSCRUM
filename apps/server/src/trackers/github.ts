@@ -534,7 +534,8 @@ export function githubTracker({
     return { repository, issues };
   }
 
-  const projectsWording: Wording = {
+  const milestoneWording: Wording = {
+    notFound: 'That milestone no longer exists in GitHub, or this connection cannot see it.',
     forbidden: `GitHub does not let this connection read the project estimates go to. Give ${grantee} read access to projects.`,
   };
 
@@ -861,13 +862,15 @@ export function githubTracker({
     },
 
     // A repository's milestones are its sprints: the open one due soonest is
-    // the current one. A milestone has a due date but no start, so the
-    // plan's start is typed in.
+    // the current one. A milestone has a due date but no start, and a plan
+    // needs both, so its dates are typed in, as for a Jira sprint not yet
+    // scheduled.
     listSprints: ({ projectId }): Promise<SprintListing> =>
       run(async () => {
         const open = await milestones(projectId, 'OPEN', 20);
         // Those with no due date come last.
-        open.sort((a, b) => (a.dueOn ?? '￿').localeCompare(b.dueOn ?? '￿'));
+        const last = '9999-12-31';
+        open.sort((a, b) => (a.dueOn ?? last).localeCompare(b.dueOn ?? last));
         return {
           kind: 'sprints',
           provider: 'github',
@@ -877,7 +880,7 @@ export function githubTracker({
             name: milestone.title,
             state: index === 0 ? 'active' : 'future',
             startDate: null,
-            endDate: milestone.dueOn ? milestone.dueOn.slice(0, 10) : null,
+            endDate: null,
           })),
         };
       }),
@@ -890,7 +893,7 @@ export function githubTracker({
           issues: issues.length,
           unestimated: issues.filter((issue) => issue.points === null).length,
         };
-      }, projectsWording),
+      }, milestoneWording),
 
     // The points of the issues closed as done in the latest closed milestones.
     closedSprintVelocity: ({ projectId }, count) =>
@@ -906,7 +909,7 @@ export function githubTracker({
           });
         }
         return velocity;
-      }, projectsWording),
+      }, milestoneWording),
 
     async addToSprint(sprintId, issueIds) {
       if (!issueIds.every(isNodeId)) throw new TrackerError('invalid', 'Unknown GitHub issue.');

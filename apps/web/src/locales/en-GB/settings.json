@@ -103,7 +103,7 @@
   },
   "trackers": {
     "descriptionManageAll": "Connect Jira, Linear, GitHub or Azure DevOps to import issues into planning poker as stories.",
-    "githubMilestones": "Capacity planning reads a repository's milestones as its sprints: the open one due soonest is the current one, and the points of the issues closed in the last three closed milestones are the velocity. A milestone has no start date, so a plan's start is typed in.",
+    "githubMilestones": "Capacity planning reads a repository's milestones as its sprints: the open one due soonest is the current one, and the points of the issues closed in the last three closed milestones are the velocity. A milestone has no start date, so a plan's dates are typed in. A team needs a GitHub repository as its tracker default for its plans to read milestones.",
     "azureConnectNote": "Connect with Azure DevOps signs you in with Microsoft. You can connect an organisation you are a Project Collection Administrator of, or a project you are a Project Administrator of.",
     "azureOrganization": "Organisation",
     "azureOrganizationHint": "Its name or its address, such as dev.azure.com/yourcompany. Azure DevOps Server, on your own servers, is not supported yet.",

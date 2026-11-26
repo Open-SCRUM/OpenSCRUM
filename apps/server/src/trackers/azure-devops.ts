@@ -14,7 +14,7 @@ import type { IRequestHandler, IRequestOptions } from 'azure-devops-node-api/int
 import { TimeFrame } from 'azure-devops-node-api/interfaces/WorkInterfaces.js';
 import {
   FieldType,
-  TreeStructureGroup,
+  TreeNodeStructureType,
   WorkItemErrorPolicy,
   type WorkItem,
   type WorkItemClassificationNode,
@@ -38,16 +38,11 @@ export const AZURE_DEVOPS_PROFILE_URL = 'https://app.vssps.visualstudio.com';
 /**
  * How every request is made: it gives up after 15 seconds and never follows a
  * redirect, so a token is never sent to another host. Nothing is retried: the
- * person sees what Azure DevOps said, as with the other trackers. A sign-in
- * Azure DevOps does not accept is answered with a 401, rather than with its
- * sign-in page (a 203 that looks as if it worked).
+ * person sees what Azure DevOps said, as with the other trackers. (The SDK's
+ * sign-in handlers ask for a 401 for a sign-in Azure DevOps does not accept,
+ * rather than its sign-in page.)
  */
-const REQUEST_OPTIONS: IRequestOptions = {
-  socketTimeout: 15_000,
-  allowRedirects: false,
-  allowRetries: false,
-  headers: { 'X-TFS-FedAuthRedirect': 'Suppress' },
-};
+const REQUEST_OPTIONS: IRequestOptions = { socketTimeout: 15_000, allowRedirects: false, allowRetries: false };
 
 /** What a request is signed in with: the token, as a personal access token or (from OAuth) a bearer token. */
 const handlerFor = (token: string, oauth: boolean): IRequestHandler =>
@@ -646,7 +641,12 @@ export function azureDevOpsTracker({
       const place = placeOf(projectId);
       return run(async () => {
         const project = await projectOf(place.project);
-        const root = await wit.getClassificationNode(project.id, TreeStructureGroup.Areas, undefined, 10);
+        // The root nodes, rather than the areas' own: the SDK leaves out a
+        // route value of 0, which TreeStructureGroup.Areas is.
+        const roots = await wit.getRootNodes(project.id, 10);
+        const root = (roots ?? []).find(
+          (node) => node.structureType === TreeNodeStructureType.Area || String(node.structureType) === 'area',
+        );
         const paths: string[] = [];
         const walk = (node: WorkItemClassificationNode | null | undefined) => {
           if (!node) return;

@@ -103,7 +103,7 @@
   },
   "trackers": {
     "descriptionManageAll": "Verbinden Sie Jira, Linear, GitHub oder Azure DevOps, um Issues als Stories in Planning Poker zu importieren.",
-    "githubMilestones": "Die Kapazitätsplanung liest die Meilensteine eines Repositorys als seine Sprints: Der offene, der als nächstes fällig ist, ist der aktuelle, und die Punkte der Issues, die in den letzten drei geschlossenen Meilensteinen abgeschlossen wurden, sind die Velocity. Ein Meilenstein hat kein Startdatum, daher wird der Beginn eines Plans eingegeben.",
+    "githubMilestones": "Die Kapazitätsplanung liest die Meilensteine eines Repositorys als seine Sprints: Der offene, der als nächstes fällig ist, ist der aktuelle, und die Punkte der Issues, die in den letzten drei geschlossenen Meilensteinen abgeschlossen wurden, sind die Velocity. Ein Meilenstein hat kein Startdatum, daher werden die Daten eines Plans eingegeben. Damit die Pläne eines Teams Meilensteine lesen, braucht das Team ein GitHub-Repository als Tracker-Standard.",
     "azureConnectNote": "„Mit Azure DevOps verbinden“ meldet Sie mit Microsoft an. Sie können eine Organisation verbinden, deren Project Collection Administrator Sie sind, oder ein Projekt, dessen Project Administrator Sie sind.",
     "azureOrganization": "Organisation",
     "azureOrganizationHint": "Ihr Name oder ihre Adresse, etwa dev.azure.com/ihrefirma. Azure DevOps Server, auf Ihren eigenen Servern, wird noch nicht unterstützt.",
