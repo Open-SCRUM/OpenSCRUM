@@ -2,8 +2,9 @@
 #
 #   1. Test     the same checks that run on pull requests
 #   2. Image    build the Docker image and publish it to ghcr.io/<owner>/<repository>
-#   3. Deploy   have the server pull the new image and restart onto it (or, with
-#               DEPLOY_STRATEGY=bluegreen, start it beside the old one and switch)
+#   3. Deploy   have the server back up its database, pull the new image and
+#               restart onto it (or, with DEPLOY_STRATEGY=bluegreen, start it
+#               beside the old one and switch)
 #
 #   push to main        -> all three stages; the image is tagged :main and :sha-<commit>
 #   tag such as v1.2.3  -> test and image only; tagged :1.2.3, :1.2 and :latest
@@ -124,7 +125,7 @@ jobs:
         run: >-
           scp docker-compose.yml docker-compose.https.yml docker-compose.image.yml
           docker-compose.docs.yml Caddyfile Caddyfile.docs
-          scripts/backup.sh "$SERVER:$DIR/"
+          scripts/backup.sh scripts/update-services.sh "$SERVER:$DIR/"
 
       # For DEPLOY_STRATEGY=bluegreen: the extra Compose file and the deploy script.
       # Caddyfile.upstream is the server's note of which copy is live, so it is
@@ -165,8 +166,12 @@ jobs:
           # (The variables in these commands are filled in here, before being sent.)
           # shellcheck disable=SC2029
           printf '%s' "$GITHUB_TOKEN" | ssh "$SERVER" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          # The new image applies its database changes as it starts, so the
+          # databases are backed up first (a local dump only, to be quick; the
+          # nightly backup copies it off-site), and a failed backup stops here.
+          # On a new server the database is started on its own first.
           # shellcheck disable=SC2029
-          ssh "$SERVER" "cd '$DIR' && docker compose pull app && docker compose up -d --remove-orphans && docker image prune -f"
+          ssh "$SERVER" "cd '$DIR' && docker compose pull app && { docker compose ps -q --status running db | grep -q . || docker compose up -d --wait db; } && sh ./backup.sh --label 'pre-migrate-sha-${GITHUB_SHA::7}' --local && docker compose up -d --remove-orphans && docker image prune -f"
           # A changed Caddyfile is only read when Caddy is told to reload it.
           # shellcheck disable=SC2029
           ssh "$SERVER" "cd '$DIR' && if docker compose ps --services --status running | grep -qx caddy; then docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile; fi"

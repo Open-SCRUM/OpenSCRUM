@@ -2,7 +2,15 @@
 # Backs up the OpenSCRUM databases. Run it on the server, from the folder that
 # holds the Compose files and .env (the install folder):
 #
-#   sh backup.sh
+#   sh backup.sh [--label LABEL] [--local]
+#
+#   --label LABEL   adds LABEL to the file names, as in
+#                   backups/openscrum-<UTC time>-LABEL.dump, so that a dump made
+#                   for a reason (such as pre-migrate-sha-1a2b3c4, before a
+#                   deploy changes the database) is easy to find. Letters,
+#                   digits, ".", "_" and "-" only.
+#   --local         skips step 4, the off-site copy, to be quick. The next run
+#                   without it (the nightly one) copies these dumps too.
 #
 # For each database that exists, `openscrum` always and `umami` when the
 # analytics option is in use, it:
@@ -14,6 +22,7 @@
 #   3. deletes dumps older than BACKUP_KEEP_DAYS
 #   4. copies the folder to BACKUP_RSYNC_TARGET, if set, deleting there what was
 #      deleted here, so the off-site copy keeps the same days
+# Labelled dumps are kept and deleted like any other.
 #
 # It prints one line per step and exits with a non-zero code if anything fails.
 # Run from cron, append that output to backups/backup.log (see
@@ -35,6 +44,26 @@ DATABASES="openscrum umami"
 
 log() { printf '%s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 fail() { log "ERROR: $*" >&2; exit 1; }
+
+LABEL=
+LOCAL_ONLY=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --label)
+      [ $# -ge 2 ] || fail "--label needs a value."
+      LABEL=$2
+      shift 2
+      ;;
+    --local)
+      LOCAL_ONLY=1
+      shift
+      ;;
+    *) fail "Unknown option '$1'. Usage: sh backup.sh [--label LABEL] [--local]" ;;
+  esac
+done
+case $LABEL in
+  *[!A-Za-z0-9._-]* | -*) fail "--label may only hold letters, digits, '.', '_' and '-', and not start with '-'." ;;
+esac
 
 # The value of NAME in .env: the last NAME=value line, without quotes.
 dotenv() {
@@ -81,7 +110,7 @@ psql_db() { docker compose exec -T db psql -U "$DB_USER" -d postgres -At -c "$1"
 # dump_db NAME: dumps one database. Returns 1, after saying why, on failure.
 dump_db() {
   name=$1
-  final=$BACKUP_DIR/$name-$STAMP.dump
+  final=$BACKUP_DIR/$name-$STAMP${LABEL:+-$LABEL}.dump
   TMP_FILE=$final.tmp
 
   log "$name: dumping to $final"
@@ -130,7 +159,9 @@ for f in $old; do
   log "pruning: deleted $f"
 done
 
-if [ -z "$RSYNC_TARGET" ]; then
+if [ -n "$LOCAL_ONLY" ]; then
+  log "off-site copy: skipped (--local); the next full run copies these dumps"
+elif [ -z "$RSYNC_TARGET" ]; then
   log "off-site copy: BACKUP_RSYNC_TARGET is not set, skipped"
 else
   command -v rsync >/dev/null 2>&1 || fail "off-site copy: rsync is not installed."

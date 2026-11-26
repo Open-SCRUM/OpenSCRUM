@@ -14,14 +14,18 @@
 # :main or :latest), or "rollback" would have nothing different to go back to.
 #
 # A deploy goes through these steps, and stops with a non-zero exit code, with
-# the live copy untouched, if one of the first four fails:
+# the live copy untouched, if one of the first five fails:
 #   1. pull the image onto the idle copy
-#   2. apply the database changes, once, with the new image
-#   3. start the idle copy
-#   4. wait until it is healthy (HEALTH_TIMEOUT seconds, default 90)
-#   5. point Caddy at it (Caddyfile.upstream) and reload Caddy
-#   6. stop the old copy, which finishes what it is doing first
-#   7. record the live copy and the two images in .bluegreen-state
+#   2. back up the databases with backup.sh, which must be in the same folder,
+#      labelled pre-migrate-<image tag>. Only the local dump is made, to be
+#      quick; the next full (nightly) backup copies it off-site.
+#   3. apply the database changes, once, with the new image
+#   4. start the idle copy
+#   5. wait until it is healthy (HEALTH_TIMEOUT seconds, default 90)
+#   6. point Caddy at it (Caddyfile.upstream) and reload Caddy
+#   7. stop the old copy, which finishes what it is doing first
+#   8. record the live copy and the two images in .bluegreen-state
+# A rollback skips steps 2 and 3: it changes nothing in the database.
 # Running it again after a failure is safe: each step checks what is already done.
 set -eu
 
@@ -123,6 +127,17 @@ default_image() {
   echo "${from_env:-$DEFAULT_IMAGE}"
 }
 
+# The tag of an image (or its digest, or its name when it has neither), made
+# fit for a file name: ghcr.io/open-scrum/openscrum:sha-1a2b3c4 gives sha-1a2b3c4.
+image_label() { # image
+  name=${1##*/}
+  case $name in
+    *@*) name=${name#*@} ;;
+    *:*) name=${name#*:} ;;
+  esac
+  printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '-' | cut -c 1-40
+}
+
 # Caddy is told by rewriting this file in place: it is mounted into the
 # container as a single file, which a new file in its place would not reach.
 write_upstream() { # colour
@@ -177,7 +192,7 @@ release() { # image, whether to migrate (yes/no)
   say "Making sure Caddy is running with the blue/green settings (a change here restarts it briefly)."
   dc up -d --no-deps caddy
 
-  step "1/7 Pulling $target for $idle"
+  step "1/8 Pulling $target for $idle"
   if ! dc pull "app_$idle"; then
     docker image inspect "$target" > /dev/null 2>&1 \
       || fail "Could not pull $target, and there is no copy of it here."
@@ -185,17 +200,29 @@ release() { # image, whether to migrate (yes/no)
   fi
 
   if [ "$2" = yes ]; then
-    step "2/7 Applying database changes, once"
+    step "2/8 Backing up the databases before changing them"
+    [ -f backup.sh ] || fail "backup.sh is not in this folder. Copy scripts/backup.sh here, next to this script. Nothing was changed."
+    # On a new server nothing may be running yet. The database is started on its
+    # own, as applying the changes below would start it anyway.
+    if [ -z "$(dc ps -q --status running db)" ]; then
+      say "The database is not running. Starting it."
+      dc up -d --no-deps --wait db || fail "The database did not start. Nothing was changed."
+    fi
+    OPENSCRUM_IMAGE_BLUE=$BLUE_IMAGE OPENSCRUM_IMAGE_GREEN=$GREEN_IMAGE \
+      sh ./backup.sh --label "pre-migrate-$(image_label "$target")" --local \
+      || fail "The backup failed, so the database was not changed. Nothing was switched; ${LIVE:-the old app} keeps serving."
+
+    step "3/8 Applying database changes, once"
     dc run --rm -T "app_$idle" node apps/server/src/migrate-cli.ts \
       || fail "The database changes failed. Nothing was switched; $LIVE keeps serving."
   else
-    step "2/7 Database changes: skipped, an earlier image runs on the current database"
+    step "2-3/8 Backup and database changes: skipped, an earlier image runs on the current database"
   fi
 
-  step "3/7 Starting $idle"
+  step "4/8 Starting $idle"
   dc up -d --no-deps "app_$idle"
 
-  step "4/7 Waiting until $idle is healthy (up to ${HEALTH_TIMEOUT}s)"
+  step "5/8 Waiting until $idle is healthy (up to ${HEALTH_TIMEOUT}s)"
   if ! wait_healthy "$idle"; then
     stop_failed "$idle"
     fail "app_$idle did not become healthy. Nothing was switched; ${LIVE:-the old app} keeps serving."
@@ -207,7 +234,7 @@ release() { # image, whether to migrate (yes/no)
   fi
   say "Caddy can reach it."
 
-  step "5/7 Pointing Caddy at $idle"
+  step "6/8 Pointing Caddy at $idle"
   backup=$(mktemp)
   cat "$UPSTREAM_FILE" > "$backup"
   write_upstream "$idle"
@@ -220,7 +247,7 @@ release() { # image, whether to migrate (yes/no)
   rm -f "$backup"
   say "Caddy now sends people to app_$idle."
 
-  step "6/7 Stopping the old copy, which finishes what it is doing first"
+  step "7/8 Stopping the old copy, which finishes what it is doing first"
   if [ -n "$LIVE" ]; then
     dc stop "app_$LIVE"
   fi
@@ -230,7 +257,7 @@ release() { # image, whether to migrate (yes/no)
     dc stop app
   fi
 
-  step "7/7 Recording what is live"
+  step "8/8 Recording what is live"
   if [ "$target" = "$IMAGE" ]; then keep=$PREVIOUS; else keep=$IMAGE; fi
   write_state "$idle" "$target" "$keep"
   # Only the live image and the one before it are kept, so that old releases do
