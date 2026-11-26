@@ -40,6 +40,21 @@ export function InviteForm({
   const [done, setDone] = useState<string>();
 
   const filled = rows.filter((row) => row.email.trim() !== '');
+
+  /**
+   * Why an invitation was not sent. The server's limits on invitations
+   * (apps/server/src/auth.ts) are said in the language being shown, with the
+   * hours until more can be sent; anything else in the server's own words.
+   */
+  const reasonFor = (failure: { code?: string; message?: string; retryAfter?: unknown }) => {
+    const hours = Math.max(1, Math.ceil(Number(failure.retryAfter) / 3600)) || 1;
+    if (failure.code === 'INVITATIONS_PER_DAY') return t('invite.dailyLimit', { count: hours });
+    if (failure.code === 'ORGANISATION_INVITATIONS_PER_DAY') {
+      return t('invite.organisationDailyLimit', { count: hours });
+    }
+    if (failure.code === 'TOO_MANY_REQUESTS') return t('invite.tooFast');
+    return failure.message ?? t('somethingWentWrong', { ns: 'common' });
+  };
   const change = (key: number, update: Partial<Row>) =>
     setRows((current) =>
       current.map((row) => (row.key === key ? { ...row, ...update, error: undefined } : row)),
@@ -74,11 +89,20 @@ export function InviteForm({
     const left: Row[] = [];
     const invited: string[] = [];
     // One at a time, so that each row learns its own answer.
-    for (const row of filled) {
+    for (const [index, row] of filled.entries()) {
       const email = row.email.trim();
       const { error: failure } = await authClient.organization.inviteMember({ email, role: row.role });
-      if (failure) left.push({ ...row, error: failure.message ?? t('somethingWentWrong', { ns: 'common' }) });
-      else invited.push(email);
+      if (!failure) {
+        invited.push(email);
+        continue;
+      }
+      const error = reasonFor(failure);
+      // Over a limit, the rest would be refused too, so they are kept unsent with the same reason.
+      if (failure.status === 429) {
+        left.push(...filled.slice(index).map((rest) => ({ ...rest, error })));
+        break;
+      }
+      left.push({ ...row, error });
     }
     setPending(false);
     setRows(left.length > 0 ? left : [fresh()]);

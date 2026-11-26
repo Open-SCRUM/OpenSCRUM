@@ -31,6 +31,7 @@ import {
   webhooks,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import { enforce } from './rate-limits.ts';
 import { jobs, type Job } from './jobs.ts';
 
 // An organisation can ask to be told when things happen. `emit` queues an
@@ -633,8 +634,11 @@ export async function manageWebhooks(
   /**
    * Queues a delivery and tries it at once, so that the person sees how it went.
    * It is held back for a minute meanwhile, so that the job does not send it too.
+   * These are sent whenever someone asks, so there is a limit on how many an
+   * organisation (or the instance) sends, lest they be used to flood an address.
    */
   async function sendNow(webhook: StoredWebhook, event: string, payload: object) {
+    await enforce(app.limits.webhookTests, webhook.organizationId ?? 'instance');
     const [delivery] = await db
       .insert(webhookDeliveries)
       .values({

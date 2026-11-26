@@ -21,6 +21,7 @@ import { MAX_MESSAGE_BYTES } from './live-limits.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
 import { passwordResetLinkRoutes } from './password-reset-links.ts';
 import { planningRoutes } from './planning.ts';
+import { addRateLimits } from './rate-limits.ts';
 import { healthCheckRoutes } from './health-checks.ts';
 import { standupRoutes } from './standups.ts';
 import { refinementRoutes } from './refinement.ts';
@@ -95,6 +96,9 @@ export async function buildApp(
   // Meeting pages send nothing on their connections, so a big message is closed with 1009.
   await app.register(websocket, { options: { maxPayload: MAX_MESSAGE_BYTES } });
   app.decorateRequest('org', null);
+  // Limits every API request per address and per person (rate-limits.ts), and
+  // gives the routes the limits and quotas of their own.
+  addRateLimits(app, auth.limits);
   // Notes every response of 500 or more for the operator dashboard (errors.ts).
   recordServerErrors(app, auth);
 

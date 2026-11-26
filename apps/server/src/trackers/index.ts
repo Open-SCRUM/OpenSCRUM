@@ -27,6 +27,7 @@ import { db } from '../db/client.ts';
 import { planningSessions, refinements, trackerConnections, verifications } from '../db/schema.ts';
 import { fail } from '../http.ts';
 import { clearTrackerRejection, noteTrackerRejection } from '../operator-dashboard.ts';
+import { enforce } from '../rate-limits.ts';
 import { teamTrackerDefault } from '../team-settings.ts';
 import {
   jiraDataCenterTracker,
@@ -332,9 +333,16 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     }
   };
 
-  const requireTracker = async (request: FastifyRequest, provider: TrackerProvider) =>
-    (await connectedTracker(request.org!.organizationId, provider)) ??
-    fail(404, `${trackerNames[provider]} is not connected.`);
+  // Each of the routes that use it asks the tracker itself, with the
+  // organisation's connection, so they have a tighter limit per person: the
+  // tracker limits the connection too, and would lock the whole organisation out.
+  const requireTracker = async (request: FastifyRequest, provider: TrackerProvider) => {
+    await enforce(app.limits.trackerRequests, request.org!.user.id);
+    return (
+      (await connectedTracker(request.org!.organizationId, provider)) ??
+      fail(404, `${trackerNames[provider]} is not connected.`)
+    );
+  };
 
   // What the connect forms may offer.
   app.get('/api/trackers/options', (): TrackerOptions => ({

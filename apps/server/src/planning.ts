@@ -49,6 +49,8 @@ import {
 import { db } from './db/client.ts';
 import { findGuest, guestOf, type Guest, newSecret, removeGuests } from './guests.ts';
 import { fail } from './http.ts';
+import { checkMeetingQuota, checkStoryQuota } from './quotas.ts';
+import { enforce } from './rate-limits.ts';
 import type { SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { actionTargets, connectedTracker, estimateWriteBackModes, usingTracker } from './trackers/index.ts';
@@ -556,6 +558,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     const body = createSessionSchema.safeParse(request.body);
     if (!body.success) fail(400, 'A session needs a name.');
     const { user, organizationId } = request.org!;
+    await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
     const asyncEndsAt = endTimeFrom(request.body);
     const [session] = await db
@@ -848,6 +851,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   });
 
   action('POST', '/stories', addStorySchema, async ({ session, body }) => {
+    await checkStoryQuota(session.organizationId, app.limits.storiesPerOrganisation);
     await withStoryLock(session.id, async (tx) => {
       await tx.insert(planningStories).values({
         organizationId: session.organizationId,
@@ -871,6 +875,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     if (titles.some((title) => [...title].length > 200)) {
       fail(400, 'Keep each story title to 200 characters or fewer.');
     }
+    await checkStoryQuota(session.organizationId, app.limits.storiesPerOrganisation, titles.length);
     await withStoryLock(session.id, async (tx) => {
       const first = await nextPosition(tx, session.id);
       await tx.insert(planningStories).values(
@@ -888,12 +893,15 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   // Adds issues from a connected tracker as stories. Only the ids come from
   // the browser; titles and links are fetched from the tracker itself, so a
   // story marked as imported always shows what the tracker really says.
-  action('POST', '/import', importStoriesSchema, async ({ session, body }) => {
+  action('POST', '/import', importStoriesSchema, async ({ session, body, userId }) => {
+    // Asks the tracker, as its routes do (see trackers/index.ts).
+    await enforce(app.limits.trackerRequests, userId);
     const tracker =
       (await connectedTracker(session.organizationId, body.provider)) ??
       fail(409, 'That tracker is not connected.');
     const issues = await usingTracker(body.provider, () => tracker.getIssues(body.issueIds));
     if (issues.length === 0) fail(404, 'Those issues could not be found.');
+    await checkStoryQuota(session.organizationId, app.limits.storiesPerOrganisation, issues.length);
     // Keep the order they were asked for in, after the stories already there.
     issues.sort((a, b) => body.issueIds.indexOf(a.id) - body.issueIds.indexOf(b.id));
 

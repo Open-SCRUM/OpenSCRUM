@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { after, beforeEach, describe, test } from 'node:test';
 import type { GuestLinkInfo, PlanningState } from '@openscrum/shared';
 import type { FastifyInstance } from 'fastify';
+import type { LimitSettings } from './rate-limits.ts';
 import {
   createOrganisation,
   db,
@@ -14,6 +15,10 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+const { buildApp } = await import('./app.ts');
+const { createAuth } = await import('./auth.ts');
+const { rateLimitCounters, rateLimits } = await import('./db/schema.ts');
 
 const sessions = '/api/planning/sessions';
 
@@ -365,4 +370,72 @@ test('guest links of one organisation do not reach another', async () => {
   await second('PUT', '/api/planning/guest-links-allowed', { allowed: false });
   assert.equal((await stateFor(first, id)).guestLinksAllowed, true);
   assert.ok((await stateFor(first, id)).guestLink);
+});
+
+describe('how many places guests take', () => {
+  const apps: FastifyInstance[] = [];
+  after(async () => {
+    await Promise.all(apps.map((app) => app.close()));
+  });
+  // Better Auth's own limits are on too: 3 sign-ups from an address in 10 seconds.
+  beforeEach(async () => {
+    await db.delete(rateLimitCounters);
+    await db.delete(rateLimits);
+  });
+
+  /** A hosted app with the per-minute limits on, as in production, and `limits` in place of the defaults. */
+  async function limitedApp(limits: LimitSettings) {
+    const app = await buildApp(createAuth({ multiTenant: true, limits: { rateLimits: true, ...limits } }), {
+      logger: false,
+    });
+    apps.push(app);
+    return app;
+  }
+
+  /** Joins from an address of its own, rather than the one the visitors share. */
+  const joinFrom = (app: FastifyInstance, remoteAddress: string, link: string) =>
+    app.inject({ method: 'POST', url: `/api/guest/links/${link}/join`, remoteAddress, payload: { name: 'Remy' } });
+
+  test('a browser that joins again keeps its place, under the name it gives now', async () => {
+    const { guest, link } = await guestInSession(hosted);
+    assert.equal((await joinLink(guest, link, 'Gwendolyn')).statusCode, 200);
+    assert.equal(await guestCount(), 1);
+    const [row] = await db.execute(sql`select name from planning_guests`);
+    assert.equal(row!.name, 'Gwendolyn');
+  });
+
+  test('joining is limited per address, links that do not work included', async () => {
+    const app = await limitedApp({ guestJoins: 2 });
+    const { owner } = await organisationWithMember(app);
+    const { link } = await sessionWithGuestLink(owner);
+    assert.equal((await joinLink(visitor(app), 'not-a-link')).statusCode, 404);
+    assert.equal((await joinLink(visitor(app), link)).statusCode, 200);
+    const refused = await joinLink(visitor(app), link);
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'Too many guests have joined from your network. Wait 10 minutes and try again.',
+    );
+    assert.equal(refused.headers['retry-after'], '600');
+    assert.equal((await joinFrom(app, '198.51.100.7', link)).statusCode, 200);
+  });
+
+  test('one address can take only so many places in a session', async () => {
+    const app = await limitedApp({ guestsPerAddress: 2 });
+    const { owner } = await organisationWithMember(app);
+    const { link } = await sessionWithGuestLink(owner);
+    const { link: other } = await sessionWithGuestLink(owner);
+    assert.equal((await joinLink(visitor(app), link, 'One')).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), link, 'Two')).statusCode, 200);
+    const refused = await joinLink(visitor(app), link, 'Three');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'Your network has taken as many guest places in this session as it can. Try again in 24 hours.',
+    );
+    assert.equal(await guestCount(), 2);
+    // The real guests, elsewhere, still get in, and the same address can join another session.
+    assert.equal((await joinFrom(app, '198.51.100.7', link)).statusCode, 200);
+    assert.equal((await joinLink(visitor(app), other)).statusCode, 200);
+  });
 });

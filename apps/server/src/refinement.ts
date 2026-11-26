@@ -34,6 +34,8 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from './db/client.ts';
 import { fail } from './http.ts';
+import { checkMeetingQuota, checkStoryQuota } from './quotas.ts';
+import { enforce } from './rate-limits.ts';
 import { english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { chosenTeam, teamFilter } from './teams.ts';
@@ -347,6 +349,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     const body = createRefinementSchema.safeParse(request.body);
     if (!body.success) fail(400, 'A refinement meeting needs a name.');
     const { user, organizationId } = request.org!;
+    await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const [refinement] = await db
       .insert(refinements)
       .values({
@@ -530,6 +533,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     refinement.currentStoryId ?? fail(409, 'No story is being discussed.');
 
   action('POST', '/stories', addRefinementStorySchema, async ({ refinement, body }) => {
+    await checkStoryQuota(refinement.organizationId, app.limits.storiesPerOrganisation);
     await db.insert(refinementStories).values({
       organizationId: refinement.organizationId,
       refinementId: refinement.id,
@@ -543,12 +547,15 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   // Adds issues from a connected tracker as stories. Only the ids come from
   // the browser; titles and links are fetched from the tracker itself, so a
   // story marked as imported always shows what the tracker really says.
-  action('POST', '/import', importStoriesSchema, async ({ refinement, body }) => {
+  action('POST', '/import', importStoriesSchema, async ({ refinement, body, userId }) => {
+    // Asks the tracker, as its routes do (see trackers/index.ts).
+    await enforce(app.limits.trackerRequests, userId);
     const tracker =
       (await connectedTracker(refinement.organizationId, body.provider)) ??
       fail(409, 'That tracker is not connected.');
     const issues = await usingTracker(body.provider, () => tracker.getIssues(body.issueIds));
     if (issues.length === 0) fail(404, 'Those issues could not be found.');
+    await checkStoryQuota(refinement.organizationId, app.limits.storiesPerOrganisation, issues.length);
     // Keep the order they were asked for in. Stories are listed by creation
     // time, so each is stamped a millisecond after the one before.
     issues.sort((a, b) => body.issueIds.indexOf(a.id) - body.issueIds.indexOf(b.id));
@@ -1055,6 +1062,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   // tracker links and details. Each story is only handed over once, so
   // pressing this twice does not plan the same stories twice.
   action('POST', '/plan', nothing, async ({ refinement, userId }) => {
+    await checkMeetingQuota(refinement.organizationId, app.limits.meetingsPerOrganisation);
     const sessionId = await db.transaction(async (tx) => {
       // Two requests at once would both see the same stories as waiting.
       await tx
@@ -1074,6 +1082,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         )
         .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id));
       if (ready.length === 0) fail(409, 'No story is ready to plan.');
+      await checkStoryQuota(refinement.organizationId, app.limits.storiesPerOrganisation, ready.length, tx);
 
       const [organisation] = await tx
         .select({ cards: organisations.defaultCards })

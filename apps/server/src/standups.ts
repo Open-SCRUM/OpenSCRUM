@@ -46,6 +46,7 @@ import {
   users,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import { checkMeetingQuota } from './quotas.ts';
 import { dayLabel, english, questionText, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
@@ -553,6 +554,7 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     const body = createStandupSchema.safeParse(request.body);
     if (!body.success) fail(400, body.error.issues[0]?.message ?? 'A stand-up needs a name.');
     const { user, organizationId } = request.org!;
+    await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
     const [standup] = await db
       .insert(standups)

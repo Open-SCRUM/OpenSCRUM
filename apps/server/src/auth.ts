@@ -1,6 +1,6 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
-import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
 import { organization } from 'better-auth/plugins';
 import {
   accentColorSchema,
@@ -20,6 +20,17 @@ import { createSendEmail, linkEmail, savedLocaleOf, type SendEmail } from './ema
 import { emailTemplates } from './emails/index.ts';
 import { followSettings, isListedAdmin, signInProviderApps } from './instance-settings.ts';
 import { announceOrganisation, announceSignUp, forgetAccount } from './instance-webhooks.ts';
+import {
+  countOf,
+  countOne,
+  limitsFor,
+  signInFailed,
+  signInSucceeded,
+  signInWait,
+  waitFor,
+  type LimitSettings,
+  type Rule,
+} from './rate-limits.ts';
 import { setupGate, type SetupGate } from './setup.ts';
 import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { domainOf, findClaim, type DomainClaim } from './sign-in/claims.ts';
@@ -135,11 +146,26 @@ async function removeTracesOf(email: string) {
 /** An app registered with a sign-in provider. */
 export type ProviderApp = { clientId: string; clientSecret: string };
 
+/**
+ * Better Auth's form of the 429 for a limit (see rate-limits.ts): the message,
+ * a `code` the web app shows in the person's language, and Retry-After.
+ */
+const limitReached = (rule: Rule, retryAfter: number, code: string) =>
+  new APIError(
+    'TOO_MANY_REQUESTS',
+    { message: `${rule.message} ${waitFor(retryAfter)}`, code, retryAfter },
+    { 'Retry-After': String(retryAfter) },
+  );
+
+/** One of Better Auth's own rate limits, for `rateLimit.customRules`; false when there is none. */
+const betterAuthRule = (rule: Rule) => rule.max > 0 && { window: rule.windowSeconds, max: rule.max };
+
 export function createAuth({
   multiTenant,
   sendEmail,
   providers = {},
   setup,
+  limits: limitSettings,
 }: {
   multiTenant: boolean;
   /** How to send email. Without it, addresses are not verified and passwords cannot be reset. */
@@ -148,7 +174,39 @@ export function createAuth({
   providers?: Partial<Record<SignInProvider, ProviderApp>>;
   /** Asks for the setup code before the very first account is created. Without it, no code is needed. */
   setup?: SetupGate;
+  /** Limits to use instead of the environment's (see rate-limits.ts), as tests do. */
+  limits?: LimitSettings;
 }) {
+  const limits = limitsFor(multiTenant, limitSettings);
+
+  /**
+   * Counts an invitation about to be sent against the daily caps of the person
+   * sending it and of their organisation, refusing it if either is reached.
+   * Sends are counted, not pending invitations, so cancelling one does not
+   * give it back.
+   */
+  const countInvitation = async (inviterId: string, organizationId: string) => {
+    const caps = [
+      { rule: limits.invitationsPerOrganisation, subject: organizationId, code: 'ORGANISATION_INVITATIONS_PER_DAY' },
+      { rule: limits.invitationsPerUser, subject: inviterId, code: 'INVITATIONS_PER_DAY' },
+    ].filter(({ rule }) => rule.max > 0);
+    // Both are checked before either is counted, so that an invitation one
+    // cap refuses does not use up the other.
+    for (const { rule, subject, code } of caps) {
+      const { count, retryAfter } = await countOf(rule, subject);
+      if (count >= rule.max) throw limitReached(rule, retryAfter, code);
+    }
+    for (const { rule, subject } of caps) await countOne(rule, subject);
+  };
+
+  /** Counts an organisation about to be created against its creator's daily cap. */
+  const countOrganisation = async (userId: string) => {
+    const rule = limits.organisationsPerUser;
+    if (rule.max === 0) return;
+    const { count, retryAfter } = await countOne(rule, userId);
+    if (count > rule.max) throw limitReached(rule, retryAfter, 'ORGANISATIONS_PER_DAY');
+  };
+
   /** Whether anyone may create an account without an invitation. */
   const isSignUpOpen = async () => multiTenant || (await db.$count(schema.users)) === 0;
 
@@ -193,6 +251,22 @@ export function createAuth({
       // worked it out from who connected and TRUSTED_PROXIES (see app.ts).
       // X-Forwarded-For itself would be whatever the client chose to send.
       ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
+    },
+    // Better Auth's limits per address on its own routes, kept in the database
+    // (the rate_limits table) so that they are shared by every instance and
+    // last through a deploy. Its defaults stay for the rest: 3 tries in 10
+    // seconds to sign up or change a password or email, 3 a minute to ask for
+    // a reset or a confirmation email, and 100 in 10 seconds for anything else.
+    rateLimit: {
+      enabled: limits.rateLimits,
+      storage: 'database',
+      modelName: 'rateLimits',
+      customRules: {
+        '/sign-in/email': betterAuthRule(limits.signIn),
+        '/organization/invite-member': betterAuthRule(limits.invitationRequests),
+        // Asked on every page; the limit per address on every request covers it.
+        '/get-session': false,
+      },
     },
     emailAndPassword: {
       enabled: true,
@@ -298,8 +372,16 @@ export function createAuth({
         // install is its one organisation.
         disableOrganizationDeletion: !multiTenant,
         organizationHooks: {
-          beforeCreateOrganization: checkAccentColor,
+          beforeCreateOrganization: async (data) => {
+            await checkAccentColor(data);
+            await countOrganisation(data.user.id);
+          },
           beforeUpdateOrganization: checkAccentColor,
+          // Once Better Auth has checked everything else, just before the
+          // invitation is made and its email sent.
+          beforeCreateInvitation: async ({ inviter, organization }) => {
+            await countInvitation(inviter.id, organization.id);
+          },
           // A self-hosted install has the one organisation, made in the setup
           // wizard. The hosted service's are made by people who signed up.
           afterCreateOrganization: async ({ organization, user }) => {
@@ -350,6 +432,12 @@ export function createAuth({
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const { email, invitationId } = (ctx.body ?? {}) as Record<string, unknown>;
+        // After too many failed sign-ins for one address, from anywhere, the
+        // next has to wait, however right its password (see rate-limits.ts).
+        if (ctx.path === '/sign-in/email' && typeof email === 'string' && limits.signInFailures.max > 0) {
+          const wait = await signInWait(email);
+          if (wait > 0) throw limitReached(limits.signInFailures, wait, 'SIGN_IN_FAILURES');
+        }
         // At a claimed domain, passwords are not used at all. (Any password
         // set before the domain was claimed stops working too.)
         if (
@@ -403,6 +491,17 @@ export function createAuth({
         ) {
           throw new APIError('FORBIDDEN', { message: 'Sign-up is by invitation only.' });
         }
+      }),
+      // Counts a wrong password against the address it was for, and forgets
+      // the count once someone signs in with the right one.
+      after: createAuthMiddleware(async (ctx) => {
+        const { email } = (ctx.body ?? {}) as Record<string, unknown>;
+        if (ctx.path !== '/sign-in/email' || typeof email !== 'string' || limits.signInFailures.max === 0) {
+          return;
+        }
+        const returned = ctx.context.returned;
+        if (!isAPIError(returned)) await signInSucceeded(limits.signInFailures, email);
+        else if (returned.statusCode === 401) await signInFailed(limits.signInFailures, email);
       }),
     },
     databaseHooks: {
@@ -482,6 +581,8 @@ export function createAuth({
     isOrganisationCreationOpen,
     /** Whether this is the hosted service, with many organisations, rather than a self-hosted install. */
     multiTenant,
+    /** The limits the app runs with (see rate-limits.ts). */
+    limits,
     /** The setup code check, while this is the instance's own auth (see `setupGate`). */
     setup,
     sendsEmail: Boolean(sendEmail),

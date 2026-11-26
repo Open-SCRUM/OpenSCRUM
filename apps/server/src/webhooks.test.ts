@@ -25,6 +25,8 @@ import { webhookDeliveries, webhooks } from './db/schema.ts';
 // Test files reach the server only through the testing module, which switches to
 // the test database first. Importing these statically would read the
 // configuration before that.
+const { buildApp } = await import('./app.ts');
+const { createAuth } = await import('./auth.ts');
 const { config } = await import('./config.ts');
 const { encrypt } = await import('./crypto.ts');
 const { jobs } = await import('./jobs.ts');
@@ -762,6 +764,35 @@ describe('the delivery log', () => {
         404,
       );
     });
+  });
+
+  test('Test events and redeliveries are limited per organisation', async () => {
+    const app = await buildApp(
+      createAuth({ multiTenant: false, limits: { rateLimits: true, webhookTests: 2 } }),
+      { logger: false },
+    );
+    try {
+      const { owner } = await organisationWithMember(app);
+      await withReceiver(undefined, async (target) => {
+        const made = await create(owner, target.url);
+        const first = await owner('POST', `${webhooksPath}/${made.id}/test`);
+        assert.equal(first.statusCode, 200);
+        assert.equal(
+          (await owner('POST', `${webhooksPath}/${made.id}/deliveries/${first.json().id}/redeliver`)).statusCode,
+          200,
+        );
+        const refused = await owner('POST', `${webhooksPath}/${made.id}/test`);
+        assert.equal(refused.statusCode, 429);
+        assert.equal(
+          refused.json().message,
+          'Too many test deliveries for this organisation. Wait 10 minutes and try again.',
+        );
+        assert.equal(refused.headers['retry-after'], '600');
+        assert.equal(target.requests.length, 2);
+      });
+    } finally {
+      await app.close();
+    }
   });
 });
 
