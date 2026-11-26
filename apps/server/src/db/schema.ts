@@ -2,6 +2,7 @@
 // added here must reference `organisations.id` through an `organization_id`
 // column (the spelling Better Auth uses for its own tables). A self-hosted
 // install simply has a single organisation.
+export * from './action-item-schema.ts';
 export * from './api-token-schema.ts';
 export * from './auth-schema.ts';
 export * from './capacity-schema.ts';

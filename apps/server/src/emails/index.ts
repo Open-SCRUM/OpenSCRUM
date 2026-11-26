@@ -32,6 +32,13 @@ export type EmailTemplates = {
     endsAt: Date;
     progress: ReminderProgress;
   }) => LinkEmailText;
+  /** Tells someone, on the day, which of their action items are due, with a link to their team's list. */
+  actionsDue: (due: {
+    person: string;
+    /** The team's name; null for the organisation-wide list. */
+    team: string | null;
+    items: { title: string; meeting: string }[];
+  }) => LinkEmailText;
   /** Tells an instance administrator that errors are spiking, with a link to the operator dashboard. */
   errorAlert: (alert: {
     /** The instance's host name, for an operator who runs more than one. */

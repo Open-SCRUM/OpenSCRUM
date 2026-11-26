@@ -59,6 +59,23 @@ export const de: EmailTemplates = {
     };
   },
 
+  actionsDue: ({ person, team, items }) => ({
+    subject:
+      items.length === 1
+        ? `Heute fällig: ${items[0]!.title}`
+        : `${items.length} Ihrer Aktionspunkte sind heute fällig`,
+    greeting: `Hallo ${person},`,
+    lines: [
+      team
+        ? `${items.length === 1 ? 'Dieser Aktionspunkt' : 'Diese Aktionspunkte'} von ${team} ${items.length === 1 ? 'gehört' : 'gehören'} Ihnen und ${items.length === 1 ? 'ist' : 'sind'} heute fällig:`
+        : `${items.length === 1 ? 'Dieser Aktionspunkt gehört' : 'Diese Aktionspunkte gehören'} Ihnen und ${items.length === 1 ? 'ist' : 'sind'} heute fällig:`,
+      ...items.map((item) => `• ${item.title} (aus „${item.meeting}“)`),
+    ],
+    linkLabel: 'Aktionsliste öffnen',
+    footer:
+      'Sie erhalten diese E-Mail einmal für jeden Tag, an dem ein Aktionspunkt fällig ist. Sie können sie in der Aktionsliste abschalten.',
+  }),
+
   errorAlert: ({ site, total, server, browser, windowMinutes, topErrors }) => {
     const period = windowMinutes === 1 ? 'in der letzten Minute' : `in den letzten ${windowMinutes} Minuten`;
     return {

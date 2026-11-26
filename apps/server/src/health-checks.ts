@@ -18,6 +18,7 @@ import {
   meetingTeamSchema,
   orderHealthAreas,
   selectHealthAreaSchema,
+  sendRetroActionSchema,
   SESSION_DELETED_CLOSE_CODE,
   type HealthActionState,
   type HealthAreaResult,
@@ -27,11 +28,25 @@ import {
   type HealthHistory,
   type HealthRating,
   type HealthTrend,
+  type MeetingActionsState,
   type MeetingGuestState,
 } from '@openscrum/shared';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import {
+  changeActionItem,
+  chooseActionDestination,
+  chooseDestinationSchema,
+  findActionItem,
+  meetingActions,
+  publishActionChange,
+  requireOwner,
+  sendActionItem,
+  sendOpenActionItems,
+  sendTarget,
+  teamActionsChannel,
+} from './action-items.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -64,10 +79,14 @@ import { admitConnection, presenceChanged } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
+import { actionTargets } from './trackers/index.ts';
 
 type HealthCheck = typeof healthChecks.$inferSelect;
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success;
+
+/** A new action item, which can be given a due day as it is added. */
+const addActionSchema = addHealthActionSchema.extend({ dueOn: z.iso.date().nullable().optional() });
 
 const noResult = (): HealthAreaResult => ({
   ratings: { green: 0, amber: 0, red: 0 },
@@ -320,12 +339,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   /**
    * What the viewer is allowed to see of the health check right now. A guest
    * sees what a member does of this one health check, and nothing of the
-   * team's earlier ones.
+   * team's earlier ones, its other action items, or where items can be sent.
    */
   async function loadState(
     viewer: Viewer,
     id: string,
-  ): Promise<(HealthCheckState & MeetingGuestState) | undefined> {
+  ): Promise<(HealthCheckState & MeetingGuestState & MeetingActionsState) | undefined> {
     const found = await findHealthCheckFor(viewer, id);
     if (!found) return undefined;
     const { healthCheck, role } = found;
@@ -408,6 +427,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         : null,
       currentAreaId: healthCheck.currentAreaId,
       actions: await actionsOf(healthCheck.id),
+      ...(await meetingActions('health-check', healthCheck, guest)),
+      sendTo: guest ? [] : await actionTargets(organizationId, healthCheck.teamId),
       ...(await guestStateOf(
         'health-check',
         healthCheck,
@@ -615,11 +636,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   });
 
   // Anyone who can rename a health check can move it to another team, or to the whole organisation.
+  // Its action items move to the other team's list with it.
   action('POST', '/team', meetingTeamSchema, async ({ healthCheck, body }) => {
-    await db
-      .update(healthChecks)
-      .set({ teamId: await chosenTeam(healthCheck.organizationId, body) })
-      .where(eq(healthChecks.id, healthCheck.id));
+    const teamId = await chosenTeam(healthCheck.organizationId, body);
+    await db.update(healthChecks).set({ teamId }).where(eq(healthChecks.id, healthCheck.id));
+    pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
+    pubsub.publish(teamActionsChannel(healthCheck.organizationId, teamId), 'changed');
   });
 
   // The facilitator or an owner or admin can turn facilitation on or off.
@@ -692,6 +714,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     }
     await db.delete(healthChecks).where(eq(healthChecks.id, healthCheck.id));
     pubsub.publish(channelFor(organizationId, healthCheck.id), 'deleted');
+    // Its action items are gone from the team's list too.
+    pubsub.publish(teamActionsChannel(organizationId, healthCheck.teamId), 'changed');
     return reply.code(204).send();
   });
 
@@ -858,23 +882,20 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     { guestsAllowed: true },
   );
 
-  /** The person must be in the organisation to own an action item. */
-  async function requireMember(organizationId: string, userId: string) {
-    const [person] = await db
-      .select({ userId: members.userId })
-      .from(members)
-      .where(and(eq(members.organizationId, organizationId), eq(members.userId, userId)));
-    if (!person) fail(404, 'That person is not in this organisation.');
-  }
-
+  // Anyone in the health check can add an action item, a guest too. An item
+  // a guest adds has no owner: owners are the team's members, whom a guest
+  // does not see. The item goes on the team's action list.
   action(
     'POST',
     '/areas/:itemId/actions',
-    addHealthActionSchema,
-    async ({ healthCheck, itemId, body }) => {
+    addActionSchema,
+    async ({ healthCheck, itemId, body, guest }) => {
       requirePhase(healthCheck, 'discuss', 'Action items can be added once the votes are revealed.');
       const area = await areaIn(healthCheck, itemId);
-      if (body.ownerId) await requireMember(healthCheck.organizationId, body.ownerId);
+      if (body.ownerId) {
+        if (guest) fail(403, 'Only members can choose who owns an action item.');
+        await requireOwner(healthCheck.organizationId, healthCheck.teamId, body.ownerId);
+      }
       const [created] = await db
         .insert(healthCheckActions)
         .values({
@@ -883,27 +904,21 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           areaId: area.id,
           title: body.title,
           ownerId: body.ownerId ?? null,
+          dueOn: body.dueOn ?? null,
         })
         .returning({ id: healthCheckActions.id });
+      pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
       await emit(healthCheck.organizationId, 'action_item.created', () =>
         actionItemPayload(healthCheck.organizationId, 'health_check', created!.id),
       );
     },
+    { guestsAllowed: true },
   );
 
   /** An action item of the health check, or a 404. */
   async function actionIn(healthCheck: HealthCheck, actionId = '') {
-    if (!isUuid(actionId)) fail(404, 'Action item not found.');
-    const [found] = await db
-      .select({ id: healthCheckActions.id })
-      .from(healthCheckActions)
-      .where(
-        and(
-          eq(healthCheckActions.id, actionId),
-          eq(healthCheckActions.healthCheckId, healthCheck.id),
-        ),
-      );
-    return found ?? fail(404, 'Action item not found.');
+    const item = await findActionItem(healthCheck.organizationId, 'health-check', actionId);
+    return item?.meeting.id === healthCheck.id ? item : fail(404, 'Action item not found.');
   }
 
   action(
@@ -912,11 +927,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     healthActionOwnerSchema,
     async ({ healthCheck, itemId, body }) => {
       const item = await actionIn(healthCheck, itemId);
-      if (body.ownerId) await requireMember(healthCheck.organizationId, body.ownerId);
-      await db
-        .update(healthCheckActions)
-        .set({ ownerId: body.ownerId })
-        .where(eq(healthCheckActions.id, item.id));
+      await changeActionItem(item, { ownerId: body.ownerId });
+      publishActionChange(pubsub, item);
     },
   );
 
@@ -926,16 +938,40 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     healthActionDoneSchema,
     async ({ healthCheck, itemId, body }) => {
       const item = await actionIn(healthCheck, itemId);
-      await db
-        .update(healthCheckActions)
-        .set({ doneAt: body.done ? new Date() : null })
-        .where(eq(healthCheckActions.id, item.id));
+      await changeActionItem(item, { status: body.done ? 'done' : 'open' });
+      publishActionChange(pubsub, item);
     },
   );
 
   action('DELETE', '/actions/:itemId', nothing, async ({ healthCheck, itemId }) => {
     const item = await actionIn(healthCheck, itemId);
     await db.delete(healthCheckActions).where(eq(healthCheckActions.id, item.id));
+    publishActionChange(pubsub, item);
+  });
+
+  // Sending action items to Jira or Linear works as a retrospective's does,
+  // and goes to the same place in the tracker.
+  action('POST', '/send-destination', chooseDestinationSchema, async ({ healthCheck, body }) => {
+    await chooseActionDestination(healthCheck.organizationId, body);
+  });
+
+  action(
+    'POST',
+    '/actions/:itemId/send',
+    sendRetroActionSchema,
+    async ({ healthCheck, body, itemId }) => {
+      const item = await actionIn(healthCheck, itemId);
+      const target = await sendTarget(healthCheck.organizationId, body.provider, healthCheck.teamId);
+      await sendActionItem('health-check', healthCheck.organizationId, item.id, body.provider, target);
+      publishActionChange(pubsub, item);
+    },
+  );
+
+  // Sends every open action item of this health check that has not been sent.
+  action('POST', '/send-all', sendRetroActionSchema, async ({ healthCheck, body }) => {
+    const target = await sendTarget(healthCheck.organizationId, body.provider, healthCheck.teamId);
+    await sendOpenActionItems('health-check', healthCheck, body.provider, target);
+    pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
   });
 
   /**
@@ -964,12 +1000,15 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         previous: area.previous,
         notes: area.notes,
       })),
-      actions: state.actions.map((item) => ({
-        title: item.title,
-        area: state.areas.find((area) => area.id === item.areaId)?.name ?? null,
-        owner: item.owner?.name ?? null,
-        done: item.done,
-      })),
+      // A dropped item is no longer something the team agreed to do, so it is left out.
+      actions: state.actions
+        .filter((item) => state.actionItems.find((entry) => entry.id === item.id)?.status !== 'dropped')
+        .map((item) => ({
+          title: item.title,
+          area: state.areas.find((area) => area.id === item.areaId)?.name ?? null,
+          owner: item.owner?.name ?? null,
+          done: item.done,
+        })),
     };
     return { name: state.name, text: healthCheckSummaryText(input, templates), input };
   }
@@ -1039,6 +1078,19 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       // Ping the connection so one that silently died is dropped from presence.
       keepAlive(socket);
       const unsubscribe = pubsub.subscribe(channel, sendState);
+      // A member also sees the team's open action items, which change from its other meetings and its list.
+      let unsubscribeTeam = () => {};
+      if (viewer.guestOf === null) {
+        void db
+          .select({ teamId: healthChecks.teamId })
+          .from(healthChecks)
+          .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)))
+          .then(([found]) => {
+            if (found && socket.readyState === socket.OPEN) {
+              unsubscribeTeam = pubsub.subscribe(teamActionsChannel(organizationId, found.teamId), sendState);
+            }
+          }, () => {});
+      }
       const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
       // A guest's time is up when their identity expires, even if nothing is sent.
       const expiry = request.meetingGuest
@@ -1050,6 +1102,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       socket.on('close', () => {
         clearTimeout(expiry);
         unsubscribe();
+        unsubscribeTeam();
         leave();
         presenceChanged(pubsub, channel);
       });

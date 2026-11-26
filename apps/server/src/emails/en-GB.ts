@@ -52,6 +52,20 @@ export const enGB: EmailTemplates = {
     };
   },
 
+  actionsDue: ({ person, team, items }) => ({
+    subject:
+      items.length === 1 ? `Due today: ${items[0]!.title}` : `${items.length} of your action items are due today`,
+    greeting: `Hi ${person},`,
+    lines: [
+      team
+        ? `${items.length === 1 ? 'This action item' : 'These action items'} of ${team} ${items.length === 1 ? 'is' : 'are'} yours and due today:`
+        : `${items.length === 1 ? 'This action item is' : 'These action items are'} yours and due today:`,
+      ...items.map((item) => `• ${item.title} (from “${item.meeting}”)`),
+    ],
+    linkLabel: 'Open the action list',
+    footer: 'You are sent this once for each day an item is due. You can turn it off on the action list.',
+  }),
+
   errorAlert: ({ site, total, server, browser, windowMinutes, topErrors }) => {
     const errors = `${total} ${total === 1 ? 'error' : 'errors'}`;
     const period = windowMinutes === 1 ? 'in the last minute' : `in the last ${windowMinutes} minutes`;

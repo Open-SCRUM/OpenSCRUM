@@ -5,6 +5,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq, sql } from 'drizzle-orm';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { accountRoutes } from './account.ts';
+import { actionItemRoutes } from './action-items.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
@@ -213,6 +214,8 @@ export async function buildApp(
     pubsub: realtime.pubsub,
     presence: realtime.presence,
   });
+
+  await app.register(actionItemRoutes, { pubsub: realtime.pubsub });
 
   await app.register(capacityRoutes, { pubsub: realtime.pubsub });
 
