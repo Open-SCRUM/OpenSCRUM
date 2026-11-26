@@ -15,6 +15,7 @@ import { members } from './db/schema.ts';
 import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
+import { loggerOptions } from './logging.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
 import { planningRoutes } from './planning.ts';
 import { healthCheckRoutes } from './health-checks.ts';
@@ -66,9 +67,12 @@ export async function buildApp(
     realtime = config.REALTIME === 'postgres'
       ? createPostgresRealtime({ url: config.DATABASE_URL })
       : createMemoryRealtime(),
-  }: { logger?: boolean; realtime?: Realtime } = {},
+  }: { logger?: boolean | { stream: { write(line: string): void } }; realtime?: Realtime } = {},
 ) {
-  const app = Fastify({ logger });
+  // The logger that keeps secrets out of the logs (logging.ts).
+  const app = Fastify({
+    logger: logger !== false && loggerOptions(logger === true ? undefined : logger.stream),
+  });
 
   app.addHook('onClose', () => realtime.close());
   await loadInstanceSettings();
