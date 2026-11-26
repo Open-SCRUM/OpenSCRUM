@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { authClient } from '../auth-client.ts';
 import { useInstance } from '../instance.ts';
 import { AuthPage, Button, Field, Form } from '../ui.tsx';
@@ -7,6 +7,7 @@ import { AuthPage, Button, Field, Form } from '../ui.tsx';
 /** Shown to someone who is signed in but not yet part of an organisation. */
 export function NoOrganisation() {
   const { t } = useTranslation('auth');
+  const navigate = useNavigate();
   const instance = useInstance();
   if (!instance) return null;
 
@@ -39,7 +40,9 @@ export function NoOrganisation() {
           const base = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
           const slug = `${base}-${crypto.randomUUID().slice(0, 8)}`;
           const { error } = await authClient.organization.create({ name, slug });
-          return error?.message;
+          if (error) return error.message;
+          // On to inviting people, which the description promises comes next.
+          navigate('/welcome', { replace: true });
         }}
       >
         <Field label={t('noOrganisation.name')} name="name" required />

@@ -1,10 +1,11 @@
-import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { authClient } from '../auth-client.ts';
+import { CopyLink } from '../components/onboarding/CopyLink.tsx';
+import { InviteForm } from '../components/onboarding/InviteForm.tsx';
 import { useInstance } from '../instance.ts';
 import { initials, useOrganisation } from '../organisation.ts';
 import { ImportPeople } from './ImportPeople.tsx';
@@ -12,8 +13,6 @@ import { TeamsSection } from './teams/TeamsSection.tsx';
 import {
   ConfirmButton,
   ErrorMessage,
-  Field,
-  Form,
   PageHeader,
   Section,
   Sections,
@@ -27,36 +26,6 @@ import {
 const rowClass = 'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3';
 const identityClass = 'flex min-w-0 grow basis-64 items-center gap-3';
 const actionsClass = 'flex items-center gap-1';
-
-/** A button that copies an invitation link and briefly confirms that it did. */
-function CopyLink({ id, email }: { id: string; email: string }) {
-  const { t } = useTranslation('team');
-  const [copied, setCopied] = useState(false);
-  const link = `${location.origin}/invitations/${id}`;
-
-  return (
-    <Button
-      variant="outline"
-      size="sm"
-      aria-label={t('invite.copyLinkFor', { email })}
-      title={link}
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(link);
-          setCopied(true);
-          setTimeout(() => setCopied(false), 2000);
-        } catch {
-          // Browsers only allow copying on HTTPS or localhost. On a plain
-          // HTTP address, show the link so it can be copied by hand.
-          prompt(t('invite.copyPrompt'), link);
-        }
-      }}
-    >
-      {copied ? <Check /> : <Copy />}
-      {copied ? t('invite.copied') : t('invite.copyLink')}
-    </Button>
-  );
-}
 
 /** Who is in the organisation, and the invitations waiting to be accepted. */
 export function Team() {
@@ -186,28 +155,16 @@ export function Team() {
 
         {canManage && (
           <Section
-            title={t('invite.title')}
+            title={t('invite.titlePeople')}
             description={
               sendsEmail ? t('invite.descriptionEmail') : t('invite.descriptionLink')
             }
           >
             <div className="space-y-8">
-              <Form
-                className="max-w-md space-y-4"
-                submitLabel={sendsEmail ? t('invite.send') : t('invite.create')}
-                action={async ({ email = '' }) => {
-                  const { error: failure } = await authClient.organization.inviteMember({
-                    email,
-                    role: 'member',
-                  });
-                  // If only the email failed, the invitation exists and its
-                  // link can be copied from the list.
-                  await refresh();
-                  if (failure) return failure.message ?? t('somethingWentWrong', { ns: 'common' });
-                }}
-              >
-                <Field label={t('email', { ns: 'common' })} name="email" type="email" required />
-              </Form>
+              {/* If only an email failed, the invitation exists and its link can be copied from the list. */}
+              <div className="max-w-lg">
+                <InviteForm sendsEmail={sendsEmail} onInvited={refresh} />
+              </div>
 
               {pendingInvitations.length > 0 && (
                 <div className="space-y-3">
@@ -215,7 +172,13 @@ export function Team() {
                   <ul className="divide-y rounded-lg border bg-card">
                     {pendingInvitations.map((invitation) => (
                       <li key={invitation.id} className={rowClass}>
-                        <p className="min-w-0 grow basis-64 wrap-anywhere">{invitation.email}</p>
+                        <p className="min-w-0 grow basis-64 wrap-anywhere">
+                          {invitation.email}
+                          <span className="text-fg-muted">
+                            {' · '}
+                            {t(`roles.${invitation.role}`, { defaultValue: invitation.role })}
+                          </span>
+                        </p>
                         <div className={actionsClass}>
                           <CopyLink id={invitation.id} email={invitation.email} />
                           <Button

@@ -1,4 +1,15 @@
 {
+  "resetLinks": {
+    "title": "Links zum Zurücksetzen des Passworts",
+    "description": "Für Personen, die ihr Passwort vergessen haben, wenn keine E-Mail sie erreicht. Erstellen Sie einen Link für ihr Konto und geben Sie ihn selbst weiter. Er funktioniert einmal, eine Stunde lang, und macht ihre früheren Links ungültig.",
+    "searchLabel": "Konto über die E-Mail-Adresse finden",
+    "searchPlaceholder": "name@example.com",
+    "search": "Suchen",
+    "noMatch": "Kein Konto passt.",
+    "create": "Link zum Zurücksetzen erstellen",
+    "linkFor": "Link zum Zurücksetzen für {{email}}",
+    "linkHint": "Kopieren Sie ihn jetzt und senden Sie ihn selbst: Er wird nicht noch einmal angezeigt. Wer ihn öffnet, kann das Passwort des Kontos festlegen."
+  },
   "settings": {
     "title": "Instanz-Einstellungen",
     "description": "Wie dieser OpenSCRUM-Server E-Mails versendet, die Anmeldung ermöglicht und sich mit Issue-Trackern verbindet. Eine Einstellung, die die Umgebung des Servers bereits enthält, hat Vorrang und wird als solche angezeigt.",

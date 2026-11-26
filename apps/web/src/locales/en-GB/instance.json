@@ -1,4 +1,15 @@
 {
+  "resetLinks": {
+    "title": "Password reset links",
+    "description": "For someone who has forgotten their password, when email cannot reach them. Make a link for their account and pass it on yourself. It works once, for one hour, and stops their earlier links from working.",
+    "searchLabel": "Find an account by email address",
+    "searchPlaceholder": "name@example.com",
+    "search": "Search",
+    "noMatch": "No account matches.",
+    "create": "Create reset link",
+    "linkFor": "Reset link for {{email}}",
+    "linkHint": "Copy it now and send it to them yourself: it is not shown again. Whoever opens it can choose the account's password."
+  },
   "settings": {
     "title": "Instance settings",
     "description": "How this OpenSCRUM server sends email, lets people sign in, and connects to issue trackers. A setting the server's environment already has takes priority and is shown as such.",

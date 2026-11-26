@@ -14,8 +14,12 @@ import { clientErrorRoutes, recordServerErrors } from './errors.ts';
 import { members } from './db/schema.ts';
 import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
+import { onboardingRoutes } from './onboarding.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
+import { loggerOptions } from './logging.ts';
+import { MAX_MESSAGE_BYTES } from './live-limits.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
+import { passwordResetLinkRoutes } from './password-reset-links.ts';
 import { planningRoutes } from './planning.ts';
 import { healthCheckRoutes } from './health-checks.ts';
 import { standupRoutes } from './standups.ts';
@@ -35,6 +39,7 @@ import { trackerRoutes } from './trackers/index.ts';
 import { webhookRoutes } from './webhooks.ts';
 import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { instanceWebhookRoutes } from './instance-webhooks.ts';
+import { sourceUrl, wellKnownRoutes } from './well-known.ts';
 
 /** The signed-in user and the organisation they are currently working in. */
 type OrgContext = {
@@ -66,11 +71,15 @@ export async function buildApp(
     realtime = config.REALTIME === 'postgres'
       ? createPostgresRealtime({ url: config.DATABASE_URL })
       : createMemoryRealtime(),
-  }: { logger?: boolean; realtime?: Realtime } = {},
+  }: { logger?: boolean | { stream: { write(line: string): void } }; realtime?: Realtime } = {},
 ) {
-  // `request.ip` is the client's address: from X-Forwarded-For only when a
-  // proxy in TRUSTED_PROXIES added it (see trusted-proxies.ts).
-  const app = Fastify({ logger, trustProxy: isTrustedProxy });
+  // The logger that keeps secrets out of the logs (logging.ts). `request.ip`
+  // is the client's address: from X-Forwarded-For only when a proxy in
+  // TRUSTED_PROXIES added it (see trusted-proxies.ts).
+  const app = Fastify({
+    logger: logger !== false && loggerOptions(logger === true ? undefined : logger.stream),
+    trustProxy: isTrustedProxy,
+  });
   // Better Auth only sees the headers, not who connected, so it is told that
   // address here, in place of any a client sent (see auth.ts).
   // A WebSocket opened with `injectWS` (in tests) has no connection to ask,
@@ -83,7 +92,8 @@ export async function buildApp(
   app.addHook('onClose', () => realtime.close());
   await loadInstanceSettings();
 
-  await app.register(websocket);
+  // Meeting pages send nothing on their connections, so a big message is closed with 1009.
+  await app.register(websocket, { options: { maxPayload: MAX_MESSAGE_BYTES } });
   app.decorateRequest('org', null);
   // Notes every response of 500 or more for the operator dashboard (errors.ts).
   recordServerErrors(app, auth);
@@ -154,6 +164,8 @@ export async function buildApp(
     termsUrl: config.TERMS_URL,
     privacyUrl: config.PRIVACY_URL,
     supportEmail: config.SUPPORT_EMAIL,
+    // Where the source of what runs here can be had (AGPL section 13).
+    sourceUrl,
   }));
 
   // Lets the holder of an invitation link see who it is for before they have
@@ -197,6 +209,8 @@ export async function buildApp(
 
   await app.register(homeRoutes, { presence: realtime.presence });
 
+  await app.register(onboardingRoutes);
+
   await app.register(timerRoutes, { pubsub: realtime.pubsub });
 
   await app.register(teamRoutes);
@@ -210,6 +224,7 @@ export async function buildApp(
 
   await app.register(instanceSettingsRoutes, { auth });
   await app.register(operatorDashboardRoutes, { auth });
+  await app.register(passwordResetLinkRoutes, { auth });
   await app.register(clientErrorRoutes);
   await app.register(setupRoutes, { gate: auth.setup, multiTenant: auth.multiTenant });
   await app.register(signInRoutes, {
@@ -217,6 +232,7 @@ export async function buildApp(
     signInMethod: auth.signInMethod,
   });
   await app.register(directoryImportRoutes);
+  await app.register(wellKnownRoutes);
 
   if (config.WEB_DIST) {
     await app.register(fastifyStatic, { root: path.resolve(config.WEB_DIST) });

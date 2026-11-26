@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router';
 import { authClient } from './auth-client.ts';
 import { AppShell } from './components/AppShell.tsx';
+import { SourceFooter } from './components/SourceLink.tsx';
 import { isLocale, setLocale } from './i18n/index.ts';
 import { Account } from './pages/Account.tsx';
 import { Capacity } from './pages/capacity/Capacity.tsx';
@@ -12,6 +13,7 @@ import { InstanceSettings } from './pages/instance/InstanceSettings.tsx';
 import { OperatorDashboard } from './pages/instance/OperatorDashboard.tsx';
 import { Invitation } from './pages/Invitation.tsx';
 import { NoOrganisation } from './pages/NoOrganisation.tsx';
+import { InviteStep } from './components/onboarding/InviteStep.tsx';
 import { PlanningSession } from './pages/PlanningSession.tsx';
 import { PlanningSessions } from './pages/planning/PlanningSessions.tsx';
 import { ResetPassword } from './pages/ResetPassword.tsx';
@@ -73,8 +75,12 @@ export function App() {
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/invitations/:id" element={<Invitation />} />
       {/* Guests have no account, so these sit outside the app shell. */}
-      <Route path="/join/:link" element={<Guest />} />
-      <Route path="/guest/:id" element={<GuestSession />} />
+      <Route element={<SourceFooter />}>
+        <Route path="/join/:link" element={<Guest />} />
+        <Route path="/guest/:id" element={<GuestSession />} />
+      </Route>
+      {/* The first run's invite step, after naming a new organisation, is shown on its own. */}
+      <Route path="/welcome" element={forMembers(<InviteStep />)} />
       {/* Everything inside the app shares the header and the loaded organisation. */}
       <Route element={forMembers(<AppShell />)}>
         <Route path="/" element={<Home />} />

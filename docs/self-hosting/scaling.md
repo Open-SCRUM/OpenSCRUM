@@ -184,6 +184,18 @@ If a run is cut off, for instance by a lost connection, run it again: it checks 
 - **Rate limits double for a moment.** Limits, such as those on sign-in attempts, are counted by each copy on its own. While both run, and for the seconds it takes people to move over, someone could be allowed up to twice the usual number.
 - **Old tabs.** A page left open across an update reloads itself once if it asks for a file that no longer exists (see [Restarts](./upgrading-and-backups#restarts)), so it picks up the new version. The files of the old release are not kept after the switch, so such a page may fail to load a part of the app before it reloads. Keeping them available for a while is a possible follow-up.
 
+## Limits on live connections {#live-connection-limits}
+
+So that nobody, a guest with a meeting link included, can flood a meeting, every instance holds its live connections to a few limits:
+
+- **5 connections per person per meeting.** Enough for several tabs and devices. A sixth is refused with close code 1008 ("Too many connections"), and the page tries again a little later.
+- **50 meeting connections per address.** Behind a proxy, such as Caddy, the address is the one the proxy adds last in `X-Forwarded-For`. An office whose people all come from one address shares the 50.
+- **4 KB per message.** The pages send nothing on their live connection, so a bigger message closes it, with close code 1009.
+
+Joins and leaves within a tenth of a second of each other are sent as one change, so a crowd arriving at once costs each person in the meeting one reload rather than one per arrival. The change goes through the database like any other, so it reaches the people on the other instances too.
+
+The connection limits are counted by each instance on its own: with two instances, a person whose tabs land on both could have up to twice as many.
+
 ## Background jobs
 
 Jobs that run on a schedule, such as [deleting old meetings](/features/data-retention), take a database lock before they start. With several instances, each run happens on one of them and the others skip it, so nothing is done twice.

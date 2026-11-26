@@ -55,6 +55,8 @@ services:
       TERMS_URL: ${TERMS_URL:-}
       PRIVACY_URL: ${PRIVACY_URL:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      # Optional: where the source code of what runs here is, if you changed it (AGPL).
+      SOURCE_URL: ${SOURCE_URL:-}
       # Optional: email, for address verification and password reset.
       EMAIL_FROM: ${EMAIL_FROM:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}

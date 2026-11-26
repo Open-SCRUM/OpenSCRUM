@@ -37,6 +37,7 @@ describe('single organisation (self-hosted)', () => {
       organisationCreationOpen: true,
       sendsEmail: false,
       signInProviders: [],
+      sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
 
     assert.equal((await signUp(owner, 'owner@example.com')).statusCode, 200);
@@ -49,6 +50,7 @@ describe('single organisation (self-hosted)', () => {
       organisationCreationOpen: false,
       sendsEmail: false,
       signInProviders: [],
+      sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
   });
 
@@ -230,6 +232,7 @@ describe('multi-tenant (hosted)', () => {
       organisationCreationOpen: true,
       sendsEmail: false,
       signInProviders: [],
+      sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
   });
 });

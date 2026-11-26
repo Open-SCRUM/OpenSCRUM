@@ -36,6 +36,7 @@ import {
   users,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import { admitConnection } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { teamTrackerDefault } from './team-settings.ts';
@@ -613,6 +614,7 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
     const { user, organizationId, role } = request.org!;
     const id = request.params.id;
     const channel = channelFor(organizationId, id);
+    if (!admitConnection(socket, request, channel, user.id)) return;
 
     // Sends are queued so that an older snapshot can never arrive after a newer
     // one. The plan is looked up each time, so a person who may not see it, or

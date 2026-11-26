@@ -12,6 +12,39 @@ docker compose up -d --build
 
 Database changes are applied automatically when the new version starts. There is no separate migration step.
 
+### A backup before every database change {#backup-before-migrating}
+
+The [automatic deploy](https://github.com/Open-SCRUM/OpenSCRUM#deploying-to-a-server), and [`deploy-blue-green.sh`](./scaling#zero-downtime-deploys) when you run it yourself, back up the databases with [`backup.sh`](#backing-up) before the new version can change them. If the backup fails, the deploy stops there: the database is not changed and the version that was running carries on. Both need `backup.sh` in the same folder as `.env`, where the automatic deploy copies it.
+
+These dumps are labelled with the version being deployed, such as `backups/openscrum-20261126T101500Z-pre-migrate-sha-1a2b3c4.dump`, so you can tell which one to restore if an update goes wrong. To keep the deploy quick, only the local dump is made: the off-site copy waits for the next nightly backup, which copies every dump in the folder. They are kept for `BACKUP_KEEP_DAYS` and then deleted, like the nightly ones, so a busy day of deploys takes room for a few more small files, not for good.
+
+A [rollback](./scaling#zero-downtime-deploys) changes nothing in the database, so it makes no backup.
+
+### Updating PostgreSQL, Caddy and Umami {#updating-services}
+
+A deploy only replaces the app. The services that run beside it, the database (`db`), Caddy and, if you use it, Umami, keep the image they were started with. To move them to the newest image of the same version, for its security fixes, run `update-services.sh` by hand, from the folder that holds `.env`. The automatic deploy copies it there; otherwise copy `scripts/update-services.sh` and `scripts/backup.sh` there yourself.
+
+::: warning Pick a quiet time
+Restarting PostgreSQL cuts every connection to it for a few seconds. People in a live meeting see it stall until the app has reconnected, which it does by itself, and anything saved in that moment may fail. Restarting Caddy closes every open connection once, and browsers reconnect.
+:::
+
+```bash
+sh update-services.sh
+```
+
+It asks before it restarts anything (add `--yes` to skip the question), then:
+
+1. shows the image each service runs,
+2. pulls the newest image of each one,
+3. stops if the new PostgreSQL image is a different major version, such as 18 to 19, which cannot start on the existing data,
+4. backs up the databases, labelled `pre-update`,
+5. recreates `db` and waits until it is healthy, then does the same for each other service, one at a time. A service whose image has not changed is left running as it is.
+6. shows the image each service runs afterwards, and the state of the app.
+
+It updates every service in `COMPOSE_FILE` except the app itself. To update only some, name them: `sh update-services.sh db umami`. If a service does not come back healthy, the script stops and says so, and the backup from step 4 is in `backups/`.
+
+A new major version of PostgreSQL is a bigger step: back up, start a new, empty database on the new version, and [restore](#restoring-into-a-new-installation) the dump into it. `update-services.sh` never does that for you.
+
 Upgrades are safe to roll out while the app is running. Every database change is made so that the previous version keeps working with it, and when several instances start together, only one applies the changes while the others wait.
 
 ### Restarts {#restarts}
@@ -48,6 +81,15 @@ It prints one line for each step, and exits with an error if anything fails:
 ```
 
 A dump is written under a temporary name and renamed only when it is complete and can be read back, so a file ending in `.dump` is always a good one. If a dump fails, nothing is deleted or copied, so the last good backups stay as they are.
+
+Two options are there for backups made for a reason, as the deploy does [before a database change](#backup-before-migrating):
+
+| Option | What it does |
+| --- | --- |
+| `--label LABEL` | Adds `LABEL` to the file names, as in `backups/openscrum-20261123T031501Z-LABEL.dump`. Letters, digits, `.`, `_` and `-` only. Labelled dumps are kept and deleted like the others. |
+| `--local` | Skips the off-site copy, to be quick. The next run without it copies these dumps as well. |
+
+For example, before a change you make by hand: `sh backup.sh --label before-cleanup`.
 
 ### Backing up every night
 

@@ -16,6 +16,7 @@
   "recent": {
     "heading": "Zuletzt",
     "none": "Noch keine Meetings.",
+    "connectTracker": "<a>Verbinden Sie Jira oder Linear</a>, um Ihre Storys in Meetings zu holen.",
     "noOthers": "Noch keine weiteren Meetings."
   }
 }

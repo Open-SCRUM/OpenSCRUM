@@ -19,6 +19,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { api } from '../api.ts';
 import { authClient } from '../auth-client.ts';
+import { SourceLink } from '../components/SourceLink.tsx';
 import { isLocale, localeNames, localesToReview, useLocale } from '../i18n/index.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { AuthPage, Button, ErrorMessage, PageHeader, Section, Sections } from '../ui.tsx';
@@ -346,6 +347,8 @@ export function Account({ standalone = false }: { standalone?: boolean }) {
       <Link className="block text-sm text-brand-text underline underline-offset-4" to="/">
         {t('back', { ns: 'common' })}
       </Link>
+      {/* There is no account menu here to find it in. */}
+      <SourceLink />
     </AuthPage>
   );
 }

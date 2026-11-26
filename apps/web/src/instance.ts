@@ -16,6 +16,8 @@ type Instance = {
   privacyUrl?: string;
   /** The address people can write to for support, when there is one. */
   supportEmail?: string;
+  /** Where the source code of what this instance runs can be had. */
+  sourceUrl: string;
 };
 
 /** What this OpenSCRUM instance allows. Undefined while loading. */

@@ -33,7 +33,29 @@ Without email set up, there is nothing to confirm and you are signed in straight
 
 If the installation has [email set up](/self-hosting/configuration#email), choose **Forgot your password?** on the sign-in page and enter your email address. OpenSCRUM emails you a link to choose a new password. The link works for one hour and only once. Changing your password this way signs you out on every other device.
 
-Without email set up, there is no way to reset a forgotten password yet.
+Without email set up, ask an instance administrator for a reset link instead. It is the same kind of link: it works for one hour and only once, and changing your password with it signs you out on every other device.
+
+#### Making a reset link for someone
+
+An [instance administrator](/self-hosting/configuration#instance-admin-emails) (on a self-hosted installation, an owner of the organisation) can make a reset link for any account, whether or not the installation sends email:
+
+1. Open [**Instance settings**](/self-hosting/configuration#setting-things-up-in-the-app) and find **Password reset links**.
+2. Search for the account by its email address, or part of it.
+3. Choose **Create reset link** beside the account, then **Copy**, and pass the link on yourself.
+
+The link is shown only once, so copy it before leaving the page. Making a new link for an account stops its earlier reset links from working. The server's log records which administrator made a link for which account, never the link itself.
+
+Whoever opens the link can choose the account's password, so send it only to the person it is for, by a channel you trust.
+
+#### When no administrator can sign in
+
+If nobody who could make a link can sign in, for example because the only owner has forgotten their password, make one on the server. With Docker Compose, in the folder with `docker-compose.yml`:
+
+```bash
+docker compose exec app node apps/server/src/reset-password-cli.ts owner@example.com
+```
+
+Without Docker, run `pnpm --filter @openscrum/server reset-password owner@example.com` from the OpenSCRUM folder. It reads the same `.env` as the server. It prints a link starting with your [`PUBLIC_URL`](/self-hosting/configuration#public-url). Open it to choose a new password. Like any other reset link, it works for one hour and only once, and stops the account's earlier reset links from working.
 
 ## Signing in through your organisation
 
@@ -65,7 +87,7 @@ You have 30 minutes to choose, after which you need to fetch the list again. Ope
 
 ### Disconnecting
 
-To undo it, choose **Disconnect** under **Sign-in** in **Settings**. People at those domains go back to signing in with a password. Anyone who has never set one, because they only ever signed in with Microsoft or Google, needs to reset it, which needs [email](/self-hosting/configuration#email).
+To undo it, choose **Disconnect** under **Sign-in** in **Settings**. People at those domains go back to signing in with a password. Anyone who has never set one, because they only ever signed in with Microsoft or Google, needs to reset it: with [email](/self-hosting/configuration#email), or with a [reset link from an instance administrator](#making-a-reset-link-for-someone).
 
 ## Setting up a new installation
 

@@ -27,7 +27,7 @@ type FormTools = {
 };
 
 /** An address to copy into another service's settings, with a button that copies it. */
-function CopyValue({ label, value }: { label: string; value: string }) {
+export function CopyValue({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation('instance');
   const [copied, setCopied] = useState(false);
   return (

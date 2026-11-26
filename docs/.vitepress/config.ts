@@ -4,6 +4,10 @@ export default defineConfig({
   title: 'OpenSCRUM',
   description: 'An open-source tool for running SCRUM meetings, self-hosted or as a service.',
   cleanUrls: true,
+  head: [
+    ['link', { rel: 'icon', href: '/favicon.ico', sizes: '48x48' }],
+    ['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }],
+  ],
   // Page list in its own file, not a script in every page, which Caddyfile.docs's CSP would block.
   metaChunk: true,
   themeConfig: {
@@ -16,6 +20,7 @@ export default defineConfig({
         text: 'Features',
         items: [
           { text: 'Overview', link: '/features/' },
+          { text: 'Getting started', link: '/features/getting-started' },
           { text: 'Planning poker', link: '/features/planning-poker' },
           { text: 'Refinement', link: '/features/refinement' },
           { text: 'Retrospectives', link: '/features/retrospectives' },
