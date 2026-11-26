@@ -775,6 +775,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     // An archived retrospective is read-only, so its guests have nothing left
     // to do: they are removed, and the link opens nothing until it is restored.
+    // Their cards stay, and so do their votes once the totals are shown.
     action('POST', '/archive', nothing, async ({ retrospective }) => {
       await db
         .update(retrospectives)

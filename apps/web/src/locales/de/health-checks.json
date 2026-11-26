@@ -1,7 +1,7 @@
 {
   "guests": {
     "description": "Jeder, der den Link hat, kann diesem Health-Check nur mit einem Namen und ohne Konto beitreten. Gäste bewerten die Bereiche, genauso geheim wie alle anderen, und schreiben Notizen, sobald die Stimmen aufgedeckt sind. Sonst sehen sie nichts, und sie bleiben 24 Stunden dabei.",
-    "kept": "Ihre Stimmen bleiben, ohne einen Namen daran."
+    "kept": "Ihre Stimmen gehen mit ihnen, bis die Stimmen aufgedeckt sind; danach bleiben sie, ohne einen Namen daran."
   },
   "reveal": {
     "revealed": "Stimmen aufgedeckt.",

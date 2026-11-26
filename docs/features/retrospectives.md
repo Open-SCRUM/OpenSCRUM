@@ -203,7 +203,7 @@ They cannot do anything else. They cannot move the retrospective between steps o
 
 Guests write with everyone else, so the link cannot be turned on while a retrospective is [async](#async-sessions). Turn it on once it has gone live.
 
-A guest stays in for 24 hours after joining, or until the link expires if that is sooner. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away and closes their screens, so both ask you to confirm first. **Archiving** the retrospective removes its guests too, and the link opens nothing until the retrospective is restored. Either way, the cards the guests wrote and their votes stay, written by nobody, so the board and the summary do not change.
+A guest stays in for 24 hours after joining, or until the link expires if that is sooner. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away and closes their screens, so both ask you to confirm first. **Archiving** the retrospective removes its guests too, and the link opens nothing until the retrospective is restored. Either way, the cards the guests wrote stay, written by nobody. Their votes go with them while voting is still secret, so that someone removed mid-vote cannot join again and vote twice; once the totals are shown, their votes stay, so the totals and the summary do not change.
 
 Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. That switches off every meeting's link, retrospectives' included, and removes every guest. Turning guest links back on does not bring any link back.
 

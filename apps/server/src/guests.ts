@@ -6,7 +6,7 @@ import {
   type GuestMeetingKind,
   type MeetingGuestState,
 } from '@openscrum/shared';
-import { and, eq, gt, inArray, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from './config.ts';
@@ -14,6 +14,7 @@ import { db } from './db/client.ts';
 import {
   healthCheckGuests,
   healthChecks,
+  healthCheckVotes,
   organisations,
   planningGuests,
   planningSessions,
@@ -21,6 +22,7 @@ import {
   refinements,
   retrospectiveGuests,
   retrospectives,
+  retrospectiveVotes,
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { clientAddress } from './live-limits.ts';
@@ -260,11 +262,56 @@ export async function guestReaches(kind: MeetingKind, viewer: Viewer, meetingId:
   return viewer.guestOf === meetingId && (await findMeetingGuest(kind, { id: viewer.id })) !== undefined;
 }
 
-/** Removes everyone who joined the meeting by its guest link. */
-export const removeMeetingGuests = (kind: MeetingKind, meetingId: string) => {
+/**
+ * Takes away the votes of a meeting's guests (or of every meeting of an
+ * organisation) while the votes are still secret: a retrospective's until it
+ * is time to discuss, a health check's until they are revealed. Done whenever
+ * guests are removed, as planning poker's guests' votes go with them, so that
+ * someone removed mid-vote cannot join again and vote twice.
+ * Once the votes are shown they are part of the result, and stay, with no
+ * one's name on them. A refinement meeting's answers always go with the guest.
+ */
+async function dropSecretGuestVotes(
+  kind: MeetingKind,
+  of: { meetingId: string } | { organizationId: string },
+) {
+  const still = (table: typeof retrospectives | typeof healthChecks) =>
+    db
+      .select({ id: table.id })
+      .from(table)
+      .where(
+        and(
+          'meetingId' in of ? eq(table.id, of.meetingId) : eq(table.organizationId, of.organizationId),
+          ne(table.phase, 'discuss'),
+        ),
+      );
+  if (kind === 'retrospective') {
+    await db
+      .delete(retrospectiveVotes)
+      .where(
+        and(
+          isNotNull(retrospectiveVotes.guestId),
+          inArray(retrospectiveVotes.retrospectiveId, still(retrospectives)),
+        ),
+      );
+  } else if (kind === 'health-check') {
+    await db
+      .delete(healthCheckVotes)
+      .where(
+        and(isNotNull(healthCheckVotes.guestId), inArray(healthCheckVotes.healthCheckId, still(healthChecks))),
+      );
+  }
+}
+
+/**
+ * Removes everyone who joined the meeting by its guest link, with their votes
+ * while those are still secret (see dropSecretGuestVotes).
+ */
+export async function removeMeetingGuests(kind: MeetingKind, meetingId: string) {
   const { guests } = tablesOf[kind];
-  return db.delete(guests).where(eq(guests.meetingId, meetingId));
-};
+  await dropSecretGuestVotes(kind, { meetingId });
+  await db.delete(guests).where(eq(guests.meetingId, meetingId));
+}
 
 /**
  * Turns a meeting's guest link on, or replaces it, which removes the guests
@@ -292,7 +339,7 @@ export async function turnOnGuestLink(
     .where(eq(meetings.id, meeting.id));
 }
 
-/** Turns a meeting's guest link off and removes the guests who joined by it. */
+/** Turns a meeting's guest link off and removes the guests who joined by it, with their secret votes. */
 export async function turnOffGuestLink(kind: MeetingKind, meetingId: string) {
   const { meetings } = tablesOf[kind];
   await db.update(meetings).set({ guestLink: null, guestLinkExpiresAt: null }).where(eq(meetings.id, meetingId));
@@ -314,6 +361,7 @@ export async function turnOffMeetingGuestLinks(organizationId: string, pubsub: P
       .set({ guestLink: null, guestLinkExpiresAt: null })
       .where(and(eq(meetings.organizationId, organizationId), isNotNull(meetings.guestLink)))
       .returning({ id: meetings.id });
+    await dropSecretGuestVotes(kind, { organizationId });
     await db.delete(guests).where(eq(guests.organizationId, organizationId));
     for (const { id } of linked) pubsub.publish(meetingChannel(kind, organizationId, id), 'changed');
   }

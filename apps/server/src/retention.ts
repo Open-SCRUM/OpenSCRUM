@@ -44,6 +44,7 @@ const lastChange = {
   retrospective: sql`greatest(
     s.created_at,
     (select max(c.created_at) from retrospective_cards c where c.retrospective_id = s.id),
+    (select max(g.created_at) from retrospective_guests g where g.meeting_id = s.id),
     (select max(g.created_at) from retrospective_groups g where g.retrospective_id = s.id),
     (select max(greatest(a.created_at, a.done_at))
       from retrospective_actions a where a.retrospective_id = s.id)
@@ -54,13 +55,15 @@ const lastChange = {
       from refinement_stories st where st.refinement_id = s.id),
     (select max(cr.created_at)
       from refinement_criteria cr join refinement_stories st on st.id = cr.story_id
-      where st.refinement_id = s.id)
+      where st.refinement_id = s.id),
+    (select max(g.created_at) from refinement_guests g where g.meeting_id = s.id)
   )`,
   healthCheck: sql`greatest(
     s.created_at,
     s.revealed_at,
     (select max(greatest(a.created_at, a.done_at))
-      from health_check_actions a where a.health_check_id = s.id)
+      from health_check_actions a where a.health_check_id = s.id),
+    (select max(g.created_at) from health_check_guests g where g.meeting_id = s.id)
   )`,
   // A day of a stand-up. The stand-up itself recurs, so it is never old: its days are.
   standupDay: sql`greatest(
@@ -209,6 +212,15 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
       }
     }
 
+    // Retrospectives, refinement meetings and health checks reduced to a
+    // skeleton lose their guests, who are named, and their guest link, so
+    // that nobody can join what is left. A deleted meeting takes them with it.
+    const noGuests = async (table: string, guests: string, ids: SQL) => {
+      await tx.execute(sql`delete from ${sql.raw(guests)} where meeting_id in (${ids})`);
+      await tx.execute(sql`update ${sql.raw(table)} set guest_link = null, guest_link_expires_at = null
+        where id in (${ids})`);
+    };
+
     // Retrospectives. One whose open action items are still carried by a newer
     // retrospective keeps those, and loses the rest, in both modes.
     const lose = todo.retrospectives.filter((id) => !todo.carried.has(id));
@@ -216,6 +228,7 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     if (lose.length > 0) {
       const ids = idList(lose);
       if (keepSkeleton) {
+        await noGuests('retrospectives', 'retrospective_guests', ids);
         await tx.execute(sql`delete from retrospective_votes where retrospective_id in (${ids})`);
         await tx.execute(sql`delete from retrospective_cards where retrospective_id in (${ids})`);
         await tx.execute(sql`delete from retrospective_groups where retrospective_id in (${ids})`);
@@ -229,6 +242,7 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     }
     if (trim.length > 0) {
       const ids = idList(trim);
+      await noGuests('retrospectives', 'retrospective_guests', ids);
       await tx.execute(sql`delete from retrospective_votes where retrospective_id in (${ids})`);
       await tx.execute(sql`delete from retrospective_cards where retrospective_id in (${ids})`);
       await tx.execute(sql`delete from retrospective_groups where retrospective_id in (${ids})`);
@@ -241,6 +255,7 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     if (todo.refinements.length > 0) {
       const ids = idList(todo.refinements);
       if (keepSkeleton) {
+        await noGuests('refinements', 'refinement_guests', ids);
         await tx.execute(sql`update refinements set current_story_id = null, created_by = null
           where id in (${ids})`);
         await tx.execute(sql`delete from refinement_stories where refinement_id in (${ids})`);
@@ -256,6 +271,7 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     if (todo.healthChecks.length > 0) {
       const ids = idList(todo.healthChecks);
       if (keepSkeleton) {
+        await noGuests('health_checks', 'health_check_guests', ids);
         await tx.execute(sql`update health_checks set current_area_id = null, created_by = null,
           facilitator_id = null where id in (${ids})`);
         await tx.execute(sql`delete from health_check_actions where health_check_id in (${ids})`);

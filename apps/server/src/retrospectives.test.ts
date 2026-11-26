@@ -1307,6 +1307,28 @@ describe('guests in a retrospective', () => {
     assert.deepEqual(card, { author_id: null, guest_author_id: null });
   });
 
+  test('a guest’s votes go with them while they are secret, and stay once the totals are shown', async () => {
+    const { owner, member, guest, id } = await guestInRetrospective();
+    await write(member, id, 'A card');
+    await moveTo(owner, id, 'vote');
+    const [card] = (await stateFor(owner, id)).cards;
+    await act(guest, id, 'vote', { targetId: card!.id, count: 3 });
+    await act(member, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Replaced mid-vote: the guest is out, and so are their votes, so that
+    // joining again by the new link does not count them twice.
+    await act(owner, id, 'guest-link');
+    const again = visitor(selfHosted);
+    await joinLink(again, (await guestViewOf(owner, id)).guestLink!);
+    await act(again, id, 'vote', { targetId: card!.id, count: 3 });
+    await moveTo(owner, id, 'discuss');
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 4 });
+
+    // Once the totals are shown, turning the link off keeps them.
+    await owner('DELETE', `${base}/${id}/guest-link`);
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 4 });
+  });
+
   test('replacing the link removes the guests, and the new link works', async () => {
     const { owner, guest, id, link } = await guestInRetrospective();
     const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);

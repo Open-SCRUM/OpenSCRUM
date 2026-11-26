@@ -973,24 +973,36 @@ describe('guests in a health check', () => {
     assert.doesNotMatch(JSON.stringify(seen), /Last quarter/);
   });
 
-  test('turning the link off or archiving removes the guests; their votes stay, with no one’s name on them', async () => {
-    const { owner, guest, id, link } = await guestInHealthCheck();
+  test('turning the link off or archiving removes the guests; revealed votes stay, with no one’s name on them', async () => {
+    const { owner, member, guest, id, link } = await guestInHealthCheck();
+    const speedOf = async () =>
+      (await stateFor(owner, id)).areas.find((area) => area.name === DEFAULT_HEALTH_AREAS[0]!.name)!;
     await vote(guest, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await vote(member, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['green'] });
     const socket = await guest.connect<GuestView>(`/ws/health-checks/${id}`);
     await socket.waitFor(() => true);
 
+    // Turned off while voting is open: the guest is out, and so is their
+    // vote, so that joining again by a new link does not count it twice.
     assert.equal((await owner('DELETE', `${base}/${id}/guest-link`)).statusCode, 204);
     await socket.closed;
     assert.equal(await guestRows(), 0);
     assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
     assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
-    assert.equal((await stateFor(owner, id)).voters, 0);
-    await act(owner, id, 'reveal');
-    const speed = (await stateFor(owner, id)).areas.find((area) => area.name === DEFAULT_HEALTH_AREAS[0]!.name)!;
-    assert.equal(speed.result!.ratings.red, 1);
+    assert.equal((await stateFor(owner, id)).voters, 1);
 
-    // Archiving does the same for a link that is on.
+    // A guest who votes and is still there at the reveal is in the results,
+    // and stays in them when the link is replaced afterwards.
     await act(owner, id, 'guest-link');
+    const later = visitor(selfHosted);
+    await joinLink(later, (await guestViewOf(owner, id)).guestLink!);
+    await vote(later, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await act(owner, id, 'reveal');
+    assert.deepEqual((await speedOf()).result!.ratings, { green: 1, amber: 0, red: 1 });
+    await act(owner, id, 'guest-link');
+    assert.deepEqual((await speedOf()).result!.ratings, { green: 1, amber: 0, red: 1 });
+
+    // Archiving removes the guests of a link that is on.
     const again = visitor(selfHosted);
     const newLink = (await guestViewOf(owner, id)).guestLink!;
     await joinLink(again, newLink);

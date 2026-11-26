@@ -35,6 +35,11 @@ const times: Record<string, string[]> = {
   refinements: ['created_at'],
   refinement_stories: ['created_at', 'revealed_at', 'refreshed_at', 'planned_at'],
   refinement_criteria: ['created_at'],
+  health_checks: ['created_at', 'revealed_at'],
+  health_check_actions: ['created_at', 'done_at'],
+  retrospective_guests: ['created_at'],
+  refinement_guests: ['created_at'],
+  health_check_guests: ['created_at'],
 };
 
 /** Makes everything that exists now `days` days older. */
@@ -389,5 +394,118 @@ describe('open action items', () => {
     await runRetention();
 
     assert.equal(await count('retrospectives', organizationId), 0);
+  });
+});
+
+describe('guests of retrospectives, refinement meetings and health checks', () => {
+  const bases = {
+    retrospective: '/api/retrospectives',
+    refinement: '/api/refinements',
+    'health-check': '/api/health-checks',
+  } as const;
+  type Kind = keyof typeof bases;
+  /** Each kind's meetings and its guests. */
+  const tables: Record<Kind, [string, string]> = {
+    retrospective: ['retrospectives', 'retrospective_guests'],
+    refinement: ['refinements', 'refinement_guests'],
+    'health-check': ['health_checks', 'health_check_guests'],
+  };
+
+  /** Starts a meeting of `kind` and turns its guest link on: with no end, or for `expiresInDays`. */
+  async function linked(owner: Visitor, kind: Kind, expiresInDays?: number) {
+    const id = (await owner('POST', bases[kind], { name: `Old ${kind}` })).json().id as string;
+    await owner('POST', `${bases[kind]}/${id}/guest-link`, expiresInDays ? { expiresInDays } : {});
+    const link = (await owner('GET', `${bases[kind]}/${id}`)).json().guestLink as string;
+    return { kind, id, link };
+  }
+
+  /** Joins by `link` as a guest of its own. */
+  async function join(link: string) {
+    const guest = visitor(hosted);
+    assert.equal((await guest('POST', `/api/guest/links/${link}/join`, { name: 'Gwen' })).statusCode, 200);
+    return guest;
+  }
+
+  const kinds = Object.keys(bases) as Kind[];
+
+  test('a meeting kept as a skeleton keeps no guests, and no link anyone can join by', async () => {
+    const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
+    const joined = [];
+    for (const kind of kinds) {
+      // One link that would work for a month, and two that would never end.
+      const meeting = await linked(owner, kind, kind === 'health-check' ? 30 : undefined);
+      joined.push({ ...meeting, guest: await join(meeting.link) });
+    }
+    await ageEverything(100);
+    await turnOn(owner, 90, true);
+
+    await runRetention();
+
+    for (const { kind, id, link, guest } of joined) {
+      const [meetingTable, guestTable] = tables[kind];
+      assert.equal(await count(guestTable, organizationId), 0, guestTable);
+      const [row] = await db.execute(
+        sql.raw(`select name, guest_link, guest_link_expires_at from ${meetingTable} where id = '${id}'`),
+      );
+      assert.deepEqual(row, { name: `Old ${kind}`, guest_link: null, guest_link_expires_at: null }, kind);
+      assert.equal((await visitor(hosted)('POST', `/api/guest/links/${link}/join`, { name: 'Late' })).statusCode, 404);
+      assert.equal((await guest('GET', `${bases[kind]}/${id}`)).statusCode, 401, kind);
+    }
+  });
+
+  test('deleting an old meeting takes its guests with it', async () => {
+    const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
+    for (const kind of kinds) await join((await linked(owner, kind)).link);
+    await ageEverything(100);
+    await turnOn(owner, 90, false);
+
+    await runRetention();
+
+    for (const kind of kinds) {
+      const [meetingTable, guestTable] = tables[kind];
+      assert.equal(await count(meetingTable, organizationId), 0, meetingTable);
+      assert.equal(await count(guestTable, organizationId), 0, guestTable);
+    }
+  });
+
+  test('a guest joining counts as a change', async () => {
+    const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
+    const meetings = [];
+    for (const kind of kinds) meetings.push(await linked(owner, kind));
+    await ageEverything(100);
+    // Old meetings, which a guest joins today.
+    for (const { link } of meetings) await join(link);
+    await turnOn(owner, 90, false);
+
+    await runRetention();
+
+    for (const { kind, id } of meetings) {
+      const [meetingTable, guestTable] = tables[kind];
+      const [kept] = await db.execute(sql.raw(`select id from ${meetingTable} where id = '${id}'`));
+      assert.ok(kept, `the ${kind} a guest just joined is kept`);
+      assert.equal(await count(guestTable, organizationId), 1, guestTable);
+    }
+  });
+
+  test('a retrospective kept for its open action items loses its guests and its link', async () => {
+    const { owner, organizationId, retro } = await organisationWithMeetings('owner@example.com', 'Acme');
+    await db.execute(sql`insert into retrospective_actions (organization_id, retrospective_id, title)
+      values (${organizationId}, ${retro}, 'Open thing')`);
+    await owner('POST', `/api/retrospectives/${retro}/guest-link`);
+    const link = (await owner('GET', `/api/retrospectives/${retro}`)).json().guestLink as string;
+    const guest = await join(link);
+    await ageEverything(100);
+    await owner('POST', '/api/retrospectives', { name: 'Retro 13' });
+    await turnOn(owner, 90, false);
+
+    await runRetention();
+
+    const [kept] = await db.execute(
+      sql`select guest_link, guest_link_expires_at from retrospectives where id = ${retro}`,
+    );
+    assert.deepEqual(kept, { guest_link: null, guest_link_expires_at: null });
+    assert.equal(await count('retrospective_guests', organizationId), 0);
+    assert.equal((await visitor(hosted)('POST', `/api/guest/links/${link}/join`, { name: 'Late' })).statusCode, 404);
+    assert.equal((await guest('GET', `/api/retrospectives/${retro}`)).statusCode, 401);
   });
 });

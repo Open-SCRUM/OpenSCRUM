@@ -654,7 +654,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
 
   // An archived health check is read-only, so its guests have nothing left to
   // do: they are removed, and the link opens nothing until it is restored.
-  // Their votes stay, with nobody's name on them.
+  // Votes they cast before the reveal go with them; revealed ones stay, with
+  // nobody's name on them (see removeMeetingGuests).
   action('POST', '/archive', nothing, async ({ healthCheck }) => {
     await db
       .update(healthChecks)

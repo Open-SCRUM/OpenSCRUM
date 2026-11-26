@@ -1,7 +1,7 @@
 {
   "guests": {
     "description": "Anyone with the link can join this retrospective with just a name, without an account. They can write, group and vote on cards, and nobody sees who wrote which. They see nothing else, and stay in for 24 hours.",
-    "kept": "The cards they wrote and their votes stay."
+    "kept": "The cards they wrote stay. Their votes go with them while voting is still secret, and stay once the totals are shown."
   },
   "present": {
     "written_one": "{{count}} card written so far. Cards stay hidden until they are revealed.",
