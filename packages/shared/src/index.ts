@@ -1129,3 +1129,77 @@ export type ChatChannelView = {
 
 /** How a test message went. */
 export type ChatTestResult = { delivered: boolean; error: string | null };
+
+// ── Action items ────────────────────────────────────────────────────────────
+
+/**
+ * Where an action item is on the team's list: open until it is done or
+ * dropped. Open items stay on the list, and in every retrospective and health
+ * check of the team, however many meetings pass.
+ */
+export const ACTION_ITEM_STATUSES = ['open', 'done', 'dropped'] as const;
+export type ActionItemStatus = (typeof ACTION_ITEM_STATUSES)[number];
+
+/** The meetings action items are agreed in. Each item belongs to one. */
+export const ACTION_ITEM_KINDS = ['retrospective', 'health-check', 'standup'] as const;
+export type ActionItemKind = (typeof ACTION_ITEM_KINDS)[number];
+
+/** One action item, as the team's list and the meetings show it. */
+export type ActionItem = {
+  id: string;
+  kind: ActionItemKind;
+  title: string;
+  /** Who owns it; null when nobody does, or they have left the team. */
+  owner: { userId: string; name: string } | null;
+  /** The day it is due, as YYYY-MM-DD; null if it has none. */
+  dueOn: string | null;
+  status: ActionItemStatus;
+  /** The meeting it was agreed in. */
+  meeting: { id: string; name: string; createdAt: string };
+  /** The issue it was sent to, once it was. Stand-up items are not sent. */
+  sent: { provider: TrackerProvider; key: string; url: string } | null;
+  /** What the tracker said when the last attempt to send it failed. */
+  sendError: string | null;
+};
+
+/** A change to an action item from the team's list or a meeting: any of its status, owner and due day. */
+export const updateActionItemSchema = z
+  .object({
+    status: z.enum(ACTION_ITEM_STATUSES).optional(),
+    /** The user id of someone in the team (in the organisation, for an organisation-wide meeting), or null for nobody. */
+    ownerId: z.uuid().nullable().optional(),
+    dueOn: z.iso.date().nullable().optional(),
+  })
+  .refine((change) => Object.values(change).some((value) => value !== undefined));
+export type UpdateActionItem = z.infer<typeof updateActionItemSchema>;
+
+/** Someone who can own a team's action items. */
+export type ActionOwner = { userId: string; name: string };
+
+/** What a retrospective or health check adds about action items, besides its own state. */
+export type MeetingActionsState = {
+  /** The team whose action list the meeting's items are on; null for the organisation-wide list. */
+  teamId: string | null;
+  /** The meeting's own action items, whatever their status. */
+  actionItems: ActionItem[];
+  /** The team's other open action items, from its other meetings. Empty for a guest, who sees only the meeting. */
+  teamActions: ActionItem[];
+  /** Who can own an item: the team's members, or the organisation's for an organisation-wide meeting. Empty for a guest. */
+  actionOwners: ActionOwner[];
+  /**
+   * The trackers the meeting's items can be sent to: only those connected
+   * with the access to create issues. Empty when there are none, and for a guest.
+   */
+  sendTo: RetroSendTarget[];
+};
+
+/** A team's action list, filtered, as `GET /api/action-items` sends it. */
+export type ActionItemList = {
+  items: ActionItem[];
+  /** Who can own the team's items, to filter by and to choose from. */
+  owners: ActionOwner[];
+};
+
+/** Whether the viewer gets an email on the day their action items are due. */
+export const actionRemindersSchema = z.object({ on: z.boolean() });
+export type ActionReminders = z.infer<typeof actionRemindersSchema>;

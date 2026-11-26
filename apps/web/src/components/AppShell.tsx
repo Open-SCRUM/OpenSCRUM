@@ -7,6 +7,7 @@ import {
   FileText,
   House,
   LifeBuoy,
+  ListChecks,
   LogOut,
   Moon,
   Server,
@@ -225,6 +226,12 @@ function OrganisationMenu({ name }: { name: string }) {
           <Link to="/team">
             <Users />
             {t('nav.team')}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/actions">
+            <ListChecks />
+            {t('nav.actions')}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

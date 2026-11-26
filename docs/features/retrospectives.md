@@ -87,7 +87,7 @@ Votes are secret. You see only your own, and how many you have left. Choose **En
 
 The cards and groups are listed with the most votes first, with each one's total. Talk through them in turn.
 
-Write down what the team will do as **action items**. Each has a title and, if you like, an owner chosen from the people in your organisation. Tick an item when it is done, and remove it if it was a mistake.
+Write down what the team will do as **action items**. Each has a title and, if you like, an owner chosen from the people in the retrospective's team (or the organisation, for one with no team) and a due date. Tick an item when it is done, drop it if the team decides not to do it, and remove it if it was a mistake. The items go on the team's [action list](./action-items), and stay in every later retrospective of the team until they are done or dropped.
 
 ## Async retrospectives {#async-sessions}
 
@@ -158,7 +158,7 @@ Choose **⋯** in the meeting bar.
 
 ## Summary {#summary}
 
-Once the retrospective reaches **Discuss**, a **Summary** appears under the action items. It lists each column's cards with their groups and vote counts, most votes first, then the action items with their owner, whether they are done, and the issue's key if they were sent to Jira or Linear.
+Once the retrospective reaches **Discuss**, a **Summary** appears under the action items. It lists each column's cards with their groups and vote counts, most votes first, then the action items with their owner, whether they are done, and the issue's key if they were sent to Jira or Linear. Dropped items are left out.
 
 - **Copy as text** copies it as plain text for Slack, Teams or a tracker comment.
 - **Download as Markdown** saves it as a `.md` file. Whatever is written on a card is escaped, so a card can never turn into a heading, a link or a list.
@@ -170,15 +170,18 @@ The summary **never says who wrote a card**, and the cards are not in the order 
 Action items that stay on the board tend to be forgotten, so OpenSCRUM can turn them into issues in your [Jira or Linear](./issue-trackers#sending-action-items). If your organisation's tracker connection has write access, each action item has a **Send to Jira** (or **Send to Linear**) button. Its title becomes the issue's title, the description links back to the retrospective, and the issue is assigned to the item's owner when they have an account in the tracker with the same email address as their OpenSCRUM account. If nobody matches, the issue is simply left unassigned.
 
 - **The first time**, you choose where issues go: a Linear team, or a Jira project and the type of issue to create. The choice is kept for your whole organisation, so after that sending takes one click. The settings button beside **Send all open** changes it.
-- **Send all open to Jira** sends every action item of this retrospective that is not done and has not been sent yet.
+- **Send all open to Jira** sends every action item of this retrospective that is not done or dropped and has not been sent yet.
+- **Health checks** send their action items the same way, to the same place: see [team health checks](./health-checks#action-items).
 - **Once sent**, the action item shows the issue's key, such as WEB-12, as a link to the issue, and it cannot be sent again. If two people press the button at the same moment, one issue is created.
 - **If the tracker refuses**, the action item says why, for example that a project does not exist or that Jira requires a field it has no default for. Fix that in the tracker (or choose another destination) and send it again.
 
 The buttons only appear when your organisation has a Jira or Linear connection that can create issues. Otherwise there is nothing to see. OpenSCRUM does not keep the action item and the issue in step afterwards: ticking the item off here does not close the issue, and the other way round.
 
-## Action items from last time
+## Action items from earlier meetings {#earlier-action-items}
 
-When you open a retrospective, the **open** action items of the one before it are listed at the top, so the team can check on them first. Tick off the ones that are done. Items you have ticked off no longer appear in the next retrospective.
+When you open a retrospective, **the team's open action items** are listed at the top: every item from its earlier retrospectives, health checks and stand-ups that is not done or dropped yet, however many meetings ago it was agreed, each with the meeting it came from. The team can check on them first: tick off the ones that are done, drop the ones it will not do, and change their owners and due dates. An item that is done or dropped no longer appears in the next retrospective. **All action items** opens the team's whole [action list](./action-items).
+
+For a retrospective that belongs to no team, these are the open items of the other meetings that belong to no team.
 
 ## Guests {#guests}
 
@@ -195,11 +198,12 @@ Guests are marked **Guest** in the list of people here. They can:
 - write cards, and change or take back their own while writing;
 - group the cards and name the groups;
 - vote, with as many votes as anyone else;
-- see the board, the totals once it is time to discuss, this retrospective's action items, and the timer's countdown.
+- see the board, the totals once it is time to discuss, this retrospective's action items, and the timer's countdown;
+- add action items. An item a guest adds has no owner until a member gives it one.
 
 **Who wrote a card stays hidden, guests' cards included.** While people are writing, a guest's cards are hidden from everyone else, as anyone's are. Once they are revealed, nobody, not even an owner or admin, can see who wrote which card, and the summary never says. A guest's votes are as secret as anyone's until it is time to discuss, and then only the totals are shown.
 
-They cannot do anything else. They cannot move the retrospective between steps or end voting, add, tick off or send action items, use the timer's controls, see the summary, or rename, archive or delete the retrospective. They do not see the action items from the retrospective before, or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitator). A guest is not a member of your organisation and does not appear on the Team page.
+They cannot do anything else. They cannot move the retrospective between steps or end voting, tick off, drop, change or send action items, use the timer's controls, see the summary, or rename, archive or delete the retrospective. They do not see the team's action items from earlier meetings or its [action list](./action-items), or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitator). A guest is not a member of your organisation and does not appear on the Team page.
 
 Guests write with everyone else, so the link cannot be turned on while a retrospective is [async](#async-sessions). Turn it on once it has gone live.
 

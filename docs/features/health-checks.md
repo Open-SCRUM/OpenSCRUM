@@ -68,7 +68,17 @@ The team goes through the areas one at a time, starting with the first. Choose a
 For each area the team can:
 
 - **Write notes.** They are saved when you click away or choose **Save notes**, and everyone sees them.
-- **Add action items.** Each has a title and an optional owner, and can be ticked off as done. The owner can be changed later, and an action item can be removed. All the action items are listed under the list of areas.
+- **Add action items.** Each has a title and, if you like, an owner from the health check's team (or the organisation, for one with no team) and a due date. See [Action items](#action-items).
+
+## Action items {#action-items}
+
+All the health check's action items are listed under the list of areas, each with the area it is about. Tick one off when it is done, drop it if the team decides not to do it, change its owner or due date, or remove it if it was a mistake. They go on the team's [action list](./action-items), and stay in every later retrospective and health check of the team until they are done or dropped.
+
+Under them, **the team's open action items** lists the items from the team's other meetings (its retrospectives, health checks and stand-ups) that are not done or dropped yet, so the team can check on them too, and change them right there. **All action items** opens the team's whole list.
+
+### Sending action items to Jira or Linear
+
+If your organisation's tracker connection has write access, each action item has a **Send to Jira** (or **Send to Linear**, or **Send to GitHub**) button, and **Send all open** sends every item of this health check that is not done or dropped and has not been sent yet. It works as a [retrospective's](./retrospectives#sending-action-items) does, and goes to the same place in the tracker, chosen once for the whole organisation (or the team's own, where it has one): the issue's title is the item's, its description links back to the health check, and it is assigned to the item's owner when they have an account in the tracker with the same email address. Once sent, the item shows the issue's key as a link. If the tracker refuses, the item says why. The buttons only appear when there is a connection that can create issues.
 
 ## Presenter view {#presenter-view}
 
@@ -109,7 +119,7 @@ This is enforced by the server, not just by what is shown.
 
 ## The summary
 
-Once the votes are revealed, choose **Summary** in the meeting bar (in its **⋯** on a narrower screen) for the record of the health check: each area's result, last time's result, the notes, and the action items with their owners and whether they are done.
+Once the votes are revealed, choose **Summary** in the meeting bar (in its **⋯** on a narrower screen) for the record of the health check: each area's result, last time's result, the notes, and the action items with their owners and whether they are done. Dropped items are left out.
 
 - **Copy as text** copies it as plain text with no markup, ready to paste into Slack or Teams.
 - **Download Markdown** saves it as a Markdown file. Text typed by people is escaped, so it cannot add headings, links or HTML.
@@ -130,11 +140,11 @@ Guests are marked **Guest** in the list of people here. They can:
 
 - vote on each area, and on its trend, while voting is open;
 - see the results once the votes are revealed, and write the notes on each area;
-- see the action items.
+- see this health check's action items, and add new ones. An item a guest adds has no owner until a member gives it one.
 
 **A guest's votes are as secret and as anonymous as anyone's.** Before the reveal nobody else's browser is sent them, and after it the results are only counts: nothing on the page, in the summary or in the data the server sends says who voted what, guests included. A guest sees only their own votes, and how many people have voted.
 
-They cannot do anything else. They cannot choose the areas, start the voting, reveal the votes, choose the area being discussed, add, tick off or reassign action items, see the summary, or rename, archive or delete the health check. They do not see last time's results or the team's [trends](#trends-over-time), or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitating-a-health-check). A guest is not a member of your organisation and does not appear on the Team page.
+They cannot do anything else. They cannot choose the areas, start the voting, reveal the votes, choose the area being discussed, tick off, drop, change or send action items, see the summary, or rename, archive or delete the health check. They do not see last time's results or the team's [trends](#trends-over-time), the team's other action items or its [action list](./action-items), or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitating-a-health-check). A guest is not a member of your organisation and does not appear on the Team page.
 
 A guest stays in for 24 hours after joining, or until the link expires if that is sooner. Someone who comes back by the link after their time has run out joins as a new guest, and the votes they cast before the reveal go, so they are never counted twice. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away and closes their screens, so both ask you to confirm first. **Archiving** the health check removes its guests too, and the link opens nothing until it is restored. Before the reveal their votes go with them, so that someone removed mid-vote cannot join again and vote twice. After it, their votes stay in the results, with nobody's name on them, so the results do not change.
 
@@ -146,10 +156,9 @@ Guests work the same on the self-hosted and the hosted service.
 
 Health checks belong to an organisation. Anyone in the organisation can open and take part in any of its health checks, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. Teams group health checks and decide which one is "last time", but do not limit who can see them. [Guests](#guests) can open only the one health check whose link they used.
 
-If someone deletes their account, their votes stay in the totals, and an action item they owned is left with no owner. [Data retention](./data-retention) can delete old health checks like any other meeting.
+If someone deletes their account, their votes stay in the totals, and an action item they owned is left with no owner; so is one they owned when they leave the team or the organisation. [Data retention](./data-retention) can delete old health checks like any other meeting, except that one with open action items keeps those, and its name and date.
 
 ## Not available yet
 
-- Sending action items to Jira or Linear.
 - A timer for each area.
 - Voting at a time of your own choosing, outside the live meeting.

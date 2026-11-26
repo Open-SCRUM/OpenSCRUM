@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  date,
   index,
   integer,
   pgTable,
@@ -11,6 +12,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
+import type { TrackerProvider } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
 import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { teams } from './team-schema.ts';
@@ -137,8 +139,21 @@ export const healthCheckActions = pgTable(
       .references(() => healthChecks.id, { onDelete: 'cascade' }),
     areaId: uuid('area_id').references(() => healthCheckAreas.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
+    /** Who owns it; see `retrospectiveActions`, which these columns match. */
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    /** When it was closed, done or dropped: null while it is open. */
     doneAt: timestamp('done_at', { withTimezone: true }),
+    /** When it was dropped rather than done. `doneAt` is set too. */
+    droppedAt: timestamp('dropped_at', { withTimezone: true }),
+    dueOn: date('due_on', { mode: 'string' }),
+    /** The due day the owner was last reminded of. */
+    remindedOn: date('reminded_on', { mode: 'string' }),
+    /** Sending to a tracker, as for `retrospectiveActions`. */
+    sendClaimedAt: timestamp('send_claimed_at', { withTimezone: true }),
+    sentProvider: text('sent_provider').$type<TrackerProvider>(),
+    sentIssueKey: text('sent_issue_key'),
+    sentIssueUrl: text('sent_issue_url'),
+    sendError: text('send_error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('health_check_actions_health_check_id_idx').on(table.healthCheckId)],

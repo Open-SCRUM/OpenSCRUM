@@ -7,6 +7,7 @@ import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { api, errorMessage } from '../../api.ts';
 import { InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
+import { actionListPath } from '../actions/TeamActions.tsx';
 import { MeetingMenu, TeamFilter, TeamPicker, useTeamLabel } from '../teams/TeamControls.tsx';
 import {
   startTeam,
@@ -96,6 +97,13 @@ export function HealthChecks() {
           </h2>
           <div className="flex items-center gap-4">
             <TeamFilter teams={teams} value={teamFilter.filter} onChange={teamFilter.change} />
+            {/* The action list of the team shown, or the first a person picks there. */}
+            <Link
+              to={actionListPath(teams.some((team) => team.id === teamFilter.filter) ? teamFilter.filter : null)}
+              className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {t('title', { ns: 'actions' })}
+            </Link>
             <Link
               to="/health-checks/history"
               className="text-sm text-muted-foreground underline-offset-2 hover:underline"

@@ -1,0 +1,60 @@
+{
+  "title": "Action items",
+  "description": "Everything your team agreed to do in its retrospectives, health checks and stand-ups. An item stays here, and in every meeting of the team, until it is done or dropped.",
+  "done": "Done: {{title}}",
+  "statusLabel": {
+    "open": "Open:",
+    "done": "Done:",
+    "dropped": "Dropped:"
+  },
+  "status": {
+    "open": "Open",
+    "done": "Done",
+    "dropped": "Dropped",
+    "all": "All"
+  },
+  "from": {
+    "retrospective": "From {{name}}",
+    "health-check": "From the health check {{name}}",
+    "standup": "From the stand-up {{name}}"
+  },
+  "due": "Due {{day}}",
+  "dueDate": "Due date",
+  "overdue": "Overdue",
+  "notSent": "Not sent: {{error}}",
+  "send": "Send to {{tracker}}",
+  "sendLabel": "Send “{{title}}” to {{tracker}}",
+  "opensIn": "{{key}} in {{tracker}}, opens in a new tab",
+  "sendAll": "Send all open to {{tracker}}",
+  "changeDestination": "Change where action items go in {{tracker}} (now {{destination}})",
+  "sentTo": "Sent to {{destination}}",
+  "destination": "{{project}}, {{issueType}}",
+  "remove": "Remove “{{title}}”",
+  "owner": "Owner",
+  "ownerOf": "Owner of “{{title}}”",
+  "noOwner": "No owner",
+  "dueOf": "Due date of “{{title}}”",
+  "drop": "Drop",
+  "dropLabel": "Drop “{{title}}”",
+  "reopen": "Reopen",
+  "reopenLabel": "Reopen “{{title}}”",
+  "allOfTheTeams": "All action items",
+  "teamOpen": "The team’s open action items",
+  "organisationOpen": "Open action items",
+  "teamOpenHint": "From earlier meetings. They stay until they are done or dropped.",
+  "filters": {
+    "team": "Team",
+    "noTeam": "Meetings without a team",
+    "owner": "Owner",
+    "anyone": "Anyone",
+    "me": "Me",
+    "status": "Status"
+  },
+  "none": "No open action items. Ones agreed in a retrospective, health check or stand-up appear here.",
+  "noneMatch": "No action items match.",
+  "notLoaded": "The action items could not be loaded. Try again.",
+  "reminders": {
+    "label": "Email me on the day my action items are due",
+    "hint": "Once for each day, listing the open items you own that are due then. This is just for you."
+  }
+}

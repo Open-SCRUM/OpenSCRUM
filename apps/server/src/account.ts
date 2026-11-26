@@ -1,10 +1,12 @@
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import { listActionItems } from './action-items.ts';
 import type { Auth } from './auth.ts';
 import { db } from './db/client.ts';
 import {
   accounts,
+  actionReminderOptOuts,
   capacityAvailability,
   capacityPlans,
   members,
@@ -15,7 +17,6 @@ import {
   refinementChecks,
   refinements,
   refinementStories,
-  retrospectiveActions,
   retrospectiveCards,
   retrospectives,
   retrospectiveVotes,
@@ -170,18 +171,32 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .innerJoin(organisations, eq(organisations.id, retrospectiveVotes.organizationId))
       .where(eq(retrospectiveVotes.userId, user.id))
       .orderBy(asc(retrospectives.createdAt));
-    const actionItems = await db
-      .select({
-        organisation: organisations.name,
-        retrospective: retrospectives.name,
-        title: retrospectiveActions.title,
-        doneAt: retrospectiveActions.doneAt,
-      })
-      .from(retrospectiveActions)
-      .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveActions.retrospectiveId))
-      .innerJoin(organisations, eq(organisations.id, retrospectiveActions.organizationId))
-      .where(eq(retrospectiveActions.ownerId, user.id))
-      .orderBy(asc(retrospectiveActions.createdAt));
+    // The action items they own, from every kind of meeting, as the team's action list has them.
+    const theirOrganisations = await db
+      .select({ organizationId: members.organizationId, name: organisations.name })
+      .from(members)
+      .innerJoin(organisations, eq(organisations.id, members.organizationId))
+      .where(eq(members.userId, user.id))
+      .orderBy(asc(members.createdAt));
+    const actionItems = (
+      await Promise.all(
+        theirOrganisations.map(async ({ organizationId, name }) =>
+          (await listActionItems({ organizationId, ownerId: user.id })).map((item) => ({
+            organisation: name,
+            meeting: item.meeting.name,
+            kind: item.kind,
+            title: item.title,
+            status: item.status,
+            dueOn: item.dueOn,
+          })),
+        ),
+      )
+    ).flat();
+    const actionRemindersOff = await db
+      .select({ organisation: organisations.name, since: actionReminderOptOuts.createdAt })
+      .from(actionReminderOptOuts)
+      .innerJoin(organisations, eq(organisations.id, actionReminderOptOuts.organizationId))
+      .where(eq(actionReminderOptOuts.userId, user.id));
 
     const standupUpdates = await db
       .select({
@@ -226,6 +241,7 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
         retrospectiveCards: retrospectiveCardsWritten,
         retrospectiveVotes: retrospectiveVotesCast,
         actionItems,
+        actionRemindersOff,
         standupUpdates,
         capacityDaysAway,
       },

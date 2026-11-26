@@ -11,7 +11,9 @@ import {
   type HealthCheckState,
   type HealthRating,
   type HealthTrend,
+  type MeetingActionsState,
   type MeetingGuestState,
+  type TrackerProvider,
 } from '@openscrum/shared';
 import { ArrowLeft, ArrowRight, Check, ClipboardList, Minus, TrendingDown, TrendingUp, X } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -19,17 +21,20 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { GuestLeave, GuestLink, GuestMark } from '@/components/GuestLink';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-socket';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ConfirmButton, ErrorMessage, Form } from '../../ui.tsx';
+import { ActionItemRow } from '../actions/ActionItemRow.tsx';
+import { NewItemFields } from '../actions/NewItemFields.tsx';
+import { RemoveButton, SendAll, SendControls } from '../actions/Sending.tsx';
+import { ActionListLink, TeamActions } from '../actions/TeamActions.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
+import { ChooseDestination } from '../retrospectives/ChooseDestination.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
 import { useReveal } from '../meeting/reveal.ts';
 import { Spread, Verdict, ratingChosenStyle, ratingStyle } from './HealthBits.tsx';
@@ -45,7 +50,7 @@ import { useHealthText } from './useHealthText.ts';
 function useHealthCheck(id: string) {
   const { t } = useTranslation('health-checks');
   const navigate = useNavigate();
-  return useLiveSocket<HealthCheckState & MeetingGuestState>(
+  return useLiveSocket<HealthCheckState & MeetingGuestState & MeetingActionsState>(
     `/ws/health-checks/${id}`,
     `/api/health-checks/${id}`,
     (event) => {
@@ -276,12 +281,13 @@ export function HealthCheck({
   const text = useHealthText();
   const id = useParams().id!;
   // A guest opens the health check at /guest/health-checks/:id, outside the
-  // app, where there is no organisation to list people from.
+  // app, where there is no organisation.
   const inGuestPage = useLocation().pathname.startsWith('/guest/');
   const organisation = useContext(OrganisationContext);
-  const members = organisation?.organisation.members ?? [];
   const { state, connected } = useHealthCheck(id);
   const [error, setError] = useState<string>();
+  // Choosing where in a tracker action items go; `then` is the send that was waiting for it.
+  const [choosing, setChoosing] = useState<{ provider: TrackerProvider; then?: () => void }>();
   const [showSummary, setShowSummary] = useState(false);
   // The area shown on a phone while voting; wider screens show them all.
   const [voteIndex, setVoteIndex] = useState(0);
@@ -333,10 +339,17 @@ export function HealthCheck({
 
   // An archived health check can be looked at but not changed until it is restored.
   const readOnly = state.archived;
-  // A guest rates the areas and writes the notes, and leaves the action
-  // items, the summary and the health check itself to the members.
+  // A guest rates the areas, writes the notes and adds action items, and
+  // leaves changing and sending the items, the team's other items, the
+  // summary and the health check itself to the members.
   const guest = state.viewerIsGuest;
   const actionsReadOnly = readOnly || guest;
+  /** Sends to a tracker, asking where first if nobody has chosen yet. */
+  const sendVia = (provider: TrackerProvider, path: string) => {
+    const go = () => send('POST', path, { provider });
+    if (state.sendTo.find((target) => target.provider === provider)?.destination) void go();
+    else setChoosing({ provider, then: go });
+  };
   const guestIds = new Set(state.guestIds);
   // Who the viewer is in the meeting: a guest by their guest id, a member by their user id.
   const viewerId = state.guestId ?? organisation?.user.id ?? '';
@@ -745,16 +758,22 @@ export function HealthCheck({
                     />
                   </section>
 
-                  {!actionsReadOnly && (
+                  {/* A guest adds items too, and leaves who owns them to the members. */}
+                  {!readOnly && (
                     <Form
                       key={`action-${current.id}`}
-                      className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+                      className={cn(
+                        'grid gap-3 sm:items-end',
+                        guest
+                          ? 'sm:grid-cols-[minmax(0,1fr)_auto]'
+                          : 'sm:grid-cols-[minmax(0,1fr)_12rem_10rem_auto]',
+                      )}
                       submitLabel={t('add')}
                       action={(values) =>
                         errorMessage(
                           api('POST', `${base}/areas/${current.id}/actions`, {
                             title: values.title,
-                            ownerId: values.ownerId || null,
+                            ...(!guest && { ownerId: values.ownerId || null, dueOn: values.dueOn || null }),
                           }),
                         )
                       }
@@ -769,17 +788,7 @@ export function HealthCheck({
                           placeholder={t('discuss.actionPlaceholder')}
                         />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="action-owner">{t('owner')}</Label>
-                        <NativeSelect id="action-owner" name="ownerId" className="w-full">
-                          <option value="">{t('noOwner')}</option>
-                          {members.map((member) => (
-                            <option key={member.userId} value={member.userId}>
-                              {member.user.name}
-                            </option>
-                          ))}
-                        </NativeSelect>
-                      </div>
+                      {!guest && <NewItemFields id="action" owners={state.actionOwners} />}
                     </Form>
                   )}
                 </div>
@@ -840,79 +849,68 @@ export function HealthCheck({
               </section>
 
               <section aria-labelledby="actions-heading" className="space-y-3">
-                <h2 id="actions-heading" className="font-semibold">
-                  {t('discuss.actions')}
-                </h2>
-                {state.actions.length === 0 ? (
+                <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                  <h2 id="actions-heading" className="font-semibold">
+                    {t('discuss.actions')}
+                  </h2>
+                  {/* The team's whole list is the members'. */}
+                  {!guest && <ActionListLink teamId={state.teamId} />}
+                </div>
+                {state.actionItems.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{t('discuss.noActions')}</p>
                 ) : (
-                  <ul className="space-y-3">
-                    {state.actions.map((item) => (
-                      <li key={item.id} className="space-y-2 rounded-lg border bg-card p-3">
-                        <div className="flex items-start gap-2">
-                          <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-sm">
-                            {actionsReadOnly ? (
-                              <Check
-                                aria-hidden
-                                className={cn('mt-0.5 size-4 shrink-0', !item.done && 'invisible')}
-                              />
-                            ) : (
-                              <Checkbox
-                                className="mt-0.5"
-                                checked={item.done}
-                                onCheckedChange={(done) =>
-                                  send('POST', `actions/${item.id}/done`, { done: done === true })
-                                }
-                              />
-                            )}
-                            <span className={cn('wrap-anywhere', item.done && 'text-muted-foreground line-through')}>
-                              {actionsReadOnly && <span className="sr-only">{item.done ? t('done') : t('notDone')} </span>}
-                              {item.title}
-                            </span>
-                          </label>
-                          {!actionsReadOnly && (
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={t('discuss.removeAction', { title: item.title })}
-                              onClick={() => send('DELETE', `actions/${item.id}`)}
-                            >
-                              <X />
-                            </Button>
-                          )}
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          {shownAreaName(item.areaId)}
-                          {actionsReadOnly && item.owner && ` · ${item.owner.name}`}
-                        </p>
+                  <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                    {state.actionItems.map((item) => (
+                      <ActionItemRow
+                        key={item.id}
+                        item={item}
+                        owners={state.actionOwners}
+                        canChange={!actionsReadOnly}
+                        detail={shownAreaName(state.actions.find((entry) => entry.id === item.id)?.areaId ?? null)}
+                        onError={setError}
+                      >
                         {!actionsReadOnly && (
-                          <NativeSelect
-                            size="sm"
-                            className="w-full"
-                            aria-label={t('ownerOf', { title: item.title })}
-                            value={item.owner?.userId ?? ''}
-                            onChange={(event) =>
-                              send('POST', `actions/${item.id}/owner`, {
-                                ownerId: event.target.value || null,
-                              })
-                            }
-                          >
-                            <option value="">{t('noOwner')}</option>
-                            {members.map((member) => (
-                              <option key={member.userId} value={member.userId}>
-                                {member.user.name}
-                              </option>
-                            ))}
-                          </NativeSelect>
+                          <>
+                            <SendControls
+                              item={item}
+                              sendTo={state.sendTo}
+                              onSend={(provider) => sendVia(provider, `actions/${item.id}/send`)}
+                            />
+                            <RemoveButton title={item.title} onRemove={() => send('DELETE', `actions/${item.id}`)} />
+                          </>
                         )}
-                      </li>
+                        {actionsReadOnly && item.sent && <SendControls item={item} sendTo={[]} onSend={() => {}} />}
+                      </ActionItemRow>
                     ))}
                   </ul>
                 )}
+                {!actionsReadOnly && (
+                  <SendAll
+                    sendTo={state.sendTo}
+                    items={state.actionItems}
+                    onSendAll={(provider) => sendVia(provider, 'send-all')}
+                    onChangeDestination={(provider) => setChoosing({ provider })}
+                  />
+                )}
               </section>
+
+              {/* Everything the team still has to do, from its other meetings. */}
+              <TeamActions state={state} canChange={!actionsReadOnly} onError={setError} />
             </div>
           </div>
         ))}
+      {/* Where action items go is the organisation's choice, the same as for retrospectives. */}
+      {choosing && state.sendTo.find((target) => target.provider === choosing.provider) && (
+        <ChooseDestination
+          target={state.sendTo.find((target) => target.provider === choosing.provider)!}
+          base={base}
+          onClose={() => setChoosing(undefined)}
+          onChosen={() => {
+            setChoosing(undefined);
+            choosing.then?.();
+          }}
+        />
+      )}
     </div>
   );
 }

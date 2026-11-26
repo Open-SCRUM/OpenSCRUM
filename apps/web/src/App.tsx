@@ -5,6 +5,7 @@ import { AppShell } from './components/AppShell.tsx';
 import { SourceFooter } from './components/SourceLink.tsx';
 import { isLocale, setLocale } from './i18n/index.ts';
 import { Account } from './pages/Account.tsx';
+import { Actions } from './pages/actions/Actions.tsx';
 import { Capacity } from './pages/capacity/Capacity.tsx';
 import { Guest, GuestSession } from './pages/Guest.tsx';
 import { ForgotPassword } from './pages/ForgotPassword.tsx';
@@ -89,6 +90,7 @@ export function App() {
         <Route path="/" element={<Home />} />
         <Route path="/team" element={<Team />} />
         <Route path="/team/:id/settings" element={<TeamSettings />} />
+        <Route path="/actions" element={<Actions />} />
         <Route path="/account" element={<Account />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/instance" element={<InstanceSettings />} />

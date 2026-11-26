@@ -1,6 +1,7 @@
 import {
   boolean,
   check,
+  date,
   index,
   jsonb,
   integer,
@@ -159,8 +160,22 @@ export const retrospectiveActions = pgTable(
     organizationId: organizationId(),
     retrospectiveId: retrospectiveId(),
     title: text('title').notNull(),
+    /**
+     * Who owns it. Cleared when they leave the team or the organisation (see
+     * the migration's triggers), or delete their account; the item stays.
+     */
     ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * When it was closed, done or dropped: null while it is open and on the
+     * team's action list (see action-items.ts).
+     */
     doneAt: timestamp('done_at', { withTimezone: true }),
+    /** When it was dropped rather than done. `doneAt` is set too. */
+    droppedAt: timestamp('dropped_at', { withTimezone: true }),
+    /** The day it is due, if it has one. */
+    dueOn: date('due_on', { mode: 'string' }),
+    /** The due day the owner was last reminded of, so that each reminder goes once. */
+    remindedOn: date('reminded_on', { mode: 'string' }),
     /**
      * Sending to a tracker: the row is claimed first (`sendClaimedAt`), so two
      * requests at once create one issue, and the issue is recorded once it

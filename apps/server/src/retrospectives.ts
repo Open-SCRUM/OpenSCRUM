@@ -1,5 +1,4 @@
 import {
-  actionDestinationSchema,
   addRetroActionSchema,
   addRetroCardSchema,
   asyncFinishedSchema,
@@ -21,20 +20,36 @@ import {
   retroVoteSchema,
   SESSION_DELETED_CLOSE_CODE,
   sendRetroActionSchema,
-  TRACKERS,
   trackerNames,
   titleRetroGroupSchema,
   type AsyncMeetingState,
   type AsyncRetrospectiveState,
+  type MeetingActionsState,
   type MeetingGuestState,
   type RetroAction,
   type RetroColumn,
   type RetroPhase,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notInArray, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import {
+  changeActionItem,
+  chooseActionDestination,
+  chooseDestinationSchema,
+  findActionItem,
+  listActionItems,
+  meetingActions,
+  publishActionChange,
+  requireOwner,
+  sendActionItem,
+  sendOpenActionItems,
+  sendTarget,
+  teamActionsChannel,
+  trackerProviderOf,
+  writableTracker,
+} from './action-items.ts';
 import {
   announceReveal,
   endTimeFrom,
@@ -72,26 +87,20 @@ import {
   retrospectiveGroups,
   retrospectives,
   retrospectiveVotes,
-  trackerConnections,
   users,
 } from './db/schema.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
-import { actionTargets, actionTracker, usingTracker } from './trackers/index.ts';
-import { TrackerError } from './trackers/tracker.ts';
+import { actionTargets, usingTracker } from './trackers/index.ts';
 
 type Retrospective = typeof retrospectives.$inferSelect;
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success;
 
-/**
- * How long a claim on an action item holds while it is being sent. A request
- * that dies without finishing leaves its claim behind; after this long the
- * item can be sent again. It is well over what the slowest send can take.
- */
-const CLAIM_MINUTES = 5;
+/** A new action item, which can be given a due day as it is added. */
+const addActionSchema = addRetroActionSchema.extend({ dueOn: z.iso.date().nullable().optional() });
 
 const isAdmin = (role: string) => role === 'owner' || role === 'admin';
 
@@ -419,13 +428,13 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
     /**
      * What the viewer is allowed to see of the retrospective right now. A
      * guest sees what a member does of this one retrospective, and nothing
-     * from outside it: not the action items of the one before, nor where
-     * action items can be sent.
+     * from outside it: not the team's other action items, nor where action
+     * items can be sent, nor who in the organisation can own them.
      */
     async function loadState(
       viewer: Viewer,
       id: string,
-    ): Promise<(AsyncRetrospectiveState & MeetingGuestState) | undefined> {
+    ): Promise<(AsyncRetrospectiveState & MeetingGuestState & MeetingActionsState) | undefined> {
       const found = await findRetrospectiveFor(viewer, id);
       if (!found) return undefined;
       const { retrospective, role } = found;
@@ -517,6 +526,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         totals: phase === 'discuss' ? totals : null,
         actions: actions.filter((entry) => entry.retrospectiveId === retrospective.id).map((entry) => entry.action),
         sendTo: guest ? [] : await actionTargets(organizationId, retrospective.teamId),
+        // Kept for those who read it; the team's open items (`teamActions`) include these.
         previous: previous
           ? {
               name: previous.name,
@@ -525,6 +535,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
                 .map((entry) => entry.action),
             }
           : null,
+        ...(await meetingActions('retrospective', retrospective, guest)),
         ...(await guestStateOf(
           'retrospective',
           retrospective,
@@ -733,11 +744,12 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
     });
 
     // Anyone who can rename a retrospective can move it to another team, or to the whole organisation.
+    // Its action items move to the other team's list with it.
     action('POST', '/team', meetingTeamSchema, async ({ retrospective, body }) => {
-      await db
-        .update(retrospectives)
-        .set({ teamId: await chosenTeam(retrospective.organizationId, body) })
-        .where(eq(retrospectives.id, retrospective.id));
+      const teamId = await chosenTeam(retrospective.organizationId, body);
+      await db.update(retrospectives).set({ teamId }).where(eq(retrospectives.id, retrospective.id));
+      pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
+      pubsub.publish(teamActionsChannel(retrospective.organizationId, teamId), 'changed');
     });
 
     // The facilitator or an owner or admin can turn facilitation on or off.
@@ -812,6 +824,8 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       }
       await db.delete(retrospectives).where(eq(retrospectives.id, retrospective.id));
       pubsub.publish(channelFor(organizationId, retrospective.id), 'deleted');
+      // Its action items are gone from the team's list too.
+      pubsub.publish(teamActionsChannel(organizationId, retrospective.teamId), 'changed');
       return reply.code(204).send();
     });
 
@@ -1203,55 +1217,49 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       { guestsAllowed: true },
     );
 
-    action('POST', '/actions', addRetroActionSchema, async ({ retrospective, body }) => {
-      requirePhase(retrospective, 'discuss');
-      if (body.ownerId) {
-        const [owner] = await db
-          .select({ id: members.id })
-          .from(members)
-          .where(
-            and(
-              eq(members.organizationId, retrospective.organizationId),
-              eq(members.userId, body.ownerId),
-            ),
-          );
-        if (!owner) fail(400, 'The owner must be someone in the organisation.');
-      }
-      const [created] = await db
-        .insert(retrospectiveActions)
-        .values({
-          organizationId: retrospective.organizationId,
-          retrospectiveId: retrospective.id,
-          title: body.title,
-          ownerId: body.ownerId ?? null,
-        })
-        .returning({ id: retrospectiveActions.id });
-      await emit(retrospective.organizationId, 'action_item.created', () =>
-        actionItemPayload(retrospective.organizationId, 'retrospective', created!.id),
-      );
-    });
+    // Anyone in the meeting can add an action item, a guest too. An item a
+    // guest adds has no owner: owners are the team's members, whom a guest
+    // does not see. The item goes on the team's action list.
+    action(
+      'POST',
+      '/actions',
+      addActionSchema,
+      async ({ retrospective, body, guest }) => {
+        requirePhase(retrospective, 'discuss');
+        if (body.ownerId) {
+          if (guest) fail(403, 'Only members can choose who owns an action item.');
+          await requireOwner(retrospective.organizationId, retrospective.teamId, body.ownerId);
+        }
+        const [created] = await db
+          .insert(retrospectiveActions)
+          .values({
+            organizationId: retrospective.organizationId,
+            retrospectiveId: retrospective.id,
+            title: body.title,
+            ownerId: body.ownerId ?? null,
+            dueOn: body.dueOn ?? null,
+          })
+          .returning({ id: retrospectiveActions.id });
+        pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
+        await emit(retrospective.organizationId, 'action_item.created', () =>
+          actionItemPayload(retrospective.organizationId, 'retrospective', created!.id),
+        );
+      },
+      { guestsAllowed: true },
+    );
 
     /**
-     * An action item of this retrospective or of the one before it, whose open
-     * items this one shows, so that they can be ticked off from here.
+     * An action item of this retrospective, or with `teamWide` an open one of
+     * another retrospective on the same team's list, which this one shows so
+     * that it can be ticked off and sent from here.
      */
-    async function actionIn(retrospective: Retrospective, actionId: string) {
-      if (!isUuid(actionId)) fail(404, 'Action item not found.');
-      const previous = await previousOf(retrospective);
-      const [found] = await db
-        .select({ id: retrospectiveActions.id })
-        .from(retrospectiveActions)
-        .where(
-          and(
-            eq(retrospectiveActions.id, actionId),
-            eq(retrospectiveActions.organizationId, retrospective.organizationId),
-            inArray(
-              retrospectiveActions.retrospectiveId,
-              previous ? [retrospective.id, previous.id] : [retrospective.id],
-            ),
-          ),
-        );
-      return found ?? fail(404, 'Action item not found.');
+    async function actionIn(retrospective: Retrospective, actionId: string, { teamWide = false } = {}) {
+      const item = await findActionItem(retrospective.organizationId, 'retrospective', actionId);
+      const reachable =
+        item &&
+        (item.meeting.id === retrospective.id ||
+          (teamWide && item.status === 'open' && item.teamId === retrospective.teamId));
+      return reachable ? item : fail(404, 'Action item not found.');
     }
 
     action(
@@ -1259,48 +1267,22 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       '/actions/:itemId/done',
       markRetroActionSchema,
       async ({ retrospective, body, itemId }) => {
-        const found = await actionIn(retrospective, itemId);
-        await db
-          .update(retrospectiveActions)
-          .set({ doneAt: body.done ? new Date() : null })
-          .where(eq(retrospectiveActions.id, found.id));
+        const item = await actionIn(retrospective, itemId, { teamWide: true });
+        await changeActionItem(item, { status: body.done ? 'done' : 'open' });
+        publishActionChange(pubsub, item);
       },
     );
 
     action('DELETE', '/actions/:itemId', nothing, async ({ retrospective, itemId }) => {
-      const found = await actionIn(retrospective, itemId);
-      await db.delete(retrospectiveActions).where(eq(retrospectiveActions.id, found.id));
+      const item = await actionIn(retrospective, itemId);
+      await db.delete(retrospectiveActions).where(eq(retrospectiveActions.id, item.id));
+      publishActionChange(pubsub, item);
     });
 
-    const providerOf = (value: string): TrackerProvider =>
-      TRACKERS.find((provider) => provider === value) ?? fail(404, 'Unknown tracker.');
-
-    /** The connection to create issues through, if the organisation has one with write access. */
-    async function writableTracker(
-      organizationId: string,
-      provider: TrackerProvider,
-      teamId: string | null = null,
-    ) {
-      return (
-        (await actionTracker(organizationId, provider, teamId)) ??
-        fail(404, `${trackerNames[provider]} is not connected with access to create issues.`)
-      );
-    }
-
-    /** The connection to send action items through, and where they go, or why they cannot be sent. */
-    async function sendTarget(
-      organizationId: string,
-      provider: TrackerProvider,
-      teamId: string | null,
-    ) {
-      const found = await writableTracker(organizationId, provider, teamId);
-      if (!found.destination) fail(409, `Choose where in ${trackerNames[provider]} action items go first.`);
-      return { tracker: found.tracker, destination: found.destination };
-    }
-
-    // The places action items can go: Jira projects or Linear teams.
+    // The places action items can go: Jira projects or Linear teams. Health
+    // checks' items go to the same places, so their pages ask here too.
     app.get<{ Params: { provider: string } }>('/api/retrospectives/send/:provider/projects', async (request) => {
-      const provider = providerOf(request.params.provider);
+      const provider = trackerProviderOf(request.params.provider);
       const found = await writableTracker(request.org!.organizationId, provider);
       return usingTracker(provider, () => found.tracker.listProjects());
     });
@@ -1309,138 +1291,36 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
     app.get<{ Params: { provider: string; projectId: string } }>(
       '/api/retrospectives/send/:provider/projects/:projectId/issue-types',
       async (request) => {
-        const provider = providerOf(request.params.provider);
+        const provider = trackerProviderOf(request.params.provider);
         const found = await writableTracker(request.org!.organizationId, provider);
         return usingTracker(provider, () => found.tracker.listIssueTypes(request.params.projectId));
       },
     );
 
     // Chooses where an organisation's action items go in a tracker, for everyone to use from now on.
-    action(
-      'POST',
-      '/send-destination',
-      z.object({ provider: sendRetroActionSchema.shape.provider, destination: actionDestinationSchema }),
-      async ({ retrospective, body }) => {
-        await writableTracker(retrospective.organizationId, body.provider);
-        if (body.provider === 'jira' && !body.destination.issueTypeId) {
-          fail(400, 'Choose which type of issue to create in Jira.');
-        }
-        const { projectId, projectName, issueTypeId, issueTypeName } = body.destination;
-        await db
-          .update(trackerConnections)
-          .set({
-            actionDestination:
-              body.provider === 'jira'
-                ? { projectId, projectName, issueTypeId, issueTypeName }
-                : { projectId, projectName },
-          })
-          .where(
-            and(
-              eq(trackerConnections.organizationId, retrospective.organizationId),
-              eq(trackerConnections.provider, body.provider),
-            ),
-          );
-      },
-    );
+    action('POST', '/send-destination', chooseDestinationSchema, async ({ retrospective, body }) => {
+      await chooseActionDestination(retrospective.organizationId, body);
+    });
 
-    /**
-     * Creates the issue for one action item. The item is claimed first, with a
-     * single update that only one request can win, so two requests at once
-     * create one issue; the other finds it claimed (or sent) and does nothing.
-     * The tracker's answer is kept on the item: the issue, or what went wrong.
-     */
-    async function sendActionItem(
-      organizationId: string,
-      actionId: string,
-      provider: TrackerProvider,
-      { tracker, destination }: Awaited<ReturnType<typeof sendTarget>>,
-    ) {
-      const claimedBefore = new Date(Date.now() - CLAIM_MINUTES * 60_000);
-      const [claimed] = await db
-        .update(retrospectiveActions)
-        .set({ sendClaimedAt: new Date(), sendError: null })
-        .where(
-          and(
-            eq(retrospectiveActions.id, actionId),
-            eq(retrospectiveActions.organizationId, organizationId),
-            isNull(retrospectiveActions.sentIssueKey),
-            or(
-              isNull(retrospectiveActions.sendClaimedAt),
-              lt(retrospectiveActions.sendClaimedAt, claimedBefore),
-            ),
-          ),
-        )
-        .returning();
-      if (!claimed) return;
-
-      const release = (error: string) =>
-        db
-          .update(retrospectiveActions)
-          .set({ sendClaimedAt: null, sendError: error })
-          .where(eq(retrospectiveActions.id, claimed.id));
-      try {
-        const [owner] = claimed.ownerId
-          ? await db.select({ email: users.email }).from(users).where(eq(users.id, claimed.ownerId))
-          : [];
-        const [source] = await db
-          .select({ name: retrospectives.name })
-          .from(retrospectives)
-          .where(eq(retrospectives.id, claimed.retrospectiveId));
-        const issue = await tracker.createIssue({
-          projectId: destination.projectId,
-          issueTypeId: destination.issueTypeId,
-          title: claimed.title,
-          retrospective: {
-            name: source?.name ?? 'Retrospective',
-            url: new URL(`/retrospectives/${claimed.retrospectiveId}`, config.PUBLIC_URL).href,
-          },
-          assigneeEmail: owner?.email ?? null,
-        });
-        await db
-          .update(retrospectiveActions)
-          .set({ sentProvider: provider, sentIssueKey: issue.key, sentIssueUrl: issue.url, sendError: null })
-          .where(eq(retrospectiveActions.id, claimed.id));
-      } catch (error) {
-        if (error instanceof TrackerError) {
-          // Whatever the tracker said is shown on the action item.
-          await release(error.message);
-          return;
-        }
-        await release('Could not send this action item. Try again.');
-        throw error;
-      }
-    }
-
-    // Sends one action item to a tracker as an issue.
+    // Sends one action item to a tracker as an issue: one of this
+    // retrospective's, or another open one of the team's retrospectives.
     action(
       'POST',
       '/actions/:itemId/send',
       sendRetroActionSchema,
       async ({ retrospective, body, itemId }) => {
-        const found = await actionIn(retrospective, itemId);
+        const item = await actionIn(retrospective, itemId, { teamWide: true });
         const target = await sendTarget(retrospective.organizationId, body.provider, retrospective.teamId);
-        await sendActionItem(retrospective.organizationId, found.id, body.provider, target);
+        await sendActionItem('retrospective', retrospective.organizationId, item.id, body.provider, target);
+        publishActionChange(pubsub, item);
       },
     );
 
     // Sends every open action item of this retrospective that has not been sent.
     action('POST', '/send-all', sendRetroActionSchema, async ({ retrospective, body }) => {
       const target = await sendTarget(retrospective.organizationId, body.provider, retrospective.teamId);
-      const open = await db
-        .select({ id: retrospectiveActions.id })
-        .from(retrospectiveActions)
-        .where(
-          and(
-            eq(retrospectiveActions.retrospectiveId, retrospective.id),
-            eq(retrospectiveActions.organizationId, retrospective.organizationId),
-            isNull(retrospectiveActions.doneAt),
-            isNull(retrospectiveActions.sentIssueKey),
-          ),
-        )
-        .orderBy(asc(retrospectiveActions.createdAt), asc(retrospectiveActions.id));
-      for (const item of open) {
-        await sendActionItem(retrospective.organizationId, item.id, body.provider, target);
-      }
+      await sendOpenActionItems('retrospective', retrospective, body.provider, target);
+      pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
     });
 
     /**
@@ -1480,12 +1360,15 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .from(retrospectiveVotes)
         .where(eq(retrospectiveVotes.retrospectiveId, retrospective.id));
       for (const vote of votes) totals[vote.targetId] = (totals[vote.targetId] ?? 0) + vote.count;
-      const actions = (await actionsOf(retrospective.id)).map(({ action }) => ({
-        title: action.title,
-        owner: action.owner?.name ?? null,
-        done: action.done,
-        sent: action.sent,
-      }));
+      // A dropped item is no longer something the team agreed to do, so it is left out.
+      const actions = (await listActionItems({ organizationId, meetingId: retrospective.id }, ['retrospective']))
+        .filter((item) => item.status !== 'dropped')
+        .map((item) => ({
+          title: item.title,
+          owner: item.owner?.name ?? null,
+          done: item.status === 'done',
+          sent: item.sent,
+        }));
       const input: RetroSummaryInput = {
         name: retrospective.name,
         columns: retrospective.columns,
@@ -1562,6 +1445,19 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         // Ping the connection so one that silently died is dropped from presence.
         keepAlive(socket);
         const unsubscribe = pubsub.subscribe(channel, sendState);
+        // A member also sees the team's open action items, which change from its other meetings and its list.
+        let unsubscribeTeam = () => {};
+        if (viewer.guestOf === null) {
+          void db
+            .select({ teamId: retrospectives.teamId })
+            .from(retrospectives)
+            .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)))
+            .then(([found]) => {
+              if (found && socket.readyState === socket.OPEN) {
+                unsubscribeTeam = pubsub.subscribe(teamActionsChannel(organizationId, found.teamId), sendState);
+              }
+            }, () => {});
+        }
         const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
         // A guest's time is up when their identity expires, even if nothing is sent.
         const expiry = request.meetingGuest
@@ -1573,6 +1469,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         socket.on('close', () => {
           clearTimeout(expiry);
           unsubscribe();
+          unsubscribeTeam();
           leave();
           presenceChanged(pubsub, channel);
         });
