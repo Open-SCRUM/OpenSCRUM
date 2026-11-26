@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
-import { SummaryActions } from '../meeting/SummaryActions.tsx';
+import { SummaryExport } from '../../components/SummaryExport.tsx';
 
 /**
- * The record of a retrospective, ready to copy as text or download as
- * Markdown. `version` changes whenever the retrospective does, so the summary
+ * The record of a retrospective, ready to copy as text, download as Markdown
+ * or PDF, or publish to Confluence. `version` changes whenever the retrospective does, so the summary
  * stays current. It never says who wrote a card.
  */
 export function RetrospectiveSummary({ id, version }: { id: string; version: string }) {
@@ -31,11 +31,7 @@ export function RetrospectiveSummary({ id, version }: { id: string; version: str
         <h2 id="summary-heading" className="font-semibold">
           {t('summary.title')}
         </h2>
-        <SummaryActions
-          text={text}
-          csvPath={`${base}/summary.md`}
-          downloadLabel={t('summary.download')}
-        />
+        <SummaryExport base={base} text={text} markdown={`${base}/summary.md`} />
       </div>
       <pre className="max-h-96 overflow-auto rounded-lg border bg-muted/40 p-4 font-sans text-sm whitespace-pre-wrap wrap-anywhere">
         {text}

@@ -420,8 +420,23 @@ export async function loadSummary(
   );
   const path = MEETING_PATHS[type].replace(':id', encodeURIComponent(id));
   const query = type === 'standup' && day ? `?${new URLSearchParams({ day })}` : '';
-  const response = await app.inject({ method: 'GET', url: `${path}/summary${query}`, headers });
-  const body = response.json() as { name?: string; text?: string; day?: string; message?: string; error?: string; code?: string };
+  // From the asker's address, so that the limits per address count it as theirs
+  // rather than as this server's own, which everyone's would then share.
+  const response = await app.inject({
+    method: 'GET',
+    url: `${path}/summary${query}`,
+    headers,
+    remoteAddress: request.ip,
+  });
+  const body = response.json() as {
+    name?: string;
+    text?: string;
+    day?: string;
+    // An error: Fastify's own, or `fail`'s with its code.
+    message?: string;
+    error?: string;
+    code?: string;
+  };
   if (response.statusCode !== 200) {
     const message = body.message ?? body.error ?? 'The summary could not be read.';
     throw Object.assign(new Error(message), { statusCode: response.statusCode }, body.code && { code: body.code });
@@ -445,7 +460,16 @@ export async function loadSummary(
     { team: meeting.team, date: heldAt, participants: await participantsOf(type, id, dayId) },
     locale,
   );
-  return { title, details, sections, name: body.name ?? title, locale, teamId: meeting.teamId, day: standupDay, heldAt };
+  return {
+    title,
+    details,
+    sections,
+    name: body.name ?? title,
+    locale,
+    teamId: meeting.teamId,
+    day: standupDay,
+    heldAt,
+  };
 }
 
 /** A file name made of a meeting's name with anything odd taken out, as the other exports' are. */

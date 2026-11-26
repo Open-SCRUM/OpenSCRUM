@@ -127,16 +127,16 @@ const document = (extra: Partial<SummaryDocument> = {}): SummaryDocument => ({
 
 describe('the PDF of a summary', () => {
   test('is a PDF with the title, the details and each section, in the font that has the accents', async () => {
-    const [page, ...others] = readPdf(await summaryPdf({ ...document(), locale: 'en-GB' }));
+    const [page = '', ...others] = readPdf(await summaryPdf({ ...document(), locale: 'en-GB' }));
     assert.equal(others.length, 0);
-    const lines = page!.split('\n');
+    const lines = page.split('\n');
     assert.equal(lines[0], 'Größe – Sprint 12 retrospective');
-    assert.ok(page!.includes('Team: Web'), page);
-    assert.ok(page!.includes('3 participants'), page);
+    assert.ok(page.includes('Team: Web'), page);
+    assert.ok(page.includes('3 participants'), page);
     for (const text of ['Went well', 'Pairing helped (1 vote)', 'Builds were slow', 'Action items', 'Speed up CI (open, Zoë)']) {
       assert.ok(lines.some((line) => line.includes(text)), `${text} in\n${page}`);
     }
-    assert.ok(!page!.includes('?'), 'every character has a glyph');
+    assert.ok(!page.includes('?'), 'every character has a glyph');
     assert.ok(lines.at(-1)!.endsWith('Page 1 of 1'), page);
   });
 
@@ -232,12 +232,12 @@ describe('the PDF of every kind of meeting', () => {
       assert.equal(response.headers['content-type'], 'application/pdf');
       assert.match(String(response.headers['content-disposition']), /^attachment; filename=".+\.pdf"/);
       const pages = readPdf(response.rawPayload);
-      const [first = ''] = pages[0]!.split('\n');
+      const page = pages[0] ?? '';
+      const [first = ''] = page.split('\n');
       assert.ok(first.startsWith(title), `${first} starts with ${title}`);
-      assert.ok(pages[0]!.includes('Team: Web'), pages[0]);
-      assert.ok(pages[0]!.includes('2 participants'), pages[0]);
-      const year = String(new Date().getFullYear());
-      assert.ok(pages[0]!.includes(year), pages[0]);
+      assert.ok(page.includes('Team: Web'), page);
+      assert.ok(page.includes('2 participants'), page);
+      assert.ok(page.includes(String(new Date().getFullYear())), page);
       assert.ok(pages.at(-1)!.endsWith(`Page ${pages.length} of ${pages.length}`));
     });
   }

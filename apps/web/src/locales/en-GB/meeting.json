@@ -136,6 +136,28 @@
     "copyPrompt": "Copy this summary:",
     "copied": "Copied",
     "copy": "Copy as text",
-    "downloadCsv": "Download CSV"
+    "downloadCsv": "Download CSV",
+    "export": "Export",
+    "downloadMarkdown": "Download Markdown",
+    "downloadPdf": "Download PDF",
+    "confluence": {
+      "publish": "Publish to Confluence",
+      "again": "Update in Confluence",
+      "reconnect": "Connect Jira again to publish to Confluence",
+      "reconnectNote": "Atlassian asks you to agree to OpenSCRUM changing Jira issues and Confluence pages. You come back to Settings.",
+      "title": "Publish to Confluence",
+      "choose": "The summary becomes a page in Confluence. Publishing it again later updates that page.",
+      "update": "This summary is already a page in Confluence. Publishing again updates it with the summary as it is now.",
+      "done": "Published. Publishing again later updates the same page.",
+      "space": "Space",
+      "parent": "Under the page",
+      "top": "None: at the top of the space",
+      "loading": "Loading…",
+      "noSpaces": "The account Jira was connected with cannot add pages to any space.",
+      "open": "Open in Confluence",
+      "submit": "Publish",
+      "submitAgain": "Update page",
+      "publishing": "Publishing…"
+    }
   }
 }

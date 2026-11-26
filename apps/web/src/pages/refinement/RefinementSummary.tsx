@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { api } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
-import { SummaryActions } from '../meeting/SummaryActions.tsx';
+import { SummaryExport } from '../../components/SummaryExport.tsx';
 
 /** What the server sends for a meeting's summary. */
 type Summary = {
@@ -24,8 +24,8 @@ type Summary = {
 
 /**
  * The record of a meeting: each story with its outcome, notes, acceptance
- * criteria and any stories it was split into, ready to copy as text or
- * download as CSV. `version` changes whenever the meeting does, so the summary
+ * criteria and any stories it was split into, ready to copy as text, download
+ * as CSV or PDF, or publish to Confluence. `version` changes whenever the meeting does, so the summary
  * stays current.
  */
 export function RefinementSummary({ id, version }: { id: string; version: string }) {
@@ -47,7 +47,7 @@ export function RefinementSummary({ id, version }: { id: string; version: string
         <h2 id="summary-heading" className="text-xl font-semibold">
           {t('summary.title')}
         </h2>
-        <SummaryActions text={summary.text} csvPath={`${base}/summary.csv`} />
+        <SummaryExport base={base} text={summary.text} csv={`${base}/summary.csv`} />
       </div>
 
       {summary.rows.length === 0 ? (

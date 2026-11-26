@@ -114,8 +114,10 @@ const FILE_SUFFIX: Record<MeetingType, string> = {
  * The Content-Disposition of a download: the name as it is for browsers that
  * read `filename*`, and with only ASCII letters for those that do not.
  */
-export const attachment = (name: string) =>
-  `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_').replaceAll('"', '')}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+export const attachment = (name: string) => {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replaceAll('"', '');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+};
 
 /** `GET …/summary.pdf` for every kind of meeting, beside its other exports. A stand-up's takes `?day=`. */
 export const pdfRoutes: FastifyPluginAsync = async (app) => {

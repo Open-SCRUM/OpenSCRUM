@@ -225,6 +225,8 @@ If people in other Linear workspaces than your own need to connect, make the app
 1. In the [Atlassian developer console](https://developer.atlassian.com/console/myapps/), choose **Create**, then **OAuth 2.0 integration**.
 2. Under **Authorization**, add **OAuth 2.0 (3LO)** and enter the Jira redirect address above as the **Callback URL**.
 3. Under **Permissions**, add **Jira API** and configure the classic scope **View Jira issue data** (`read:jira-work`). OpenSCRUM also asks for `offline_access`, which needs nothing configuring, so that the connection can stay signed in.
+   - For connections with write access ([sending estimates](/features/issue-trackers#sending-agreed-estimates) and action items), also configure `write:jira-work` and `read:jira-user`.
+   - For [publishing summaries to Confluence](/features/issue-trackers#confluence), which comes with write access, add **Confluence API** and configure the granular scopes `read:space:confluence`, `read:page:confluence` and `write:page:confluence`. Atlassian refuses to connect when OpenSCRUM asks for a scope the app does not have, so add them before anyone connects with write access. Connections made before the scopes were added have to be [connected again](/features/issue-trackers#confluence-reconnect) to publish.
 4. Under **Settings**, copy the **Client ID** into `JIRA_CLIENT_ID` and the **Secret** into `JIRA_CLIENT_SECRET`.
 5. Under **Distribution**, set the app to be shared if people outside your own Atlassian organisation need to grant it.
 

@@ -134,7 +134,11 @@ function clientFor(access: ConfluenceAccess) {
   const transport = { fetch: (url: string, init: RequestInit) => fetch(url, { ...init, redirect: 'error' }) };
   return 'cloudId' in access
     ? createClient({ auth: { type: 'oauth2', accessToken: access.accessToken, cloudId: access.cloudId }, ...transport })
-    : createClient({ host: access.siteUrl, auth: { type: 'basic', email: access.email, apiToken: access.token }, ...transport });
+    : createClient({
+        host: access.siteUrl,
+        auth: { type: 'basic', email: access.email, apiToken: access.token },
+        ...transport,
+      });
 }
 type Client = ReturnType<typeof clientFor>;
 
@@ -401,16 +405,27 @@ async function publish(
     const row = {
       site: access.site,
       pageId: String(page.id),
-      spaceId: String(page.spaceId ?? target.spaceId),
+      spaceId: String(page.spaceId ?? existing?.spaceId ?? target.spaceId),
       url,
       publishedBy: where.userId,
       publishedAt: new Date(),
     };
     await tx
       .insert(confluencePages)
-      .values({ organizationId: where.organizationId, meetingType: where.type, meetingId: where.meetingId, day: summary.day, ...row })
+      .values({
+        organizationId: where.organizationId,
+        meetingType: where.type,
+        meetingId: where.meetingId,
+        day: summary.day,
+        ...row,
+      })
       .onConflictDoUpdate({
-        target: [confluencePages.organizationId, confluencePages.meetingType, confluencePages.meetingId, confluencePages.day],
+        target: [
+          confluencePages.organizationId,
+          confluencePages.meetingType,
+          confluencePages.meetingId,
+          confluencePages.day,
+        ],
         set: row,
       });
     return { url, updated: Boolean(existing) };
@@ -440,7 +455,9 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
   app.get('/api/confluence/spaces', async (request) => {
     await limited(request);
     const client = clientFor(await readyConfluence(request));
-    const spaces = await confluence(() => getSpaces(client, { status: 'current', sort: 'name', limit: 250 }, timeout()));
+    const spaces = await confluence(() =>
+      getSpaces(client, { status: 'current', sort: 'name', limit: 250 }, timeout()),
+    );
     const listed = (spaces.results ?? []).filter((space) => space.id && space.name);
     const writable = await confluence(() => eachLimited(listed, 8, (space) => canAddPages(client, space.id!)));
     return listed
@@ -455,7 +472,12 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
     await limited(request);
     const client = clientFor(await readyConfluence(request));
     const pages = await confluence(
-      () => getPagesInSpace(client, { id: Number(spaceId.data), status: ['current'], sort: 'title', limit: 250 }, timeout()),
+      () =>
+        getPagesInSpace(
+          client,
+          { id: Number(spaceId.data), status: ['current'], sort: 'title', limit: 250 },
+          timeout(),
+        ),
       'That space is not in Confluence.',
     );
     return (pages.results ?? [])
@@ -476,7 +498,8 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
         const found = await confluenceFor(organizationId);
         if (found.state !== 'ready') {
           // Only an owner or admin can connect Jira again, so only they are told to.
-          return { state: found.state === 'reconnect' && isAdmin(role) ? 'reconnect' : 'unavailable', page: null, target: null };
+          const state = found.state === 'reconnect' && isAdmin(role) ? 'reconnect' : 'unavailable';
+          return { state, page: null, target: null };
         }
         const [page] = await db
           .select({ url: confluencePages.url })

@@ -136,6 +136,28 @@
     "copyPrompt": "Diese Zusammenfassung kopieren:",
     "copied": "Kopiert",
     "copy": "Als Text kopieren",
-    "downloadCsv": "CSV herunterladen"
+    "downloadCsv": "CSV herunterladen",
+    "export": "Exportieren",
+    "downloadMarkdown": "Markdown herunterladen",
+    "downloadPdf": "PDF herunterladen",
+    "confluence": {
+      "publish": "In Confluence veröffentlichen",
+      "again": "In Confluence aktualisieren",
+      "reconnect": "Jira erneut verbinden, um in Confluence zu veröffentlichen",
+      "reconnectNote": "Atlassian bittet Sie zuzustimmen, dass OpenSCRUM Jira-Vorgänge und Confluence-Seiten ändert. Danach kommen Sie zu den Einstellungen zurück.",
+      "title": "In Confluence veröffentlichen",
+      "choose": "Die Zusammenfassung wird zu einer Seite in Confluence. Wird sie später erneut veröffentlicht, wird diese Seite aktualisiert.",
+      "update": "Diese Zusammenfassung ist bereits eine Seite in Confluence. Erneutes Veröffentlichen bringt sie auf den aktuellen Stand.",
+      "done": "Veröffentlicht. Erneutes Veröffentlichen aktualisiert dieselbe Seite.",
+      "space": "Bereich",
+      "parent": "Unter der Seite",
+      "top": "Keine: oben im Bereich",
+      "loading": "Wird geladen …",
+      "noSpaces": "Das Konto, mit dem Jira verbunden wurde, kann in keinem Bereich Seiten anlegen.",
+      "open": "In Confluence öffnen",
+      "submit": "Veröffentlichen",
+      "submitAgain": "Seite aktualisieren",
+      "publishing": "Wird veröffentlicht …"
+    }
   }
 }
