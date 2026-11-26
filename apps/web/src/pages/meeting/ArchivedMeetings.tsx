@@ -7,7 +7,7 @@ import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { api, errorMessage } from '../../api.ts';
 import { ErrorMessage } from '../../ui.tsx';
 import { useTeamLabel } from '../teams/TeamControls.tsx';
-import { useTeams } from '../teams/useTeams.ts';
+import { useTeamFilter, useTeams } from '../teams/useTeams.ts';
 
 type ArchivedMeeting = {
   id: string;
@@ -18,9 +18,10 @@ type ArchivedMeeting = {
 };
 
 /**
- * The archived meetings of one kind, each with a button to restore it. A
- * meeting can still be opened from here, but not changed until it is restored.
- * It needs `listPath` to answer `?archived=true` with the archived meetings
+ * The archived meetings of one kind, each with a button to restore it, limited
+ * to the team chosen on the main list. A meeting can still be opened from here,
+ * but not changed until it is restored. It needs `listPath` to answer
+ * `?archived=true` with the archived meetings, to take the `team` parameter,
  * and each meeting's `restore` route to exist under it.
  */
 export function ArchivedMeetings({
@@ -42,23 +43,26 @@ export function ArchivedMeetings({
   empty: string;
 }) {
   const { t } = useTranslation('meeting');
-  const { teams } = useTeams();
+  const { teams, loaded } = useTeams();
   const teamLabel = useTeamLabel(teams);
+  const { query } = useTeamFilter(teams);
   // undefined while loading.
   const [meetings, setMeetings] = useState<ArchivedMeeting[]>();
   const [error, setError] = useState<string>();
 
   const load = useCallback(
     () =>
-      api<ArchivedMeeting[]>('GET', `${listPath}?archived=true`).then(setMeetings, () =>
+      api<ArchivedMeeting[]>('GET', `${listPath}?archived=true&${query}`).then(setMeetings, () =>
         setMeetings([]),
       ),
-    [listPath],
+    [listPath, query],
   );
 
+  // A remembered team is only known once the teams are, so asking sooner would
+  // ask for every team's meetings, and that answer could arrive last.
   useEffect(() => {
-    load();
-  }, [load]);
+    if (loaded) load();
+  }, [loaded, load]);
 
   const restore = async (id: string) => {
     setError(await errorMessage(api('POST', `${listPath}/${id}/restore`)));
