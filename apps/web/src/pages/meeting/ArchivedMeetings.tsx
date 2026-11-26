@@ -45,7 +45,11 @@ export function ArchivedMeetings({
   const { t } = useTranslation('meeting');
   const { teams, loaded } = useTeams();
   const teamLabel = useTeamLabel(teams);
-  const { query } = useTeamFilter(teams);
+  const { filter, query } = useTeamFilter(teams);
+  const { t: teamText } = useTranslation('team');
+  // What the list is narrowed to, shown beside the title; nothing for all teams.
+  const narrowedTo =
+    filter === 'mine' ? teamText('filter.mine') : teams.find((team) => team.id === filter)?.name;
   // undefined while loading.
   const [meetings, setMeetings] = useState<ArchivedMeeting[]>();
   const [error, setError] = useState<string>();
@@ -78,7 +82,10 @@ export function ArchivedMeetings({
             {backLabel}
           </Link>
         </Button>
-        <h1 className="text-2xl font-semibold tracking-tight text-balance">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-balance">
+          {title}
+          {narrowedTo && <span className="text-muted-foreground"> · {narrowedTo}</span>}
+        </h1>
         <p className="max-w-prose text-muted-foreground">
           {t('archived.intro')}
         </p>
