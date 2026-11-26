@@ -78,6 +78,9 @@ export function App() {
       <Route element={<SourceFooter />}>
         <Route path="/join/:link" element={<Guest />} />
         <Route path="/guest/:id" element={<GuestSession />} />
+        <Route path="/guest/retrospectives/:id" element={<GuestSession kind="retrospective" />} />
+        <Route path="/guest/refinement/:id" element={<GuestSession kind="refinement" />} />
+        <Route path="/guest/health-checks/:id" element={<GuestSession kind="health-check" />} />
       </Route>
       {/* The first run's invite step, after naming a new organisation, is shown on its own. */}
       <Route path="/welcome" element={forMembers(<InviteStep />)} />

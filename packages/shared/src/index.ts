@@ -212,8 +212,38 @@ export const GUEST_HOURS = 24;
 export const GUEST_LINK_EXPIRIES = [1, 7, 30] as const;
 export const guestLinkSchema = z.object({ expiresInDays: z.literal(GUEST_LINK_EXPIRIES).optional() });
 
+/** The kinds of meeting a guest link can open. */
+export const GUEST_MEETING_KINDS = ['planning', 'retrospective', 'refinement', 'health-check'] as const;
+export type GuestMeetingKind = (typeof GUEST_MEETING_KINDS)[number];
+
+/**
+ * What a retrospective, refinement meeting or health check says about guests,
+ * besides its own state, as planning poker's does in `PlanningState`.
+ */
+export type MeetingGuestState = {
+  /**
+   * For a guest, their own id, as it appears in `participants` and among the
+   * answers; null for a member, who is known by their user id.
+   */
+  guestId: string | null;
+  /** Whether the viewer joined by the guest link rather than being a member. */
+  viewerIsGuest: boolean;
+  /** Whether the viewer may turn the guest link on and off: whoever started the meeting, an owner or an admin. */
+  canManageGuests: boolean;
+  /** Whether the organisation lets meetings have guest links. */
+  guestLinksAllowed: boolean;
+  /** The secret in the guest link, only for those who can manage it; null while it is off. */
+  guestLink: string | null;
+  /** When the guest link stops working, for those who can manage it; null if it works until it is turned off. */
+  guestLinkExpiresAt: string | null;
+  /** The ids of the guests among the people in the state (`participants`, and anyone who answered). */
+  guestIds: string[];
+};
+
 /** What the page for a guest link shows before the guest has given a name. */
 export type GuestLinkInfo = {
+  /** The kind of meeting the link opens. `sessionName` and `joined` are about that meeting. */
+  kind: GuestMeetingKind;
   sessionName: string;
   organisationName: string;
   /** Whether this browser already joined the session, and so can go straight in. */

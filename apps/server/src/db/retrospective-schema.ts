@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   index,
   jsonb,
   integer,
@@ -12,6 +13,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { RETRO_COLUMNS, type RetroColumn, type TrackerProvider } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
+import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -64,9 +66,22 @@ export const retrospectives = pgTable(
     asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
     /** Who has said they have finished writing. Only used for the progress the facilitator sees. */
     asyncFinishedBy: uuid('async_finished_by').array().notNull().default(sql`'{}'::uuid[]`),
+    ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('retrospectives_organization_id_idx').on(table.organizationId)],
+);
+
+/** Someone who joined a retrospective by its guest link (see guest-schema.ts). */
+export const retrospectiveGuests = pgTable(
+  'retrospective_guests',
+  {
+    ...guestColumns(),
+    meetingId: uuid('meeting_id')
+      .notNull()
+      .references(() => retrospectives.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('retrospective_guests_meeting_id_idx').on(table.meetingId)],
 );
 
 export const retrospectiveGroups = pgTable('retrospective_groups', {
@@ -88,6 +103,13 @@ export const retrospectiveCards = pgTable(
     text: text('text').notNull(),
     /** Who wrote it. Only used to hide the card from others; never sent to anyone. */
     authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * The guest who wrote it, for a card written by one, used as `authorId`
+     * is. When the guest is removed the card stays, written by nobody.
+     */
+    guestAuthorId: uuid('guest_author_id').references(() => retrospectiveGuests.id, {
+      onDelete: 'set null',
+    }),
     groupId: uuid('group_id').references(() => retrospectiveGroups.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -107,6 +129,9 @@ export const retrospectiveVotes = pgTable(
     retrospectiveId: retrospectiveId(),
     // Null once the person has deleted their account; the votes stay.
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    // Or a guest of the retrospective. Their votes stay when the guest is
+    // removed, so that the totals do not change.
+    guestId: uuid('guest_id').references(() => retrospectiveGuests.id, { onDelete: 'set null' }),
     targetId: uuid('target_id').notNull(),
     count: integer('count').notNull(),
   },
@@ -116,6 +141,14 @@ export const retrospectiveVotes = pgTable(
       table.userId,
       table.targetId,
     ),
+    // Nulls are distinct, so each of these only limits one kind of voter.
+    uniqueIndex('retrospective_votes_guest_unique').on(
+      table.retrospectiveId,
+      table.guestId,
+      table.targetId,
+    ),
+    // Never both; neither means someone who has since gone.
+    check('retrospective_votes_one_voter', sql`${table.userId} is null or ${table.guestId} is null`),
   ],
 );
 

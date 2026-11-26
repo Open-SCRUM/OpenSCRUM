@@ -11,9 +11,9 @@ It is **off** by default: until someone turns it on, nothing is ever deleted.
 When it is on, you choose how long a meeting may go without a change: 30, 90, 180 or 365 days, or any number of days from 7 up. Once a meeting has gone longer than that without a change, it is deleted once a day, together with everything in it:
 
 - [planning poker](./planning-poker) sessions, with their stories, votes and guests
-- [retrospectives](./retrospectives), with their cards, groups, votes and action items
-- [refinement](./refinement) meetings, with their stories, notes, acceptance criteria and answers
-- [team health checks](./health-checks), with their areas, votes, notes and action items
+- [retrospectives](./retrospectives), with their cards, groups, votes, action items and guests
+- [refinement](./refinement) meetings, with their stories, notes, acceptance criteria, answers and guests
+- [team health checks](./health-checks), with their areas, votes, notes, action items and guests
 - days of [stand-ups](./standups), with their answers, ticked issues and blockers. The stand-up itself stays, because it recurs, and so do action items that are not done yet
 
 Each organisation has its own setting, and it only ever applies to that organisation's meetings.
@@ -26,16 +26,16 @@ Votes and notes carry no time of their own, so changing only a vote or a note lo
 
 ### Open action items
 
-A retrospective shows the open action items of the one before it. So when an old retrospective still has open action items and a newer retrospective that is not old yet follows it, those action items are kept, and so is the old retrospective that holds them. Its cards, groups, votes and finished action items are deleted as usual. Once the newer retrospective is old too, the rest goes.
+A retrospective shows the open action items of the one before it. So when an old retrospective still has open action items and a newer retrospective that is not old yet follows it, those action items are kept, and so is the old retrospective that holds them. Its cards, groups, votes, finished action items and guests are deleted as usual, and its guest link is turned off. Once the newer retrospective is old too, the rest goes.
 
 ## Keeping a skeleton
 
 Deleting a meeting also deletes its estimates, so later trends and velocity have nothing to work with. Choose **Keep a skeleton** to keep what those need and delete the rest.
 
 - **Planning poker sessions** keep their name, date and cards, and each story that has an agreed estimate keeps that estimate. Story titles and tracker details are cleared, stories without an estimate are deleted, and so are votes, guests and the guest link. Who started or hosted the session is cleared too.
-- **Retrospectives** keep their name and date. All the cards, groups, votes and action items go, except the open action items described above.
-- **Refinement meetings** keep their name and date. Their stories, notes and answers go.
-- **Health checks** keep their name and date. Their areas, votes, notes and action items go.
+- **Retrospectives** keep their name and date. All the cards, groups, votes and action items go, except the open action items described above, and so do the guests and the guest link.
+- **Refinement meetings** keep their name and date. Their stories, notes and answers go, and so do the guests and the guest link.
+- **Health checks** keep their name and date. Their areas, votes, notes and action items go, and so do the guests and the guest link.
 - **Stand-up days** keep their date. Their answers, ticked issues and blockers go; action items that are not done stay.
 
 A meeting is made into a skeleton once. If you later switch off **Keep a skeleton**, the skeletons that are old enough are deleted at the next clean-up.

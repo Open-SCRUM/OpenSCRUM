@@ -9,7 +9,7 @@ It follows the "Squad Health Check" model that Spotify made popular. Like the ot
 1. On the **Health checks** page, under **Start a health check**, enter a name such as "Health check, Q4".
 2. If your organisation uses [teams](./accounts-and-organisations#teams), choose the team it is for.
 3. Choose **Start**.
-4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already.
+4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a health check's page and edged in the health check's green, works as in [planning poker](./planning-poker#meeting-bar): where you are and the health check's name, who [hosts](#facilitating-a-health-check) it, **Summary** once it is being discussed, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 
@@ -116,9 +116,35 @@ Once the votes are revealed, choose **Summary** in the meeting bar (in its **⋯
 
 Neither says who voted what.
 
+## Guests {#guests}
+
+A health check can take guests: people with no account, such as a contractor who works with the team, or someone who joined so recently that they have not been invited yet. Guest links are off until someone turns them on, and work as [planning poker's](./planning-poker#guests) do.
+
+Whoever started the health check, an owner or an admin turns the link on in **Share**, under **Guest link**, with **Turn on guest link**. Copy the link and send it. Opening it asks for a display name and nothing else, and then the person is in the health check. It works on a phone, and needs no sign-up.
+
+When you turn the link on, or replace it, **Link works for** says how long it works: **Until it is turned off**, **1 day**, **7 days** or **30 days**. **Share** then shows until when it works. Once that time is over, nobody can join by the link, anyone who opens it is told it has expired, and the guests who joined with it are out. Replace it to let guests in again: the new link has a new address, and the old one never works again.
+
+A guest's page has the same meeting bar, with the health check's name, "You're joining as" their name, and **Leave**. Leaving closes the health check for them; their votes stay, and the link lets them back in until their 24 hours are up.
+
+Guests are marked **Guest** in the list of people here. They can:
+
+- vote on each area, and on its trend, while voting is open;
+- see the results once the votes are revealed, and write the notes on each area;
+- see the action items.
+
+**A guest's votes are as secret and as anonymous as anyone's.** Before the reveal nobody else's browser is sent them, and after it the results are only counts: nothing on the page, in the summary or in the data the server sends says who voted what, guests included. A guest sees only their own votes, and how many people have voted.
+
+They cannot do anything else. They cannot choose the areas, start the voting, reveal the votes, choose the area being discussed, add, tick off or reassign action items, see the summary, or rename, archive or delete the health check. They do not see last time's results or the team's [trends](#trends-over-time), or any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitating-a-health-check). A guest is not a member of your organisation and does not appear on the Team page.
+
+A guest stays in for 24 hours after joining, or until the link expires if that is sooner. Someone who comes back by the link after their time has run out joins as a new guest, and the votes they cast before the reveal go, so they are never counted twice. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away and closes their screens, so both ask you to confirm first. **Archiving** the health check removes its guests too, and the link opens nothing until it is restored. Before the reveal their votes go with them, so that someone removed mid-vote cannot join again and vote twice. After it, their votes stay in the results, with nobody's name on them, so the results do not change.
+
+Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. That switches off every meeting's link, health checks' included, and removes every guest. Turning guest links back on does not bring any link back.
+
+Guests work the same on the self-hosted and the hosted service.
+
 ## Who can see a health check
 
-Health checks belong to an organisation. Anyone in the organisation can open and take part in any of its health checks, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. Teams group health checks and decide which one is "last time", but do not limit who can see them.
+Health checks belong to an organisation. Anyone in the organisation can open and take part in any of its health checks, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. Teams group health checks and decide which one is "last time", but do not limit who can see them. [Guests](#guests) can open only the one health check whose link they used.
 
 If someone deletes their account, their votes stay in the totals, and an action item they owned is left with no owner. [Data retention](./data-retention) can delete old health checks like any other meeting.
 
@@ -126,5 +152,4 @@ If someone deletes their account, their votes stay in the totals, and an action 
 
 - Sending action items to Jira or Linear.
 - A timer for each area.
-- Guests who are not members of the organisation.
 - Voting at a time of your own choosing, outside the live meeting.

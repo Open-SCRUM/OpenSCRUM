@@ -8,7 +8,7 @@ Like planning poker, everything updates live for everyone who has the meeting op
 
 1. On the **Refinement** page, under **Start a refinement meeting**, enter a name such as "Backlog refinement, 24 November".
 2. Choose **Start**.
-3. Choose **Share** in the meeting bar and copy the meeting's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already.
+3. Choose **Share** in the meeting bar and copy the meeting's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a meeting's page and edged in refinement's violet, works as in [planning poker](./planning-poker#meeting-bar): where you are and the meeting's name, the [timer](#timer), who [hosts](#facilitating-a-meeting) the meeting, **Summary**, **Share**, **Present** (the [presenter view](#presenter-view)) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, and on a phone **Share** does too.
 
@@ -105,7 +105,7 @@ Everyone who has the meeting open sees the same countdown in the meeting bar, li
 
 When the time is up everyone sees **Time's up** and hears a short chime. Each person can switch the sound off with **Sound when time is up**, under the countdown, and the browser remembers the choice. The chime is made in the browser, so nothing is downloaded. Screen readers are told when the timer starts, when a minute is left and when time is up, not every second.
 
-The timer never does anything to the meeting itself: it does not record an outcome or move to another story. Unless the meeting is [hosted](#facilitating-a-meeting), anyone in it can use the timer. In a hosted meeting only the host sees the timer's controls, and everyone else just sees the countdown.
+The timer never does anything to the meeting itself: it does not record an outcome or move to another story. Unless the meeting is [hosted](#facilitating-a-meeting), anyone in it can use the timer. In a hosted meeting only the host sees the timer's controls, and everyone else just sees the countdown. [Guests](#guests) see the countdown too, but never its controls.
 
 ## The summary
 
@@ -130,12 +130,33 @@ A story is handed over once. It is marked **Planned** in the list and its outcom
 
 Whoever shares their screen in the call can choose **Present** in the meeting bar (in **⋯** on a phone) to show the meeting at a size the whole call can read: the story's title large, its tracker details, the [timer](#timer) large, who has answered "Do we understand this?" with large tiles, and the verdict and everyone's answers once they are revealed. It leaves out your own answer. Press **Esc**, or choose **Stop presenting**, to leave it. It is a setting of your device and changes nobody else's screen; it works as in [planning poker](./planning-poker#presenter-view).
 
+## Guests {#guests}
+
+A meeting can take guests: people with no account, such as a designer from an agency, someone from another team, or the stakeholder who asked for a story. Guest links are off until someone turns them on, and work as [planning poker's](./planning-poker#guests) do.
+
+Whoever started the meeting, an owner or an admin turns the link on in **Share**, under **Guest link**, with **Turn on guest link**. Copy the link and send it. Opening it asks for a display name and nothing else, and then the person is in the meeting. It works on a phone, and needs no sign-up.
+
+When you turn the link on, or replace it, **Link works for** says how long it works: **Until it is turned off**, **1 day**, **7 days** or **30 days**. **Share** then shows until when it works. Once that time is over, nobody can join by the link, anyone who opens it is told it has expired, and the guests who joined with it are out. Replace it to let guests in again: the new link has a new address, and the old one never works again.
+
+A guest's page has the same meeting bar, with the meeting's name, the timer, "You're joining as" their name, and **Leave**. Leaving closes the meeting for them; what they added stays, and the link lets them back in until their 24 hours are up.
+
+Guests are marked **Guest** among the people here and on the answers. They can:
+
+- answer **Do we understand this?**, in secret until the answers are revealed, like anyone else;
+- write the story's notes;
+- add acceptance criteria, tick them off and remove them;
+- see the stories, and the details shown with them, including the description, status, labels and assignee copied from Jira or Linear, and the timer's countdown. Anyone with the link can read these, so turn the link off for a meeting whose stories should not be shared.
+
+They cannot do anything else. They cannot add, import, rename or remove stories, change a story's description or labels, choose the story being discussed, reveal the answers or ask again, decide the outcome, send anything to the tracker, plan the ready stories, use the timer's controls, see the summary, or rename, archive or delete the meeting. They cannot see any other meeting, the team, the settings or the trackers, and they are never the [host](#facilitating-a-meeting). A guest is not a member of your organisation and does not appear on the Team page.
+
+A guest stays in for 24 hours after joining, or until the link expires if that is sooner. **Replacing** the link or **turning it off** in **Share** removes the guests who joined with it straight away, together with their answers to **Do we understand this?**, and closes their screens, so both ask you to confirm first. **Archiving** the meeting removes its guests too, and the link opens nothing until the meeting is restored. The notes and criteria they wrote stay.
+
+Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. That switches off every meeting's link, refinement meetings' included, and removes every guest. Turning guest links back on does not bring any link back.
+
+Guests work the same on the self-hosted and the hosted service.
+
 ## Who can see a meeting
 
-Meetings belong to an organisation. Anyone in the organisation can open and take part in any of its meetings, and no one outside it can see them. This is the same in the self-hosted and the hosted edition.
+Meetings belong to an organisation. Anyone in the organisation can open and take part in any of its meetings, and no one outside it can see them. This is the same in the self-hosted and the hosted edition. [Guests](#guests) can open only the one meeting whose link they used.
 
 Unless a meeting is [hosted](#facilitating-a-meeting), anyone can do everything in it, including renaming and archiving it. Only the person who started it, an owner or an admin can delete it.
-
-## Not available yet
-
-- Guests who are not members of the organisation.

@@ -3,10 +3,12 @@ import { describe, test } from 'node:test';
 import {
   DEFAULT_HEALTH_AREAS,
   SESSION_DELETED_CLOSE_CODE,
+  type GuestLinkInfo,
   type HealthCheckState,
   type HealthHistory,
   type HealthRating,
   type HealthTrend,
+  type MeetingGuestState,
 } from '@openscrum/shared';
 import {
   activeOrganisation,
@@ -20,6 +22,8 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+const { LINK_EXPIRED } = await import('./guests.ts');
 
 const { runRetention } = await import('./retention.ts');
 
@@ -790,5 +794,288 @@ describe('deleting old health checks', () => {
     await start(owner, 'New one');
     await runRetention();
     assert.equal(await count('health_checks'), 1);
+  });
+});
+
+// ── Guests ──────────────────────────────────────────────────────────────────
+
+type GuestView = HealthCheckState & MeetingGuestState;
+
+const guestViewOf = async (call: Visitor, id: string) =>
+  (await call('GET', `${base}/${id}`)).json() as GuestView;
+
+const joinLink = (call: Visitor, link: string, name = 'Gwen') =>
+  call('POST', `/api/guest/links/${link}/join`, { name });
+
+const guestRows = async () =>
+  (await db.execute(sql`select count(*)::int as count from health_check_guests`))[0]!.count as number;
+
+/** An owner, a member and a guest who has joined the owner's health check, which is open for voting. */
+async function guestInHealthCheck(name?: string) {
+  const { owner, member } = await organisationWithMember(selfHosted);
+  const id = await startVoting(owner, name);
+  assert.equal((await act(owner, id, 'guest-link')).statusCode, 204);
+  const link = (await guestViewOf(owner, id)).guestLink!;
+  const guest = visitor(selfHosted);
+  assert.equal((await joinLink(guest, link)).statusCode, 200);
+  return { owner, member, guest, id, link };
+}
+
+describe('guests in a health check', () => {
+  test('someone with the link joins with a name and votes, as secretly as anyone', async () => {
+    const { owner, member, guest, id, link } = await guestInHealthCheck();
+    const info = (await visitor(selfHosted)('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo;
+    assert.deepEqual(info, {
+      kind: 'health-check',
+      sessionName: 'Team health check',
+      organisationName: 'Acme',
+      joined: null,
+    });
+
+    const seen = await guestViewOf(guest, id);
+    assert.equal(seen.viewerIsGuest, true);
+    assert.equal(seen.canFacilitate, false);
+    assert.equal(seen.canSetUp, false);
+    assert.equal(seen.canDelete, false);
+    assert.equal(seen.canManageGuests, false);
+    assert.equal(seen.guestLink, null);
+    const [speed, fun] = [DEFAULT_HEALTH_AREAS[0]!.name, DEFAULT_HEALTH_AREAS[1]!.name];
+
+    await vote(guest, id, { [speed]: ['red', 'worse'], [fun]: ['green'] });
+    await vote(member, id, { [speed]: ['green'] });
+    // Voting again replaces the vote.
+    await vote(guest, id, { [speed]: ['amber', 'worse'] });
+    const mine = (await guestViewOf(guest, id)).areas.find((area) => area.name === speed)!;
+    assert.equal(mine.myRating, 'amber');
+    assert.equal(mine.myTrend, 'worse');
+    // Before the reveal, nobody sees anyone else's vote, only how many have voted.
+    const before = await guestViewOf(owner, id);
+    assert.equal(before.voters, 2);
+    assert.ok(before.areas.every((area) => area.result === null && area.myRating === null));
+    assert.ok((await guestViewOf(guest, id)).areas.every((area) => area.result === null));
+
+    await act(owner, id, 'reveal');
+    // The results count the guest's vote, and say nothing of who cast which.
+    for (const call of [owner, member, guest]) {
+      const area = (await guestViewOf(call, id)).areas.find((entry) => entry.name === speed)!;
+      assert.deepEqual(area.result, {
+        ratings: { green: 1, amber: 1, red: 0 },
+        trends: { better: 0, same: 0, worse: 1 },
+        votes: 2,
+      });
+    }
+    // The guest's votes are kept as theirs, so that voting again replaces them,
+    // but nothing anyone is sent carries who they are.
+    const votes = await db.execute(sql`select guest_id from health_check_votes where guest_id is not null`);
+    assert.equal(votes.length, 2);
+    for (const call of [owner, member, guest]) {
+      const state = (await call('GET', `${base}/${id}`)).json() as GuestView;
+      // The guest is told their own id, as `guestId`, and it is nowhere else.
+      assert.equal(state.guestId, call === guest ? votes[0]!.guest_id : null);
+      assert.ok(!JSON.stringify({ ...state, guestId: null }).includes(String(votes[0]!.guest_id)));
+    }
+    assert.doesNotMatch((await owner('GET', `${base}/${id}/summary`)).body, /Gwen/);
+  });
+
+  test('a guest’s votes are never tied to them, even while they are here', async () => {
+    const { owner, guest, id } = await guestInHealthCheck();
+    const ownerSocket = await owner.connect<GuestView>(`/ws/health-checks/${id}`);
+    const guestSocket = await guest.connect<GuestView>(`/ws/health-checks/${id}`);
+    const here = await ownerSocket.waitFor((state) => state.participants.length === 2);
+    const guestId = here.participants.find((person) => person.name === 'Gwen')!.userId;
+    // Guests are marked as guests among the people here.
+    assert.deepEqual(here.guestIds, [guestId]);
+
+    await vote(guest, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await act(owner, id, 'reveal');
+    const revealed = await ownerSocket.waitFor((state) => state.phase === 'discuss');
+    // The guest's id is only ever among the people here: no vote carries it.
+    const withoutPeople = { ...revealed, participants: [], guestIds: [] };
+    assert.ok(!JSON.stringify(withoutPeople).includes(guestId));
+    await guestSocket.waitFor((state) => state.phase === 'discuss');
+    ownerSocket.close();
+    guestSocket.close();
+  });
+
+  test('a guest’s secret votes count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInHealthCheck();
+    const speed = DEFAULT_HEALTH_AREAS[0]!.name;
+    await vote(guest, id, { [speed]: ['red'] });
+
+    // Their time runs out mid-vote, and they come back by the same link: a
+    // guest anew, with no votes of their own, so the old one goes.
+    await db.execute(sql`update health_check_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.equal((await guestViewOf(guest, id)).areas.find((area) => area.name === speed)!.myRating, null);
+    await vote(guest, id, { [speed]: ['amber'] });
+    await vote(member, id, { [speed]: ['green'] });
+    assert.equal((await stateFor(owner, id)).voters, 2);
+
+    // Someone else joins and votes, then the link is replaced: both guests are
+    // out, with their votes, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link);
+    await vote(other, id, { [speed]: ['red'] });
+    assert.equal((await stateFor(owner, id)).voters, 3);
+    await act(owner, id, 'guest-link');
+    assert.equal((await stateFor(owner, id)).voters, 1);
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await vote(guest, id, { [speed]: ['amber'] });
+    assert.equal((await stateFor(owner, id)).voters, 2);
+
+    // Revealed: the member's vote and the guest's last one, and no one's name on either.
+    await act(owner, id, 'reveal');
+    const area = (await stateFor(owner, id)).areas.find((entry) => entry.name === speed)!;
+    assert.deepEqual(area.result!.ratings, { green: 1, amber: 1, red: 0 });
+    assert.equal(area.result!.votes, 2);
+  });
+
+  test('a guest writes the notes, and does nothing the host does', async () => {
+    const { owner, guest, id } = await guestInHealthCheck();
+    const other = await start(owner, 'Secret health check');
+    const area = (await stateFor(owner, id)).areas[0]!.id;
+
+    // Notes are for once the votes are revealed, for guests as for everyone.
+    assert.equal((await act(guest, id, `areas/${area}/notes`, { notes: 'Too early' })).statusCode, 409);
+    await act(owner, id, 'reveal');
+    assert.equal((await act(guest, id, `areas/${area}/notes`, { notes: 'Builds are slow.' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).areas.find((entry) => entry.id === area)!.notes, 'Builds are slow.');
+
+    assert.equal((await guest('GET', `${base}/${other}`)).statusCode, 404);
+    await (await guest.connect(`/ws/health-checks/${other}`)).closed;
+    const refused: [string, string, object?][] = [
+      ['GET', base],
+      ['POST', base, { name: 'Mine' }],
+      ['GET', `${base}/history`],
+      ['GET', `${base}/${id}/summary`],
+      ['GET', `${base}/${id}/summary.md`],
+      ['POST', `${base}/${id}/name`, { name: 'Mine now' }],
+      ['POST', `${base}/${id}/team`, { teamId: null }],
+      ['POST', `${base}/${id}/facilitated`, { facilitated: true }],
+      ['POST', `${base}/${id}/facilitator`, { userId: crypto.randomUUID() }],
+      ['POST', `${base}/${id}/archive`],
+      ['POST', `${base}/${id}/restore`],
+      ['DELETE', `${base}/${id}`],
+      ['POST', `${base}/${id}/areas`, { name: 'Sneaky', green: '', red: '' }],
+      ['DELETE', `${base}/${id}/areas/${area}`],
+      ['POST', `${base}/${id}/start`],
+      ['POST', `${base}/${id}/reveal`],
+      ['POST', `${base}/${id}/current-area`, { areaId: area }],
+      ['POST', `${base}/${id}/areas/${area}/actions`, { title: 'Sneaky' }],
+      ['POST', `${base}/${id}/actions/${area}/owner`, { ownerId: null }],
+      ['POST', `${base}/${id}/actions/${area}/done`, { done: true }],
+      ['DELETE', `${base}/${id}/actions/${area}`],
+      ['POST', `${base}/${id}/guest-link`],
+      ['DELETE', `${base}/${id}/guest-link`],
+      ['GET', '/api/planning/sessions'],
+      ['GET', `/api/retrospectives/${id}`],
+      ['GET', `/api/refinements/${id}`],
+      ['GET', '/api/auth/organization/list-members'],
+    ];
+    for (const [method, path, body] of refused) {
+      const response = await guest(method as 'GET', path, body);
+      assert.ok(
+        response.statusCode === 401 || response.statusCode === 404,
+        `${method} ${path} answered a guest with ${response.statusCode}`,
+      );
+      assert.doesNotMatch(response.body, /Secret health check|member@example\.com/);
+    }
+    const state = await guestViewOf(owner, id);
+    assert.equal(state.name, 'Team health check');
+    assert.equal(state.areas.length, DEFAULT_HEALTH_AREAS.length);
+    assert.deepEqual(state.actions, []);
+    assert.equal(state.archived, false);
+    assert.ok(state.guestLink);
+  });
+
+  test('a guest sees nothing of the team’s earlier health checks', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const earlier = await startVoting(owner, 'Last quarter');
+    await vote(owner, earlier, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await act(owner, earlier, 'reveal');
+    const id = await startVoting(owner, 'This quarter');
+    await act(owner, id, 'guest-link');
+    const guest = visitor(selfHosted);
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await act(owner, id, 'reveal');
+
+    assert.equal((await stateFor(owner, id)).previousCheck?.name, 'Last quarter');
+    const seen = await guestViewOf(guest, id);
+    assert.equal(seen.previousCheck, null);
+    assert.ok(seen.areas.every((area) => area.previous === null));
+    assert.doesNotMatch(JSON.stringify(seen), /Last quarter/);
+  });
+
+  test('turning the link off or archiving removes the guests; revealed votes stay, with no one’s name on them', async () => {
+    const { owner, member, guest, id, link } = await guestInHealthCheck();
+    const speedOf = async () =>
+      (await stateFor(owner, id)).areas.find((area) => area.name === DEFAULT_HEALTH_AREAS[0]!.name)!;
+    await vote(guest, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await vote(member, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['green'] });
+    const socket = await guest.connect<GuestView>(`/ws/health-checks/${id}`);
+    await socket.waitFor(() => true);
+
+    // Turned off while voting is open: the guest is out, and so is their
+    // vote, so that joining again by a new link does not count it twice.
+    assert.equal((await owner('DELETE', `${base}/${id}/guest-link`)).statusCode, 204);
+    await socket.closed;
+    assert.equal(await guestRows(), 0);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    assert.equal((await stateFor(owner, id)).voters, 1);
+
+    // A guest who votes and is still there at the reveal is in the results,
+    // and stays in them when the link is replaced afterwards.
+    await act(owner, id, 'guest-link');
+    const later = visitor(selfHosted);
+    await joinLink(later, (await guestViewOf(owner, id)).guestLink!);
+    await vote(later, id, { [DEFAULT_HEALTH_AREAS[0]!.name]: ['red'] });
+    await act(owner, id, 'reveal');
+    assert.deepEqual((await speedOf()).result!.ratings, { green: 1, amber: 0, red: 1 });
+    await act(owner, id, 'guest-link');
+    assert.deepEqual((await speedOf()).result!.ratings, { green: 1, amber: 0, red: 1 });
+
+    // Archiving removes the guests of a link that is on.
+    const again = visitor(selfHosted);
+    const newLink = (await guestViewOf(owner, id)).guestLink!;
+    await joinLink(again, newLink);
+    assert.equal(await guestRows(), 1);
+    assert.equal((await act(owner, id, 'archive')).statusCode, 204);
+    assert.equal(await guestRows(), 0);
+    assert.equal((await again('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(visitor(selfHosted), newLink)).statusCode, 404);
+  });
+
+  test('once the link has expired, it says so, nobody can join by it, and its guests are out', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await startVoting(owner);
+    await act(owner, id, 'guest-link', { expiresInDays: 30 });
+    const link = (await guestViewOf(owner, id)).guestLink!;
+    const guest = visitor(selfHosted);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+
+    await db.execute(sql`update health_checks set guest_link_expires_at = now() - interval '1 second'`);
+    await db.execute(sql`update health_check_guests set expires_at = now() - interval '1 second'`);
+    const opened = await visitor(selfHosted)('GET', `/api/guest/links/${link}`);
+    assert.equal(opened.statusCode, 410);
+    assert.equal(opened.json().message, LINK_EXPIRED);
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 410);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    const area = (await stateFor(owner, id)).areas[0]!.id;
+    assert.equal((await act(guest, id, 'votes', { areaId: area, rating: 'green' })).statusCode, 401);
+    await assert.rejects(guest.connect(`/ws/health-checks/${id}`));
+  });
+
+  test('only whoever started it, an owner or an admin manages the link', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const owners = await start(owner, 'Owners');
+    assert.equal((await act(member, owners, 'guest-link')).statusCode, 403);
+    assert.equal((await member('DELETE', `${base}/${owners}/guest-link`)).statusCode, 403);
+    const id = await start(member, 'Members');
+    assert.equal((await act(member, id, 'guest-link')).statusCode, 204);
+    assert.equal((await guestViewOf(owner, id)).guestLink, (await guestViewOf(member, id)).guestLink);
+    await act(owner, owners, 'guest-link');
+    assert.equal((await guestViewOf(member, owners)).guestLink, null);
   });
 });

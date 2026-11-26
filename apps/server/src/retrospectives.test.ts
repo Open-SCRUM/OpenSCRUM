@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { RETRO_TEMPLATES, SESSION_DELETED_CLOSE_CODE, type RetrospectiveState } from '@openscrum/shared';
+import {
+  RETRO_TEMPLATES,
+  SESSION_DELETED_CLOSE_CODE,
+  type GuestLinkInfo,
+  type MeetingGuestState,
+  type RetrospectiveState,
+} from '@openscrum/shared';
 import {
   activeOrganisation,
   createOrganisation,
@@ -13,6 +19,8 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+const { LINK_EXPIRED } = await import('./guests.ts');
 
 const base = '/api/retrospectives';
 
@@ -1004,5 +1012,451 @@ describe('the summary of a retrospective', () => {
     assert.ok(text.includes('  https://example.atlassian.net/browse/WEB-12'));
     const markdown = (await owner('GET', `${base}/${id}/summary.md`)).body;
     assert.ok(markdown.includes('- Sent one (open, sent to Jira as WEB-12)'));
+  });
+});
+
+// ── Guests ──────────────────────────────────────────────────────────────────
+
+type GuestView = RetrospectiveState & MeetingGuestState;
+
+const guestViewOf = async (call: Visitor, id: string) =>
+  (await call('GET', `${base}/${id}`)).json() as GuestView;
+
+const joinLink = (call: Visitor, link: string, name = 'Gwen') =>
+  call('POST', `/api/guest/links/${link}/join`, { name });
+
+const guestRows = async () =>
+  (await db.execute(sql`select count(*)::int as count from retrospective_guests`))[0]!.count as number;
+
+/** An owner, a member and a guest who has joined the owner's retrospective by its link. */
+async function guestInRetrospective(app: typeof selfHosted = selfHosted) {
+  const { owner, member } = await organisationWithMember(app);
+  const id = await start(owner);
+  assert.equal((await act(owner, id, 'guest-link')).statusCode, 204);
+  const link = (await guestViewOf(owner, id)).guestLink!;
+  const guest = visitor(app);
+  assert.equal((await joinLink(guest, link)).statusCode, 200);
+  return { owner, member, guest, id, link };
+}
+
+describe('guests in a retrospective', () => {
+  test('someone with the link joins with a name, writes, groups and votes', async () => {
+    const { owner, id, link } = await guestInRetrospective();
+    const stranger = visitor(selfHosted);
+    const info = (await stranger('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo;
+    assert.deepEqual(info, { kind: 'retrospective', sessionName: 'Sprint 12', organisationName: 'Acme', joined: null });
+
+    const guest = visitor(selfHosted);
+    const joined = await joinLink(guest, link, 'Gwen');
+    assert.deepEqual(joined.json(), { sessionId: id, kind: 'retrospective' });
+    // Coming back to the link in the same browser goes straight in.
+    assert.deepEqual(((await guest('GET', `/api/guest/links/${link}`)).json() as GuestLinkInfo).joined, {
+      sessionId: id,
+    });
+
+    const seen = await guestViewOf(guest, id);
+    assert.equal(seen.viewerIsGuest, true);
+    assert.equal(seen.canFacilitate, false);
+    assert.equal(seen.canDelete, false);
+    assert.equal(seen.canTakeOver, false);
+    assert.equal(seen.canManageGuests, false);
+    assert.equal(seen.guestLink, null);
+    assert.deepEqual(seen.sendTo, []);
+
+    // Writing: the guest's cards are theirs, and hidden from everyone else.
+    assert.equal((await write(guest, id, 'Pairing helped')).statusCode, 204);
+    await write(owner, id, 'Standups ran long', 'to-improve');
+    const mine = (await stateFor(guest, id)).cards;
+    assert.deepEqual(
+      mine.map(({ text, mine }) => [text, mine]),
+      [['Pairing helped', true]],
+    );
+    assert.equal((await stateFor(guest, id)).hiddenCards, 1);
+    assert.equal((await stateFor(owner, id)).hiddenCards, 1);
+    assert.equal((await act(guest, id, `cards/${mine[0]!.id}/text`, { text: 'Pairing helped a lot' })).statusCode, 204);
+    // Nobody else's card can be changed or taken back.
+    const ownersCard = (await stateFor(owner, id)).cards[0]!.id;
+    assert.equal((await act(guest, id, `cards/${ownersCard}/text`, { text: 'Mine now' })).statusCode, 404);
+    await guest('DELETE', `${base}/${id}/cards/${ownersCard}`);
+    assert.equal((await stateFor(owner, id)).cards.length, 1);
+
+    // Grouping is everyone's.
+    await moveTo(owner, id, 'group');
+    const cards = (await stateFor(guest, id)).cards;
+    assert.deepEqual(cards.map((card) => card.text).sort(), ['Pairing helped a lot', 'Standups ran long']);
+    assert.equal((await act(guest, id, 'groups', { cardId: cards[0]!.id })).statusCode, 204);
+    const { groups } = await stateFor(owner, id);
+    assert.equal(groups.length, 1);
+    assert.equal(
+      (await act(guest, id, `cards/${cards[1]!.id}/group`, { groupId: groups[0]!.id })).statusCode,
+      204,
+    );
+    assert.equal((await act(guest, id, `groups/${groups[0]!.id}/title`, { title: 'Working together' })).statusCode, 204);
+    assert.equal((await stateFor(owner, id)).groups[0]!.title, 'Working together');
+
+    // A guest has as many votes as a member, and they are as secret.
+    await moveTo(owner, id, 'vote');
+    assert.equal((await act(guest, id, 'vote', { targetId: groups[0]!.id, count: 3 })).statusCode, 204);
+    assert.equal((await act(guest, id, 'vote', { targetId: groups[0]!.id, count: 4 })).statusCode, 409);
+    const voting = await stateFor(guest, id);
+    assert.equal(voting.votesLeft, 0);
+    assert.deepEqual(voting.myVotes, { [groups[0]!.id]: 3 });
+    assert.equal((await stateFor(owner, id)).totals, null);
+    assert.deepEqual((await stateFor(owner, id)).myVotes, {});
+
+    await moveTo(owner, id, 'discuss');
+    assert.deepEqual((await stateFor(owner, id)).totals, { [groups[0]!.id]: 3 });
+  });
+
+  test('who wrote a card stays hidden, a guest’s cards and everyone else’s', async () => {
+    const { owner, member, guest, id } = await guestInRetrospective();
+    await write(owner, id, 'Card one');
+    await write(member, id, 'Card two');
+    await write(guest, id, 'Card three');
+    await moveTo(owner, id, 'group');
+
+    for (const call of [owner, member, guest]) {
+      const state = await stateFor(call, id);
+      assert.equal(state.cards.length, 3);
+      // Each card says only whether it is the viewer's own: never who wrote it.
+      for (const card of state.cards) {
+        assert.deepEqual(Object.keys(card).sort(), ['column', 'groupId', 'id', 'mine', 'text']);
+      }
+      assert.equal(state.cards.filter((card) => card.mine).length, 1);
+    }
+    assert.equal((await stateFor(guest, id)).cards.find((card) => card.mine)!.text, 'Card three');
+    assert.equal((await stateFor(owner, id)).cards.find((card) => card.mine)!.text, 'Card one');
+    // Revealed cards come in an order that says nothing of who wrote them, the guest's included.
+    const ids = (await stateFor(guest, id)).cards.map((card) => card.id);
+    assert.deepEqual(ids, [...ids].sort());
+
+    await moveTo(owner, id, 'discuss');
+    const summary = (await owner('GET', `${base}/${id}/summary`)).json().text as string;
+    assert.ok(summary.includes('Card three'));
+    assert.doesNotMatch(summary, /Gwen|owner|member/);
+  });
+
+  test('guests are marked as guests among the people here, and hear every change', async () => {
+    const { owner, guest, id } = await guestInRetrospective();
+    const ownerSocket = await owner.connect<GuestView>(`/ws/retrospectives/${id}`);
+    const guestSocket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    const state = await ownerSocket.waitFor((state) => state.participants.length === 2);
+    const marked = state.participants.map(({ name, userId }) => [name, state.guestIds.includes(userId)]);
+    assert.deepEqual(marked.sort(), [
+      ['Gwen', true],
+      ['owner', false],
+    ]);
+    await act(owner, id, 'name', { name: 'Sprint 12 retro' });
+    await guestSocket.waitFor((state) => state.name === 'Sprint 12 retro');
+    ownerSocket.close();
+    guestSocket.close();
+  });
+
+  test('a guest can reach nothing but their one retrospective', async () => {
+    const { owner, guest, id } = await guestInRetrospective();
+    const other = await start(owner, { name: 'Secret retrospective' });
+    await write(owner, id, 'A card');
+    const card = (await stateFor(owner, id)).cards[0]!.id;
+    const earlier = await start(owner, { name: 'Earlier' });
+
+    // Another retrospective in the same organisation does not exist for them.
+    assert.equal((await guest('GET', `${base}/${other}`)).statusCode, 404);
+    assert.equal((await write(guest, other, 'Sneaky')).statusCode, 404);
+    const ownerSocket = await owner.connect<GuestView>(`/ws/retrospectives/${other}`);
+    await ownerSocket.waitFor((state) => state.participants.length === 1);
+    await (await guest.connect(`/ws/retrospectives/${other}`)).closed;
+    assert.equal((await stateFor(owner, other)).participants.length, 1);
+    ownerSocket.close();
+
+    // Everything else needs a member, so it answers a guest as it answers a stranger.
+    const refused: [string, string, object?][] = [
+      ['GET', base],
+      ['GET', `${base}?archived=true`],
+      ['POST', base, { name: 'Mine' }],
+      ['GET', `${base}/default-template`],
+      ['PUT', `${base}/default-template`, { template: 'start-stop-continue' }],
+      ['GET', `${base}/start-defaults`],
+      ['GET', `${base}/${id}/summary`],
+      ['GET', `${base}/${id}/summary.md`],
+      ['POST', `${base}/${id}/name`, { name: 'Mine now' }],
+      ['POST', `${base}/${id}/team`, { teamId: null }],
+      ['POST', `${base}/${id}/facilitated`, { facilitated: true }],
+      ['POST', `${base}/${id}/facilitator`, { userId: crypto.randomUUID() }],
+      ['POST', `${base}/${id}/archive`],
+      ['POST', `${base}/${id}/restore`],
+      ['DELETE', `${base}/${id}`],
+      ['POST', `${base}/${id}/next`, { from: 'write' }],
+      ['POST', `${base}/${id}/back`, { from: 'group' }],
+      ['POST', `${base}/${id}/mode`, { mode: 'live' }],
+      ['POST', `${base}/${id}/async/finished`, { finished: true }],
+      ['POST', `${base}/${id}/actions`, { title: 'Sneaky' }],
+      ['POST', `${base}/${id}/actions/${card}/done`, { done: true }],
+      ['DELETE', `${base}/${id}/actions/${card}`],
+      ['POST', `${base}/${id}/actions/${card}/send`, { provider: 'jira' }],
+      ['POST', `${base}/${id}/send-all`, { provider: 'jira' }],
+      ['POST', `${base}/${id}/send-destination`, { provider: 'jira', destination: {} }],
+      ['POST', `${base}/${id}/guest-link`],
+      ['DELETE', `${base}/${id}/guest-link`],
+      ['GET', `${base}/send/jira/projects`],
+      ['GET', `${base}/${earlier}`],
+      // Nor are the other meetings, or anything else in the organisation.
+      ['GET', '/api/planning/sessions'],
+      ['GET', `/api/planning/sessions/${id}`],
+      ['GET', '/api/refinements'],
+      ['GET', `/api/refinements/${id}`],
+      ['GET', '/api/health-checks'],
+      ['GET', `/api/health-checks/${id}`],
+      ['GET', '/api/standups'],
+      ['GET', '/api/home'],
+      ['GET', '/api/teams'],
+      ['GET', '/api/trackers'],
+      ['GET', '/api/auth/organization/list-members'],
+      ['GET', '/api/auth/organization/get-full-organization'],
+    ];
+    for (const [method, path, body] of refused) {
+      const response = await guest(method as 'GET', path, body);
+      assert.ok(
+        response.statusCode === 401 || response.statusCode === 404,
+        `${method} ${path} answered a guest with ${response.statusCode}`,
+      );
+      assert.doesNotMatch(response.body, /Secret retrospective|Earlier|member@example\.com/);
+    }
+    // To Better Auth a guest is nobody: there is no sign-in to find.
+    assert.equal((await guest('GET', '/api/auth/get-session')).json(), null);
+
+    // None of it changed anything.
+    const state = await guestViewOf(owner, id);
+    assert.equal(state.name, 'Sprint 12');
+    assert.equal(state.phase, 'write');
+    assert.equal(state.archived, false);
+    assert.equal(state.facilitated, false);
+    assert.ok(state.guestLink);
+    assert.deepEqual(state.actions, []);
+  });
+
+  test('a guest sees no action items from the retrospective before', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const earlier = await start(owner, { name: 'Sprint 11' });
+    await moveTo(owner, earlier, 'discuss');
+    await act(owner, earlier, 'actions', { title: 'Fix the build' });
+    const id = await start(owner);
+    assert.equal((await stateFor(owner, id)).previous!.actions.length, 1);
+
+    await act(owner, id, 'guest-link');
+    const guest = visitor(selfHosted);
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    const seen = await stateFor(guest, id);
+    assert.equal(seen.previous, null);
+    assert.doesNotMatch(JSON.stringify(seen), /Fix the build|Sprint 11/);
+  });
+
+  test('only whoever started it, an owner or an admin manages the link', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const owners = await start(owner, { name: 'Owners' });
+    assert.equal((await act(member, owners, 'guest-link')).statusCode, 403);
+    assert.equal((await member('DELETE', `${base}/${owners}/guest-link`)).statusCode, 403);
+
+    const id = await start(member, { name: 'Members' });
+    assert.equal((await act(member, id, 'guest-link')).statusCode, 204);
+    const mine = await guestViewOf(member, id);
+    assert.equal(mine.canManageGuests, true);
+    assert.ok(mine.guestLink);
+    assert.equal((await guestViewOf(owner, id)).guestLink, mine.guestLink);
+    // Someone who cannot manage it is not given it.
+    await act(owner, owners, 'guest-link');
+    const theirs = await guestViewOf(member, owners);
+    assert.equal(theirs.canManageGuests, false);
+    assert.equal(theirs.guestLink, null);
+    assert.equal(theirs.guestLinkExpiresAt, null);
+  });
+
+  test('a link can be made to work for 1, 7 or 30 days, and replaced', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    for (const days of [1, 7, 30]) {
+      assert.equal((await act(owner, id, 'guest-link', { expiresInDays: days })).statusCode, 204);
+      const left = (new Date((await guestViewOf(owner, id)).guestLinkExpiresAt!).getTime() - Date.now()) / 86_400_000;
+      assert.ok(left > days - 0.01 && left <= days, `${days} days: ${left} left`);
+    }
+    for (const expiresInDays of [2, '7', 0, -1]) {
+      assert.equal((await act(owner, id, 'guest-link', { expiresInDays })).statusCode, 400);
+    }
+    const { guestLink } = await guestViewOf(owner, id);
+    assert.equal((await act(owner, id, 'guest-link', {})).statusCode, 204);
+    const replaced = await guestViewOf(owner, id);
+    assert.notEqual(replaced.guestLink, guestLink);
+    assert.equal(replaced.guestLinkExpiresAt, null);
+  });
+
+  test('turning the link off removes the guests and closes their connections; their cards stay', async () => {
+    const { owner, guest, id, link } = await guestInRetrospective();
+    await write(guest, id, 'Written by a guest');
+    const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    await socket.waitFor(() => true);
+
+    assert.equal((await owner('DELETE', `${base}/${id}/guest-link`)).statusCode, 204);
+    await socket.closed;
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await write(guest, id, 'Again')).statusCode, 401);
+    await assert.rejects(guest.connect(`/ws/retrospectives/${id}`));
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    assert.equal(await guestRows(), 0);
+    // The card is the team's: it stays, written by nobody.
+    assert.equal((await stateFor(owner, id)).hiddenCards, 1);
+    const [card] = await db.execute(sql`select author_id, guest_author_id from retrospective_cards`);
+    assert.deepEqual(card, { author_id: null, guest_author_id: null });
+  });
+
+  test('a guest’s votes go with them while they are secret, and stay once the totals are shown', async () => {
+    const { owner, member, guest, id } = await guestInRetrospective();
+    await write(member, id, 'A card');
+    await moveTo(owner, id, 'vote');
+    const [card] = (await stateFor(owner, id)).cards;
+    await act(guest, id, 'vote', { targetId: card!.id, count: 3 });
+    await act(member, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Replaced mid-vote: the guest is out, and so are their votes, so that
+    // joining again by the new link does not count them twice.
+    await act(owner, id, 'guest-link');
+    const again = visitor(selfHosted);
+    await joinLink(again, (await guestViewOf(owner, id)).guestLink!);
+    await act(again, id, 'vote', { targetId: card!.id, count: 3 });
+    await moveTo(owner, id, 'discuss');
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 4 });
+
+    // Once the totals are shown, turning the link off keeps them.
+    await owner('DELETE', `${base}/${id}/guest-link`);
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 4 });
+  });
+
+  test('a guest’s secret votes count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInRetrospective();
+    await write(guest, id, 'A card');
+    await moveTo(owner, id, 'vote');
+    const [card] = (await stateFor(owner, id)).cards;
+    assert.equal((await act(guest, id, 'vote', { targetId: card!.id, count: 3 })).statusCode, 204);
+
+    // Their time runs out mid-vote, and they come back by the same link:
+    // a guest anew, with a fresh set of votes, so the old ones go.
+    await db.execute(sql`update retrospective_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.equal((await stateFor(guest, id)).votesLeft, 3);
+    await act(guest, id, 'vote', { targetId: card!.id, count: 2 });
+    await act(member, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Someone else joins and votes, then the link is replaced: both guests are
+    // out, with their votes, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link);
+    await act(other, id, 'vote', { targetId: card!.id, count: 3 });
+    await act(owner, id, 'guest-link');
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await act(guest, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Revealed: the member's vote and the guest's last one.
+    await moveTo(owner, id, 'discuss');
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 2 });
+    // Nothing says who cast which.
+    const rows = await db.execute(sql`select count(*)::int as count from retrospective_votes where guest_id is null and user_id is null`);
+    assert.equal(rows[0]!.count, 0);
+  });
+
+  test('replacing the link removes the guests, and the new link works', async () => {
+    const { owner, guest, id, link } = await guestInRetrospective();
+    const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    await socket.waitFor(() => true);
+    assert.equal((await act(owner, id, 'guest-link')).statusCode, 204);
+    await socket.closed;
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    const replacement = (await guestViewOf(owner, id)).guestLink!;
+    assert.equal((await joinLink(guest, replacement)).statusCode, 200);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 200);
+  });
+
+  test('archiving removes the guests, keeps what they voted, and the link opens nothing until it is restored', async () => {
+    const { owner, guest, id, link } = await guestInRetrospective();
+    await write(guest, id, 'A guest’s card');
+    await moveTo(owner, id, 'vote');
+    const [target] = (await stateFor(guest, id)).cards;
+    await act(guest, id, 'vote', { targetId: target!.id, count: 2 });
+    await moveTo(owner, id, 'discuss');
+    const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    await socket.waitFor(() => true);
+
+    assert.equal((await act(owner, id, 'archive')).statusCode, 204);
+    await socket.closed;
+    assert.equal(await guestRows(), 0);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 404);
+    // The totals, and the summary, are as they were.
+    assert.deepEqual((await stateFor(owner, id)).totals, { [target!.id]: 2 });
+    assert.match((await owner('GET', `${base}/${id}/summary`)).json().text, /A guest’s card \(2 votes\)/);
+    // The link cannot be turned on while it is archived, but can be turned off.
+    assert.equal((await act(owner, id, 'guest-link')).statusCode, 409);
+
+    await act(owner, id, 'restore');
+    assert.equal((await joinLink(visitor(selfHosted), link)).statusCode, 200);
+  });
+
+  test('once the link has expired, it says so, nobody can join by it, and its guests are out', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner);
+    await act(owner, id, 'guest-link', { expiresInDays: 1 });
+    const link = (await guestViewOf(owner, id)).guestLink!;
+    const guest = visitor(selfHosted);
+    const joined = await joinLink(guest, link);
+    // A guest's time ends with the link, when that is sooner than 24 hours.
+    const maxAge = Number(String(joined.headers['set-cookie']).match(/Max-Age=(\d+)/)![1]);
+    assert.ok(maxAge > 86_000 && maxAge <= 86_400, `Max-Age=${maxAge}`);
+    const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    await socket.waitFor(() => true);
+
+    await db.execute(sql`update retrospectives set guest_link_expires_at = now() - interval '1 second'`);
+    await db.execute(sql`update retrospective_guests set expires_at = now() - interval '1 second'`);
+    for (const call of [visitor(selfHosted), guest]) {
+      const opened = await call('GET', `/api/guest/links/${link}`);
+      assert.equal(opened.statusCode, 410);
+      assert.equal(opened.json().message, LINK_EXPIRED);
+      assert.equal((await joinLink(call, link)).statusCode, 410);
+    }
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await write(guest, id, 'Late')).statusCode, 401);
+    await assert.rejects(guest.connect(`/ws/retrospectives/${id}`));
+    socket.close();
+  });
+
+  test('guests cannot join while a retrospective is async', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner, { name: 'Async', async: {} });
+    assert.equal((await act(owner, id, 'guest-link')).statusCode, 409);
+    assert.equal((await guestViewOf(owner, id)).guestLink, null);
+  });
+
+  test('deleting the retrospective removes its guests', async () => {
+    const { owner, guest, id } = await guestInRetrospective();
+    const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
+    await socket.waitFor(() => true);
+    await owner('DELETE', `${base}/${id}`);
+    assert.equal(await socket.closed, SESSION_DELETED_CLOSE_CODE);
+    assert.equal(await guestRows(), 0);
+  });
+
+  test('a member who also opened the guest link is still a member', async () => {
+    const { member, id, link } = await guestInRetrospective();
+    await joinLink(member, link, 'Mel as guest');
+    const state = await guestViewOf(member, id);
+    assert.equal(state.viewerIsGuest, false);
+    assert.equal((await member('GET', base)).statusCode, 200);
+  });
+
+  test('a guest link of one organisation does not reach another', async () => {
+    const { guest } = await guestInRetrospective(hosted);
+    const other = visitor(hosted);
+    await signUp(other, 'other@example.com');
+    await createOrganisation(other, 'Globex');
+    const theirs = await start(other, { name: 'Theirs' });
+    assert.equal((await guest('GET', `${base}/${theirs}`)).statusCode, 404);
   });
 });

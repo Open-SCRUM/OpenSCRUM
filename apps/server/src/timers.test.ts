@@ -321,5 +321,55 @@ for (const [edition, app] of [
       const retrospective = await start(owner, 'retrospective');
       assert.equal((await guest('GET', timerPath('retrospective', retrospective))).statusCode, 404);
     });
+
+    for (const kind of ['retrospective', 'refinement'] as const) {
+      test(`a guest of a ${kind} sees its timer and cannot change it`, async () => {
+        const { owner } = await organisationWithMember(app);
+        const id = await start(owner, kind);
+        await owner('POST', `${meetings[kind]}/${id}/guest-link`);
+        const state = (await owner('GET', `${meetings[kind]}/${id}`)).json();
+        const guest = visitor(app);
+        assert.equal((await guest('POST', `/api/guest/links/${state.guestLink}/join`, { name: 'Gwen' })).statusCode, 200);
+        await owner('POST', timerPath(kind, id), { minutes: 5 });
+
+        assert.equal((await timerOf(guest, kind, id)).timer!.status, 'running');
+        const socket = await guest.connect<TimerState>(`/ws/timers/${kind}/${id}`);
+        await socket.waitFor((message) => message.timer?.status === 'running');
+        await owner('POST', timerPath(kind, id, '/pause'));
+        await socket.waitFor((message) => message.timer?.status === 'paused');
+
+        // Even when the meeting is not facilitated, and any member could.
+        for (const [method, path, body] of [
+          ['POST', '', { minutes: 1 }],
+          ['POST', '/add-minute', undefined],
+          ['POST', '/pause', undefined],
+          ['POST', '/resume', undefined],
+          ['DELETE', '', undefined],
+        ] as const) {
+          const refused = await guest(method, timerPath(kind, id, path), body);
+          assert.ok([401, 403].includes(refused.statusCode), `${method} ${path}`);
+        }
+        assert.equal((await timerOf(owner, kind, id)).timer!.status, 'paused');
+
+        // Turning the link off closes the timer to them too: the next change
+        // does not reach them, and ends their connection.
+        await owner('DELETE', `${meetings[kind]}/${id}/guest-link`);
+        assert.equal((await guest('GET', timerPath(kind, id))).statusCode, 401);
+        await owner('POST', timerPath(kind, id, '/resume'));
+        await socket.closed;
+        await assert.rejects(socket.waitFor((message) => message.timer?.status === 'running'));
+
+        // Nor do they reach another meeting's timer, of their kind or any other.
+        const other = await start(owner, kind);
+        await owner('POST', `${meetings[kind]}/${other}/guest-link`);
+        const otherLink = (await owner('GET', `${meetings[kind]}/${other}`)).json().guestLink;
+        await guest('POST', `/api/guest/links/${otherLink}/join`, { name: 'Gwen' });
+        assert.equal((await guest('GET', timerPath(kind, id))).statusCode, 404);
+        for (const elsewhere of kinds.filter((entry) => entry !== kind)) {
+          const meeting = await start(owner, elsewhere);
+          assert.ok([401, 404].includes((await guest('GET', timerPath(elsewhere, meeting))).statusCode), elsewhere);
+        }
+      });
+    }
   });
 }

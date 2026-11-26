@@ -1,4 +1,27 @@
 {
+  "guests": {
+    "title": "Guest link",
+    "worksFor": "Link works for",
+    "forever": "Until it is turned off",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "until": "Works until {{when}}. After that nobody can join by it, and its guests are out.",
+    "noEnd": "Works until it is turned off or replaced.",
+    "expired": "Expired on {{when}}. Replace it to let guests in again.",
+    "warning": "Replacing the link, turning it off or archiving the meeting removes the guests who joined with it.",
+    "off": "The guest link is off.",
+    "replace": "Replace link",
+    "replaceTitle": "Replace the guest link?",
+    "replaceConfirm": "The current link stops working, and the guests who joined with it are removed from this meeting. Anyone who should stay needs the new link.",
+    "turnOff": "Turn off",
+    "turnOffTitle": "Turn off the guest link?",
+    "turnOffConfirm": "The link stops working, and the guests who joined with it are removed from this meeting.",
+    "turnOn": "Turn on guest link",
+    "guest": "Guest",
+    "joiningAs": "You’re joining as <name>{{name}}</name>",
+    "leave": "Leave",
+    "gone": "The guest link for this meeting was turned off or replaced, the meeting was archived, or your time in it has run out. Ask whoever sent it for the current link."
+  },
   "row": {
     "started": "Started {{date}}",
     "archived": "Archived {{date}}"

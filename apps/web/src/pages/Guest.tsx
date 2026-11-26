@@ -1,4 +1,4 @@
-import type { GuestLinkInfo } from '@openscrum/shared';
+import type { GuestLinkInfo, GuestMeetingKind } from '@openscrum/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
@@ -6,12 +6,32 @@ import { MeetingBarSlot } from '@/components/MeetingBar';
 import { Button } from '@/components/ui/button';
 import { api } from '../api.ts';
 import { AuthPage, Field, Form, Logo } from '../ui.tsx';
+import { HealthCheck } from './health-checks/HealthCheck.tsx';
 import { MeetingLoading } from './meeting/MeetingHeader.tsx';
 import { PlanningSession } from './PlanningSession.tsx';
+import { Refinement } from './refinement/Refinement.tsx';
+import { Retrospective } from './retrospectives/Retrospective.tsx';
+
+/** Where a guest opens the meeting they joined, outside the app: `/guest/…`. */
+const guestPath = (kind: GuestMeetingKind, id: string) =>
+  ({
+    planning: `/guest/${id}`,
+    retrospective: `/guest/retrospectives/${id}`,
+    refinement: `/guest/refinement/${id}`,
+    'health-check': `/guest/health-checks/${id}`,
+  })[kind];
+
+/** What the page says about each kind of meeting besides planning poker, which has the original words. */
+const joining = {
+  retrospective: { description: 'guest.descriptionRetrospective', hint: 'guest.hintRetrospective' },
+  refinement: { description: 'guest.descriptionRefinement', hint: 'guest.hintRefinement' },
+  'health-check': { description: 'guest.descriptionHealthCheck', hint: 'guest.hintHealthCheck' },
+} as const;
 
 /**
  * The page a guest link opens. It asks for a name and nothing else, then takes
- * the guest into the session. Nobody needs an account.
+ * the guest into the meeting: a planning poker session, a retrospective, a
+ * refinement meeting or a health check. Nobody needs an account.
  */
 export function Guest() {
   const { t } = useTranslation('auth');
@@ -50,15 +70,16 @@ export function Guest() {
   }
 
   // This browser joined already, so there is no need to ask again.
-  if (info.joined) return <Navigate to={`/guest/${info.joined.sessionId}`} replace />;
+  if (info.joined) return <Navigate to={guestPath(info.kind, info.joined.sessionId)} replace />;
+  const words = info.kind === 'planning' ? undefined : joining[info.kind];
 
   return (
     <AuthPage
       title={info.sessionName}
-      description={t('guest.description', { organisation: info.organisationName })}
+      description={t(words?.description ?? 'guest.description', { organisation: info.organisationName })}
     >
       <Form
-        submitLabel={t('guest.submit')}
+        submitLabel={words ? t('guest.submitMeeting') : t('guest.submit')}
         action={async ({ name = '' }) => {
           try {
             const { sessionId } = await api<{ sessionId: string }>(
@@ -66,7 +87,7 @@ export function Guest() {
               `/api/guest/links/${encodeURIComponent(link)}/join`,
               { name },
             );
-            navigate(`/guest/${sessionId}`, { replace: true });
+            navigate(guestPath(info.kind, sessionId), { replace: true });
           } catch (error) {
             return (error as Error).message;
           }
@@ -79,7 +100,7 @@ export function Guest() {
           maxLength={40}
           required
           autoFocus
-          hint={t('guest.hint')}
+          hint={t(words?.hint ?? 'guest.hint')}
         />
       </Form>
     </AuthPage>
@@ -87,21 +108,24 @@ export function Guest() {
 }
 
 /**
- * A guest's view of their session: the session itself, without the app
- * around it, under the same slim meeting bar members see, which says who the
- * guest is here and lets them leave. Leaving closes the session; the guest's
- * link lets them back in until their time in it runs out.
+ * A guest's view of the meeting they joined: the meeting itself, without the
+ * app around it, under the same slim meeting bar members see, which says who
+ * the guest is here and lets them leave. Leaving closes the meeting; the
+ * guest's link lets them back in until their time in it runs out.
  */
-export function GuestSession() {
+export function GuestSession({ kind = 'planning' }: { kind?: GuestMeetingKind } = {}) {
   const { t } = useTranslation('auth');
-  // Where the session's meeting bar is drawn.
+  // Where the meeting's bar is drawn.
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  // The name of the session the guest has left, once they have.
+  // The name of the meeting the guest has left, once they have.
   const [left, setLeft] = useState<string>();
 
   if (left !== undefined) {
     return (
-      <AuthPage title={t('guest.leftTitle', { name: left })} description={t('guest.leftDescription')}>
+      <AuthPage
+        title={t('guest.leftTitle', { name: left })}
+        description={kind === 'planning' ? t('guest.leftDescription') : t('guest.leftDescriptionMeeting')}
+      >
         <Button variant="outline" className="w-full" onClick={() => setLeft(undefined)}>
           {t('guest.rejoin')}
         </Button>
@@ -109,10 +133,17 @@ export function GuestSession() {
     );
   }
 
+  const meeting = {
+    planning: <PlanningSession onLeave={setLeft} />,
+    retrospective: <Retrospective onLeave={setLeft} />,
+    refinement: <Refinement onLeave={setLeft} />,
+    'health-check': <HealthCheck onLeave={setLeft} />,
+  }[kind];
+
   return (
     <div className="min-h-svh">
       <header
-        data-meeting="planning"
+        data-meeting={kind}
         className="sticky top-0 z-10 border-b border-hairline bg-ground"
       >
         <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 bg-meeting" />
@@ -122,9 +153,7 @@ export function GuestSession() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 pt-6 pb-20">
-        <MeetingBarSlot value={slot}>
-          <PlanningSession onLeave={setLeft} />
-        </MeetingBarSlot>
+        <MeetingBarSlot value={slot}>{meeting}</MeetingBarSlot>
       </main>
     </div>
   );

@@ -5,15 +5,17 @@ import {
   SESSION_DELETED_CLOSE_CODE,
   UNDERSTANDING_VALUES,
   trackerNames,
+  type MeetingGuestState,
   type RefinementOutcome,
   type RefinementState,
   type StorySync,
   type Understanding,
 } from '@openscrum/shared';
 import { Check, FilePlus2, ListChecks, LoaderCircle, ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { GuestLeave, GuestLink, GuestMark } from '@/components/GuestLink';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -22,7 +24,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-socket';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
-import { initials, useOrganisation } from '../../organisation.ts';
+import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ConfirmButton, ErrorMessage, InlineForm } from '../../ui.tsx';
 import { ImportStories } from '../ImportStories.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
@@ -49,7 +51,7 @@ import { RefinementSummary } from './RefinementSummary.tsx';
 function useRefinement(id: string) {
   const { t } = useTranslation('refinement');
   const navigate = useNavigate();
-  return useLiveSocket<RefinementState>(
+  return useLiveSocket<RefinementState & MeetingGuestState>(
     `/ws/refinements/${id}`,
     `/api/refinements/${id}`,
     (event) => {
@@ -325,11 +327,18 @@ function Outcome({
   );
 }
 
-export function Refinement() {
+export function Refinement({
+  onLeave,
+}: {
+  /** For a guest: leaves the meeting, which the guest's page then says. */
+  onLeave?: (name: string) => void;
+} = {}) {
   const { t, i18n } = useTranslation('refinement');
   const id = useParams().id!;
   const navigate = useNavigate();
-  const { user } = useOrganisation();
+  // A guest opens the meeting at /guest/refinement/:id, outside the app.
+  const inGuestPage = useLocation().pathname.startsWith('/guest/');
+  const organisation = useContext(OrganisationContext);
   const { state, connected } = useRefinement(id);
   const [error, setError] = useState<string>();
   const [planning, setPlanning] = useState(false);
@@ -366,10 +375,11 @@ export function Refinement() {
   useEffect(() => setEditingTitle(false), [currentStoryId]);
   // Where the story being discussed stands with its tracker, fetched again
   // whenever anything that could be sent changes. Not on the shared screen,
-  // nor in an archived meeting, where nothing can be sent.
+  // nor in an archived meeting, where nothing can be sent, nor for a guest,
+  // who sends nothing.
   const currentStory = state?.stories.find((story) => story.id === currentStoryId);
   const [sync, setSync] = useStorySync(
-    state && currentStoryId && !state.archived && !presenting
+    state && currentStoryId && !state.archived && !presenting && !state.viewerIsGuest
       ? `/api/refinements/${id}/stories/${currentStoryId}`
       : undefined,
     JSON.stringify([
@@ -389,12 +399,18 @@ export function Refinement() {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">{t('unavailable.title')}</h1>
-        <p className="text-muted-foreground">
-          {t('unavailable.description')}
-        </p>
-        <Button asChild variant="outline">
-          <Link to="/refinement">{t('unavailable.back')}</Link>
-        </Button>
+        {inGuestPage ? (
+          <p className="text-muted-foreground">{t('guests.gone', { ns: 'meeting' })}</p>
+        ) : (
+          <>
+            <p className="text-muted-foreground">
+              {t('unavailable.description')}
+            </p>
+            <Button asChild variant="outline">
+              <Link to="/refinement">{t('unavailable.back')}</Link>
+            </Button>
+          </>
+        )}
       </div>
     );
   }
@@ -407,12 +423,20 @@ export function Refinement() {
 
   // An archived meeting can be looked at but not changed until it is restored.
   const readOnly = state.archived;
+  // A guest answers and writes the notes and criteria, and leaves the stories
+  // themselves, their trackers and moving the meeting on to the members.
+  const guest = state.viewerIsGuest;
+  const storiesReadOnly = readOnly || guest;
+  const guestIds = new Set(state.guestIds);
+  // Who the viewer is in the meeting: a guest by their guest id, a member by their user id.
+  const viewerId = state.guestId ?? organisation?.user.id ?? '';
   // In a facilitated meeting only the facilitator gets the controls that move
   // the meeting on; everyone else does not see them.
   const facilitating = !readOnly && state.canFacilitate;
   const current = state.stories.find((story) => story.id === state.currentStoryId);
   const answerOf = (userId: string) => state.understanding.find((answer) => answer.userId === userId);
-  const myAnswer = answerOf(user.id)?.value;
+  const myAnswer = answerOf(viewerId)?.value;
+  const myName = state.participants.find((person) => person.userId === viewerId)?.name;
   // Everyone here now, plus anyone who answered and then left.
   const people = [
     ...state.participants,
@@ -507,9 +531,17 @@ export function Refinement() {
         list={{ path: '/refinement', label: t('list.all') }}
         // Presenting, the timer is drawn large in the meeting instead.
         status={!readOnly && !presenting && <Timer kind="refinement" id={id} canControl={state.canFacilitate} />}
-        host={readOnly ? undefined : { meeting: state, userId: user.id }}
+        host={
+          readOnly || guest
+            ? undefined
+            : {
+                // Guests are never handed the role, so they are not offered.
+                meeting: { ...state, participants: state.participants.filter((person) => !guestIds.has(person.userId)) },
+                userId: viewerId,
+              }
+        }
         summary={
-          state.stories.length > 0
+          state.stories.length > 0 && !guest
             ? {
                 shown: showSummary,
                 onToggle: () => setShowSummary(!showSummary),
@@ -518,7 +550,19 @@ export function Refinement() {
               }
             : undefined
         }
-        share={{ path: `/refinement/${id}` }}
+        share={
+          guest
+            ? undefined
+            : {
+                path: `/refinement/${id}`,
+                extra: state.canManageGuests && state.guestLinksAllowed && (
+                  <GuestLink basePath={base} state={state} description={t('guests.description')} kept={t('guests.kept')} />
+                ),
+              }
+        }
+        // A guest can only take part: there is nothing in the menu for them.
+        hideMenu={guest}
+        actions={onLeave && <GuestLeave name={myName} onLeave={() => onLeave(state.name)} />}
       />
 
       <div className="mb-8 space-y-4 empty:hidden">
@@ -538,6 +582,7 @@ export function Refinement() {
                   {initials(person.name)}
                 </span>
                 <span className={cn(!presenting && 'max-w-36 truncate')}>{person.name}</span>
+                {guestIds.has(person.userId) && <GuestMark />}
               </li>
             ))}
           </ul>
@@ -549,9 +594,11 @@ export function Refinement() {
               <Alert role="status">
                 <AlertDescription className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   {t('archivedNotice')}
-                  <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
-                    {t('restore')}
-                  </Button>
+                  {!guest && (
+                    <Button size="sm" variant="outline" onClick={() => send('POST', 'restore')}>
+                      {t('restore')}
+                    </Button>
+                  )}
                 </AlertDescription>
               </Alert>
             )}
@@ -582,7 +629,7 @@ export function Refinement() {
         </>
       ) : state.stories.length === 0 ? (
         // Nothing to discuss yet, so adding a story is the whole page.
-        readOnly ? (
+        storiesReadOnly ? (
           <p className="text-muted-foreground">{t('noStories')}</p>
         ) : (
           <div className="max-w-md space-y-5">
@@ -676,11 +723,11 @@ export function Refinement() {
                       basePath={`${base}/stories/${current.id}`}
                       story={current}
                       details={state.currentStoryDetails}
-                      readOnly={readOnly || presenting}
+                      readOnly={storiesReadOnly || presenting}
                       sync={sync}
                       onSync={setSync}
                       extras={{ criteria: state.criteria, notes: state.notes }}
-                      onEditTitle={() => setEditingTitle(true)}
+                      onEditTitle={guest ? undefined : () => setEditingTitle(true)}
                     />
                   )}
                 </div>
@@ -708,7 +755,7 @@ export function Refinement() {
                         headingRef={verdictHeading}
                         presenting={presenting}
                       >
-                        {!readOnly && (
+                        {!storiesReadOnly && (
                           <Button
                             variant="outline"
                             size="lg"
@@ -760,6 +807,7 @@ export function Refinement() {
                             <p className={cn('text-balance wrap-break-word', presenting ? 'text-lg' : 'text-xs sm:text-sm')}>
                               {person.name}
                             </p>
+                            {guestIds.has(person.userId) && <GuestMark />}
                           </li>
                         ))}
                       </ul>
@@ -798,8 +846,9 @@ export function Refinement() {
                           userId: person.userId,
                           name: person.name,
                           done: Boolean(answerOf(person.userId)),
+                          marks: guestIds.has(person.userId) && <GuestMark />,
                         }))}
-                        you={user.id}
+                        you={viewerId}
                         presenting={presenting}
                         label={t('understand.whoAnswered')}
                         doneLabel={t('understand.answered')}
@@ -820,16 +869,18 @@ export function Refinement() {
                           components={{ count: progressCount }}
                         />
                       </StageProgress>
-                      <div className="pt-2">
-                        <Button
-                          size="lg"
-                          className={cn(presenting && 'h-12 px-6 text-base')}
-                          disabled={state.understanding.length === 0}
-                          onClick={() => send('POST', 'reveal')}
-                        >
-                          {t('understand.reveal')}
-                        </Button>
-                      </div>
+                      {!guest && (
+                        <div className="pt-2">
+                          <Button
+                            size="lg"
+                            className={cn(presenting && 'h-12 px-6 text-base')}
+                            disabled={state.understanding.length === 0}
+                            onClick={() => send('POST', 'reveal')}
+                          >
+                            {t('understand.reveal')}
+                          </Button>
+                        </div>
+                      )}
                     </>
                   )}
                 </section>
@@ -944,11 +995,11 @@ export function Refinement() {
               {t('stories.title')}
             </h2>
 
-            {!readOnly && state.readyToPlan > 0 && planReady}
+            {!storiesReadOnly && state.readyToPlan > 0 && planReady}
 
             {/* Adding comes before the list, so it is always within reach
                 however long the list grows. */}
-            {!readOnly && (
+            {!storiesReadOnly && (
               <div className="space-y-3">
                 {addStory}
                 <ImportStories importPath={`${base}/import`} />
@@ -1004,7 +1055,7 @@ export function Refinement() {
                       {story.planned ? t('outcome.plannedBadge') : t(`outcome.${story.outcome}`)}
                     </Badge>
                   )}
-                  {!readOnly && (
+                  {!storiesReadOnly && (
                     <ConfirmButton
                       tone="destructive"
                       size="icon"

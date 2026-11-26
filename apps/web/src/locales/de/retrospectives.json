@@ -1,4 +1,8 @@
 {
+  "guests": {
+    "description": "Jeder, der den Link hat, kann dieser Retrospektive nur mit einem Namen und ohne Konto beitreten. Gäste können Karten schreiben, gruppieren und darüber abstimmen, und niemand sieht, wer welche geschrieben hat. Sonst sehen sie nichts, und sie bleiben 24 Stunden dabei.",
+    "kept": "Die Karten, die sie geschrieben haben, bleiben. Ihre Stimmen gehen mit ihnen, solange die Abstimmung geheim ist, und bleiben, sobald die Summen gezeigt werden."
+  },
   "present": {
     "written_one": "Bisher {{count}} Karte geschrieben. Die Karten bleiben verborgen, bis sie aufgedeckt werden.",
     "written_other": "Bisher {{count}} Karten geschrieben. Die Karten bleiben verborgen, bis sie aufgedeckt werden.",

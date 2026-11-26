@@ -1,5 +1,6 @@
 import {
   boolean,
+  check,
   index,
   pgTable,
   text,
@@ -11,6 +12,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { organisations, users } from './auth-schema.ts';
+import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { trackerSyncColumns } from './planning-schema.ts';
 import { teams } from './team-schema.ts';
 
@@ -42,9 +44,22 @@ export const refinements = pgTable(
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index('refinements_organization_id_idx').on(table.organizationId)],
+);
+
+/** Someone who joined a refinement meeting by its guest link (see guest-schema.ts). */
+export const refinementGuests = pgTable(
+  'refinement_guests',
+  {
+    ...guestColumns(),
+    meetingId: uuid('meeting_id')
+      .notNull()
+      .references(() => refinements.id, { onDelete: 'cascade' }),
+  },
+  (table) => [index('refinement_guests_meeting_id_idx').on(table.meetingId)],
 );
 
 /**
@@ -143,7 +158,10 @@ export const refinementCriteria = pgTable(
   (table) => [index('refinement_criteria_story_id_idx').on(table.storyId)],
 );
 
-/** One person's answer to "Do we understand this?". Answering again replaces it. */
+/**
+ * One person's answer to "Do we understand this?", by a member (`userId`) or
+ * a guest (`guestId`). Answering again replaces it.
+ */
 export const refinementChecks = pgTable(
   'refinement_checks',
   {
@@ -154,7 +172,15 @@ export const refinementChecks = pgTable(
       .references(() => refinementStories.id, { onDelete: 'cascade' }),
     // Null once the person has deleted their account; the answer stays.
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    // A guest's answer goes with them, as a planning guest's vote does.
+    guestId: uuid('guest_id').references(() => refinementGuests.id, { onDelete: 'cascade' }),
     value: text('value').notNull(),
   },
-  (table) => [unique('refinement_checks_story_user_unique').on(table.storyId, table.userId)],
+  (table) => [
+    unique('refinement_checks_story_user_unique').on(table.storyId, table.userId),
+    // Nulls are distinct, so each of these only limits one kind of person.
+    unique('refinement_checks_story_guest_unique').on(table.storyId, table.guestId),
+    // Never both; neither means a member who has since deleted their account.
+    check('refinement_checks_one_person', sql`${table.userId} is null or ${table.guestId} is null`),
+  ],
 );
