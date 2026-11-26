@@ -27,9 +27,10 @@ const idList = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sq
  * `updated_at`, so this is the newest time found on the meeting or on what is
  * in it: a story, card, group, action item or guest being added, a story being
  * revealed, refreshed, planned or sent to the tracker, an action item being
- * ticked off, or the session being archived. Votes and notes carry no time of
- * their own: they are made while a story or card is new or just revealed, and
- * leave no later trace. A meeting where only a vote or a note was changed long
+ * ticked off or dropped (both set its `done_at`), or the session being
+ * archived. Votes and notes carry no time of their own: they are made while a
+ * story or card is new or just revealed, and leave no later trace; nor do an
+ * action item's owner and due day. A meeting where only a vote or a note was changed long
  * after everything else therefore counts as unchanged since then. (`greatest`
  * skips missing times.)
  */
@@ -128,26 +129,27 @@ async function findOld(tx: Executor, organizationId: string, cutoff: Date): Prom
 }
 
 /**
- * The old retrospectives whose open action items must stay. A retrospective
- * shows the open action items of the one before it in the same team (or
- * before it among the organisation-wide ones), so those of an old
- * retrospective are kept for as long as the one after it is not itself old.
+ * The old retrospectives and health checks whose open action items must stay.
+ * An open item is on its team's action list, and in every one of the team's
+ * meetings, until it is done or dropped (see action-items.ts), so it is kept
+ * however old its meeting is, and the meeting with it. A closed one (done or
+ * dropped: `done_at` is set for both) goes with the meeting.
  */
 async function carried(tx: Executor, old: Old): Promise<Set<string>> {
-  if (old.retrospectives.length === 0) return new Set();
-  const rows = (await tx.execute(sql`
-    select r.id::text as id,
-      (select n.id::text from retrospectives n
-        where n.organization_id = r.organization_id and n.created_at > r.created_at
-          and n.team_id is not distinct from r.team_id
-        order by n.created_at asc limit 1) as next_id
-    from retrospectives r
-    where r.id in (${idList(old.retrospectives)})
-      and exists(select 1 from retrospective_actions a
-        where a.retrospective_id = r.id and a.done_at is null)
-  `)) as unknown as { id: string; next_id: string | null }[];
-  const oldOnes = new Set(old.retrospectives);
-  return new Set(rows.filter((row) => row.next_id && !oldOnes.has(row.next_id)).map((row) => row.id));
+  const withOpen = async (table: string, actions: string, column: string, ids: string[]) =>
+    ids.length === 0
+      ? []
+      : ((await tx.execute(sql`
+          select s.id::text as id from ${sql.raw(table)} s
+          where s.id in (${idList(ids)})
+            and exists(select 1 from ${sql.raw(actions)} a
+              where a.${sql.raw(column)} = s.id and a.done_at is null)
+        `)) as unknown as { id: string }[]);
+  const rows = [
+    ...(await withOpen('retrospectives', 'retrospective_actions', 'retrospective_id', old.retrospectives)),
+    ...(await withOpen('health_checks', 'health_check_actions', 'health_check_id', old.healthChecks)),
+  ];
+  return new Set(rows.map((row) => row.id));
 }
 
 /** What a run would do for one organisation: the meetings it would delete or reduce to a skeleton. */
@@ -164,7 +166,7 @@ async function plan(tx: Executor, organizationId: string, days: number, keepSkel
     healthChecks: todo(old.healthChecks),
     standupDays: todo(old.standupDays),
     capacityPlans: old.capacityPlans,
-    /** Old retrospectives that only lose what is not an open action item. */
+    /** Old retrospectives and health checks that only lose what is not an open action item. */
     carried: keep,
   };
 }
@@ -221,8 +223,8 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
         where id in (${ids})`);
     };
 
-    // Retrospectives. One whose open action items are still carried by a newer
-    // retrospective keeps those, and loses the rest, in both modes.
+    // Retrospectives. One with open action items, which are still on the
+    // team's list, keeps those and loses the rest, in both modes.
     const lose = todo.retrospectives.filter((id) => !todo.carried.has(id));
     const trim = todo.retrospectives.filter((id) => todo.carried.has(id));
     if (lose.length > 0) {
@@ -267,9 +269,22 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     }
 
     // Health checks. A skeleton is the health check's name and date: its
-    // areas (and with them the votes and notes) and action items go.
-    if (todo.healthChecks.length > 0) {
-      const ids = idList(todo.healthChecks);
+    // areas (and with them the votes and notes) and action items go. One with
+    // open action items keeps those, without their area, and loses the rest,
+    // in both modes, as a retrospective does.
+    const healthLose = todo.healthChecks.filter((id) => !todo.carried.has(id));
+    const healthTrim = todo.healthChecks.filter((id) => todo.carried.has(id));
+    if (healthTrim.length > 0) {
+      const ids = idList(healthTrim);
+      await noGuests('health_checks', 'health_check_guests', ids);
+      await tx.execute(sql`update health_checks set current_area_id = null, created_by = null,
+        facilitator_id = null where id in (${ids})`);
+      await tx.execute(sql`delete from health_check_actions
+        where health_check_id in (${ids}) and done_at is not null`);
+      await tx.execute(sql`delete from health_check_areas where health_check_id in (${ids})`);
+    }
+    if (healthLose.length > 0) {
+      const ids = idList(healthLose);
       if (keepSkeleton) {
         await noGuests('health_checks', 'health_check_guests', ids);
         await tx.execute(sql`update health_checks set current_area_id = null, created_by = null,

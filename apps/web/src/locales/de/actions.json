@@ -1,0 +1,60 @@
+{
+  "title": "Aktionspunkte",
+  "description": "Alles, was Ihr Team in Retrospektiven, Health-Checks und Stand-ups vereinbart hat. Ein Aktionspunkt bleibt hier und in jedem Meeting des Teams, bis er erledigt oder verworfen ist.",
+  "done": "Erledigt: {{title}}",
+  "statusLabel": {
+    "open": "Offen:",
+    "done": "Erledigt:",
+    "dropped": "Verworfen:"
+  },
+  "status": {
+    "open": "Offen",
+    "done": "Erledigt",
+    "dropped": "Verworfen",
+    "all": "Alle"
+  },
+  "from": {
+    "retrospective": "Aus {{name}}",
+    "health-check": "Aus dem Health-Check {{name}}",
+    "standup": "Aus dem Stand-up {{name}}"
+  },
+  "due": "Fällig am {{day}}",
+  "dueDate": "Fällig am",
+  "overdue": "Überfällig",
+  "notSent": "Nicht gesendet: {{error}}",
+  "send": "An {{tracker}} senden",
+  "sendLabel": "„{{title}}“ an {{tracker}} senden",
+  "opensIn": "{{key}} in {{tracker}}, öffnet sich in einem neuen Tab",
+  "sendAll": "Alle offenen an {{tracker}} senden",
+  "changeDestination": "Ändern, wohin Aktionspunkte in {{tracker}} gehen (derzeit {{destination}})",
+  "sentTo": "Gesendet an {{destination}}",
+  "destination": "{{project}}, {{issueType}}",
+  "remove": "„{{title}}“ entfernen",
+  "owner": "Verantwortlich",
+  "ownerOf": "Verantwortlich für „{{title}}“",
+  "noOwner": "Niemand verantwortlich",
+  "dueOf": "Fälligkeit von „{{title}}“",
+  "drop": "Verwerfen",
+  "dropLabel": "„{{title}}“ verwerfen",
+  "reopen": "Wieder öffnen",
+  "reopenLabel": "„{{title}}“ wieder öffnen",
+  "allOfTheTeams": "Alle Aktionspunkte",
+  "teamOpen": "Offene Aktionspunkte des Teams",
+  "organisationOpen": "Offene Aktionspunkte",
+  "teamOpenHint": "Aus früheren Meetings. Sie bleiben, bis sie erledigt oder verworfen sind.",
+  "filters": {
+    "team": "Team",
+    "noTeam": "Meetings ohne Team",
+    "owner": "Verantwortlich",
+    "anyone": "Alle",
+    "me": "Ich",
+    "status": "Status"
+  },
+  "none": "Keine offenen Aktionspunkte. Was in einer Retrospektive, einem Health-Check oder Stand-up vereinbart wird, erscheint hier.",
+  "noneMatch": "Keine passenden Aktionspunkte.",
+  "notLoaded": "Die Aktionspunkte konnten nicht geladen werden. Versuchen Sie es erneut.",
+  "reminders": {
+    "label": "Mir am Fälligkeitstag meiner Aktionspunkte eine E-Mail senden",
+    "hint": "Einmal pro Tag, mit den offenen Aktionspunkten, für die Sie verantwortlich sind und die dann fällig sind. Das gilt nur für Sie."
+  }
+}

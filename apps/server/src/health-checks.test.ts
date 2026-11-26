@@ -8,6 +8,7 @@ import {
   type HealthHistory,
   type HealthRating,
   type HealthTrend,
+  type MeetingActionsState,
   type MeetingGuestState,
 } from '@openscrum/shared';
 import {
@@ -37,7 +38,7 @@ async function start(call: Visitor, name = 'Team health check', body: object = {
 }
 
 const stateFor = async (call: Visitor, id: string) =>
-  (await call('GET', `${base}/${id}`)).json() as HealthCheckState;
+  (await call('GET', `${base}/${id}`)).json() as HealthCheckState & MeetingActionsState;
 
 const act = (call: Visitor, id: string, path: string, body?: object) =>
   call('POST', `${base}/${id}/${path}`, body);
@@ -271,8 +272,9 @@ describe('voting and revealing', () => {
     const checkNoVoterIsNamed = async () => {
       for (const body of await everything()) {
         const state = JSON.parse(body) as HealthCheckState;
-        // People appear as participants and as the facilitator, and nowhere next to a vote.
-        const withoutPeople = JSON.stringify({ ...state, participants: [], facilitatorId: null });
+        // People appear as participants, as the facilitator and among those who
+        // can own action items, and nowhere next to a vote.
+        const withoutPeople = JSON.stringify({ ...state, participants: [], facilitatorId: null, actionOwners: [] });
         assert.ok(!withoutPeople.includes(ownerId));
         assert.ok(!withoutPeople.includes(memberId));
         assert.ok(!withoutPeople.includes('owner@example.com'));
@@ -370,7 +372,7 @@ describe('discussing the areas', () => {
     assert.equal(
       (await act(owner, id, `areas/${learning.id}/actions`, { title: 'Bad', ownerId: crypto.randomUUID() }))
         .statusCode,
-      404,
+      400,
     );
 
     const [workshop, book] = (await stateFor(owner, id)).actions;
@@ -695,6 +697,8 @@ describe('the summary of a health check', () => {
   test('lists each area with its result, last time, notes and the action items, as text and Markdown', async () => {
     const { owner } = await organisationWithMember(selfHosted);
     const web = (await owner('POST', '/api/teams', { name: 'Web' })).json().id as string;
+    // An action item's owner is someone in its team.
+    await owner('PUT', `/api/teams/${web}/members/${await userIdOf(owner)}`, {});
 
     const before = await startVoting(owner, 'March', { teamId: web });
     await vote(owner, before, { Speed: ['red'] });
@@ -762,9 +766,13 @@ describe('deleting old health checks', () => {
     await act(owner, id, 'reveal');
     const area = areaNamed(await stateFor(owner, id), 'Speed');
     await act(owner, id, `areas/${area.id}/actions`, { title: 'Fix' });
+    // Done: an open one would be kept for the team's action list (see retention.test.ts).
+    const [fix] = (await stateFor(owner, id)).actions;
+    await act(owner, id, `actions/${fix!.id}/done`, { done: true });
     await db.execute(sql`update health_checks set created_at = created_at - interval '100 days',
       revealed_at = revealed_at - interval '100 days'`);
-    await db.execute(sql`update health_check_actions set created_at = created_at - interval '100 days'`);
+    await db.execute(sql`update health_check_actions set created_at = created_at - interval '100 days',
+      done_at = done_at - interval '100 days'`);
     await owner('PUT', '/api/retention', { enabled: true, days: 90, keepSkeleton: skeleton });
     return { owner, id };
   }
@@ -962,10 +970,16 @@ describe('guests in a health check', () => {
       ['POST', `${base}/${id}/start`],
       ['POST', `${base}/${id}/reveal`],
       ['POST', `${base}/${id}/current-area`, { areaId: area }],
-      ['POST', `${base}/${id}/areas/${area}/actions`, { title: 'Sneaky' }],
       ['POST', `${base}/${id}/actions/${area}/owner`, { ownerId: null }],
       ['POST', `${base}/${id}/actions/${area}/done`, { done: true }],
+      ['POST', `${base}/${id}/actions/${area}/send`, { provider: 'linear' }],
+      ['POST', `${base}/${id}/send-all`, { provider: 'linear' }],
+      ['POST', `${base}/${id}/send-destination`, { provider: 'linear', destination: { projectId: 'x', projectName: 'x' } }],
       ['DELETE', `${base}/${id}/actions/${area}`],
+      // The team's action list is the members'.
+      ['GET', '/api/action-items'],
+      ['GET', `/api/action-items?kind=health-check&meeting=${id}`],
+      ['POST', `/api/action-items/health-check/${area}`, { status: 'done' }],
       ['POST', `${base}/${id}/guest-link`],
       ['DELETE', `${base}/${id}/guest-link`],
       ['GET', '/api/planning/sessions'],
@@ -987,6 +1001,21 @@ describe('guests in a health check', () => {
     assert.deepEqual(state.actions, []);
     assert.equal(state.archived, false);
     assert.ok(state.guestLink);
+
+    // A guest can add an action item, which nobody owns until a member says who does.
+    assert.equal((await act(guest, id, `areas/${area}/actions`, { title: 'Speed up the build' })).statusCode, 204);
+    const memberId = (await stateFor(owner, id)).actionOwners[0]!.userId;
+    assert.equal(
+      (await act(guest, id, `areas/${area}/actions`, { title: 'Theirs', ownerId: memberId })).statusCode,
+      403,
+    );
+    const added = (await guestViewOf(guest, id)) as GuestView & MeetingActionsState;
+    assert.deepEqual(
+      added.actionItems.map((item) => [item.title, item.owner]),
+      [['Speed up the build', null]],
+    );
+    // A guest sees no one to give it to, and none of the team's other items.
+    assert.deepEqual([added.actionOwners, added.teamActions, added.sendTo], [[], [], []]);
   });
 
   test('a guest sees nothing of the team’s earlier health checks', async () => {

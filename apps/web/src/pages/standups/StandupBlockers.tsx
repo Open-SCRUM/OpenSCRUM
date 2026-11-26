@@ -1,18 +1,16 @@
-import {
-  MAX_STANDUP_BLOCKER_LENGTH,
-  type StandupPerson,
-  type StandupState,
-} from '@openscrum/shared';
+import { MAX_STANDUP_BLOCKER_LENGTH, type ActionItemList, type StandupState } from '@openscrum/shared';
 import { ExternalLink, ListChecks, X } from 'lucide-react';
-import { useId } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button as UiButton } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { cn } from '@/lib/utils';
-import { Form } from '../../ui.tsx';
+import { api } from '../../api.ts';
+import { ErrorMessage, Form } from '../../ui.tsx';
+import { ActionItemRow } from '../actions/ActionItemRow.tsx';
+import { RemoveButton } from '../actions/Sending.tsx';
+import { ActionListLink } from '../actions/TeamActions.tsx';
 
 /**
  * The field a blocker is raised with. A person's own update has no box of its
@@ -44,9 +42,23 @@ export function StandupBlockers({
   /** The raiser, whoever started the stand-up, its facilitator and admins can take a blocker away. */
   const canRemove = (blocker: StandupState['blockers'][number]) =>
     blocker.userId === userId || state.canDelete || state.facilitatorId === userId;
-  const members = state.people.filter(
-    (person): person is StandupPerson & { userId: string } => person.userId !== null,
+
+  // The stand-up's action items are on its team's action list, which gives
+  // each its status, owner and due day, and takes changes to them.
+  const [items, setItems] = useState<ActionItemList>();
+  const [error, setError] = useState<string>();
+  const loadItems = useCallback(
+    () =>
+      api<ActionItemList>('GET', `/api/action-items?kind=standup&meeting=${state.id}&status=all`).then(
+        setItems,
+        () => undefined,
+      ),
+    [state.id],
   );
+  // Again whenever the stand-up changes, which is how a change someone else made arrives.
+  useEffect(() => {
+    void loadItems();
+  }, [loadItems, state]);
 
   return (
     <section aria-labelledby={`${id}-blockers`} className="space-y-3">
@@ -155,66 +167,39 @@ export function StandupBlockers({
       )}
 
       <div className="space-y-3 pt-6">
-        <h2 id={`${id}-actions`} className="text-xl font-semibold">
-          {t('blockers.actionsTitle')}
-        </h2>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+          <h2 id={`${id}-actions`} className="text-xl font-semibold">
+            {t('blockers.actionsTitle')}
+          </h2>
+          <ActionListLink teamId={state.teamId} />
+        </div>
         {state.actions.length === 0 ? (
           <p className="text-muted-foreground">{t('blockers.noActions')}</p>
         ) : (
           <ul aria-labelledby={`${id}-actions`} className="divide-y overflow-hidden rounded-lg border bg-card">
-            {state.actions.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 sm:px-4">
-                <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3">
-                  <Checkbox
-                    className="mt-1"
-                    checked={item.done}
-                    disabled={state.archived}
-                    onCheckedChange={(checked) =>
-                      send('POST', `actions/${item.id}/done`, { done: checked === true })
-                    }
-                  />
-                  <span className={cn('wrap-anywhere', item.done && 'text-muted-foreground line-through')}>
-                    <span className="sr-only">{item.done ? t('blockers.done') : t('blockers.notDone')} </span>
-                    {item.title}
-                  </span>
-                </label>
-                {state.archived ? (
-                  item.owner && <span className="text-sm text-muted-foreground">{item.owner.name}</span>
-                ) : (
-                  <>
-                    <NativeSelect
-                      size="sm"
-                      className="w-40 pointer-coarse:[&>select]:h-10"
-                      aria-label={t('blockers.ownerOf', { title: item.title })}
-                      value={item.owner?.userId ?? ''}
-                      onChange={(event) =>
-                        send('POST', `actions/${item.id}/owner`, { ownerId: event.target.value || null })
-                      }
+            {/* The stand-up says which of its items to show; the team's list has the rest of what is known of them. */}
+            {state.actions.flatMap((shown) => {
+              const item = items?.items.find((entry) => entry.id === shown.id);
+              return item
+                ? [
+                    <ActionItemRow
+                      key={item.id}
+                      item={item}
+                      owners={items!.owners}
+                      canChange={!state.archived}
+                      onChanged={loadItems}
+                      onError={setError}
                     >
-                      <NativeSelectOption value="">{t('blockers.noOwner')}</NativeSelectOption>
-                      {item.owner && !members.some((person) => person.userId === item.owner!.userId) && (
-                        <NativeSelectOption value={item.owner.userId}>{item.owner.name}</NativeSelectOption>
+                      {!state.archived && (
+                        <RemoveButton title={item.title} onRemove={() => send('DELETE', `actions/${item.id}`)} />
                       )}
-                      {members.map((person) => (
-                        <NativeSelectOption key={person.userId} value={person.userId}>
-                          {person.name}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <UiButton
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={t('blockers.removeAction', { title: item.title })}
-                      onClick={() => send('DELETE', `actions/${item.id}`)}
-                    >
-                      <X />
-                    </UiButton>
-                  </>
-                )}
-              </li>
-            ))}
+                    </ActionItemRow>,
+                  ]
+                : [];
+            })}
           </ul>
         )}
+        <ErrorMessage>{error}</ErrorMessage>
       </div>
     </section>
   );
