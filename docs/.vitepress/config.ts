@@ -41,6 +41,7 @@ export default defineConfig({
         items: [
           { text: 'Installation', link: '/self-hosting/installation' },
           { text: 'Configuration', link: '/self-hosting/configuration' },
+          { text: 'Limits', link: '/self-hosting/limits' },
           { text: 'Upgrading and backups', link: '/self-hosting/upgrading-and-backups' },
           { text: 'Running more than one instance', link: '/self-hosting/scaling' },
           { text: 'The operator dashboard', link: '/self-hosting/operator-dashboard' },

@@ -13,6 +13,8 @@ import { db } from '../db/client.ts';
 import { signInConnections, signInDomains, users, verifications } from '../db/schema.ts';
 import { fail } from '../http.ts';
 import { announceSignUp } from '../instance-webhooks.ts';
+import { clientAddress } from '../live-limits.ts';
+import { enforce } from '../rate-limits.ts';
 import { domainOf } from './claims.ts';
 import type { Directory, Purpose, Tenant } from './directory.ts';
 import { storeImport } from './people.ts';
@@ -51,6 +53,8 @@ export const signInRoutes: FastifyPluginAsync<{
   // connected their domain straight to its provider. It depends only on the
   // domain, so it does not reveal whether an address has an account.
   app.post('/api/sign-in/method', async (request) => {
+    // Limited like signing in itself, so that it cannot be used to map which domains are claimed.
+    await enforce(app.limits.signInMethod, clientAddress(request));
     const body = signInMethodSchema.safeParse(request.body);
     if (!body.success) fail(400, 'Enter your email address.');
     return signInMethod(body.data.email);

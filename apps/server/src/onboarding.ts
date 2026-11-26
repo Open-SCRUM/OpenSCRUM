@@ -17,6 +17,7 @@ import {
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { requestLocale } from './i18n/locale.ts';
+import { checkMeetingQuota, checkStoryQuota } from './quotas.ts';
 import { meetingDefaults } from './team-settings.ts';
 import { emit, meetingPayload } from './webhooks.ts';
 
@@ -156,6 +157,9 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
   app.post('/api/onboarding/sample-session', async (request) => {
     const { organizationId, user } = request.org!;
     const sample = SAMPLES[await requestLocale(request)];
+    // It can be started again and again, so it counts like any other session (see quotas.ts).
+    await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
+    await checkStoryQuota(organizationId, app.limits.storiesPerOrganisation, sample.stories.length);
     const { cards } = await meetingDefaults(organizationId, null);
     const id = await db.transaction(async (tx) => {
       const [session] = await tx

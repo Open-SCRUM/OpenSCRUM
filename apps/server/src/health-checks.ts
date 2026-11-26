@@ -32,6 +32,7 @@ import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from './db/client.ts';
 import { fail } from './http.ts';
+import { checkMeetingQuota } from './quotas.ts';
 import { areaName, english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { chosenTeam, teamFilter } from './teams.ts';
@@ -399,6 +400,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     const body = createHealthCheckSchema.safeParse(request.body);
     if (!body.success) fail(400, 'A health check needs a name.');
     const { user, organizationId } = request.org!;
+    await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
     const created = await db.transaction(async (tx) => {
       const [healthCheck] = await tx

@@ -44,6 +44,7 @@ import {
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import { fail } from './http.ts';
+import { checkMeetingQuota } from './quotas.ts';
 import { columnName, english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { meetingDefaults } from './team-settings.ts';
@@ -561,6 +562,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         );
       }
       const { user, organizationId } = request.org!;
+      await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
       const teamId = await chosenTeam(organizationId, request.body);
       const defaults = await meetingDefaults(organizationId, teamId);
       const asyncEndsAt = endTimeFrom(request.body);

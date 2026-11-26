@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
-import { eq } from 'drizzle-orm';
+import { after, beforeEach, describe, test } from 'node:test';
+import { eq, like } from 'drizzle-orm';
+import type { FastifyInstance } from 'fastify';
+import type { LimitSettings } from './rate-limits.ts';
 import {
   activeOrganisation,
   createOrganisation,
@@ -17,8 +19,24 @@ import {
 } from './testing.ts';
 
 const { config } = await import('./config.ts');
-const { sessions, users } = await import('./db/schema.ts');
+const { invitations, organisations, rateLimitCounters, sessions, users } = await import('./db/schema.ts');
 const { CLIENT_ADDRESS_HEADER } = await import('./trusted-proxies.ts');
+const { buildApp } = await import('./app.ts');
+const { createAuth } = await import('./auth.ts');
+const { FAILED_SIGN_IN_LONGEST_WAIT, limitsFor, signInFailed, signInWait } = await import('./rate-limits.ts');
+
+// Apps with limits of their own, for the tests of the limits at the end.
+const limitedApps: FastifyInstance[] = [];
+after(async () => {
+  await Promise.all(limitedApps.map((app) => app.close()));
+});
+
+/** A hosted app with `limits` in place of the defaults. */
+async function appWithLimits(limits: LimitSettings) {
+  const app = await buildApp(createAuth({ multiTenant: true, limits }), { logger: false });
+  limitedApps.push(app);
+  return app;
+}
 
 /** Everyone in the organisation and their role, e.g. { 'owner@example.com': 'owner' }. */
 const roles = async (call: Visitor) =>
@@ -269,5 +287,200 @@ describe('the address a session is from', () => {
 
   test('is the one a trusted proxy forwarded', async () => {
     assert.equal(await signUpFrom('172.18.0.2', 'proxied@example.com'), '198.51.100.7');
+  });
+});
+
+describe('failed sign-ins for one email address', () => {
+  beforeEach(async () => {
+    await db.delete(rateLimitCounters);
+  });
+
+  const password = 'correct horse battery';
+  const signIn = (app: FastifyInstance, email: string, given = password) =>
+    visitor(app)('POST', '/api/auth/sign-in/email', { email, password: given });
+
+  test('make the next sign-in wait, from anywhere, however right its password', async () => {
+    const app = await appWithLimits({ rateLimits: true, signInFailures: 2, signIn: 100 });
+    await signUp(visitor(app), 'ada@example.com');
+    await signUp(visitor(app), 'bob@example.com');
+    assert.equal((await signIn(app, 'ada@example.com', 'wrong password')).statusCode, 401);
+    assert.equal((await signIn(app, 'ADA@example.com', 'another wrong one')).statusCode, 401);
+
+    const refused = await signIn(app, 'ada@example.com');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'Too many failed sign-ins for this email address. Wait a minute and try again.',
+    );
+    assert.equal(refused.json().code, 'SIGN_IN_FAILURES');
+    assert.equal(refused.headers['retry-after'], '60');
+    // Someone else at the same address signs in as usual.
+    assert.equal((await signIn(app, 'bob@example.com')).statusCode, 200);
+
+    // Once the wait is over, the right password works, and the failures are forgotten.
+    await db
+      .update(rateLimitCounters)
+      .set({ resetsAt: new Date(Date.now() - 1000) })
+      .where(like(rateLimitCounters.key, 'sign-in-wait:%'));
+    assert.equal((await signIn(app, 'ada@example.com')).statusCode, 200);
+    assert.equal(await db.$count(rateLimitCounters, like(rateLimitCounters.key, 'signInFailures:%')), 0);
+  });
+
+  test('count the same for an address with no account, so the wait gives nothing away', async () => {
+    const app = await appWithLimits({ rateLimits: true, signInFailures: 2, signIn: 100 });
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      assert.equal((await signIn(app, 'nobody@example.com', 'guess')).statusCode, 401);
+    }
+    const refused = await signIn(app, 'nobody@example.com', 'guess');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(refused.json().code, 'SIGN_IN_FAILURES');
+  });
+
+  test('double the wait after each further failure, up to 15 minutes', async () => {
+    const rule = limitsFor(true, { rateLimits: true, signInFailures: 2 }).signInFailures;
+    const now = new Date();
+    const waits: number[] = [];
+    for (let failure = 1; failure <= 7; failure++) {
+      await signInFailed(rule, 'eve@example.com', now);
+      waits.push(await signInWait('eve@example.com', now));
+    }
+    assert.deepEqual(waits, [0, 60, 120, 240, 480, FAILED_SIGN_IN_LONGEST_WAIT, FAILED_SIGN_IN_LONGEST_WAIT]);
+    assert.equal(FAILED_SIGN_IN_LONGEST_WAIT, 15 * 60);
+  });
+
+  test('are not counted when the limits are off', async () => {
+    const app = await appWithLimits({ rateLimits: false });
+    await signUp(visitor(app), 'ada@example.com');
+    for (let attempt = 1; attempt <= 6; attempt++) {
+      assert.equal((await signIn(app, 'ada@example.com', 'wrong password')).statusCode, 401);
+    }
+    assert.equal((await signIn(app, 'ada@example.com')).statusCode, 200);
+    assert.equal(await db.$count(rateLimitCounters), 0);
+  });
+});
+
+describe('invitations (hosted)', () => {
+  beforeEach(async () => {
+    await db.delete(rateLimitCounters);
+  });
+
+  const invite = (call: Visitor, email: string, role = 'member') =>
+    call('POST', '/api/auth/organization/invite-member', { email, role });
+
+  /** Someone signed up with an organisation of their own. */
+  async function owner(app: FastifyInstance, email = 'owner@example.com', name = 'Acme') {
+    const call = visitor(app);
+    await signUp(call, email);
+    await createOrganisation(call, name);
+    return call;
+  }
+
+  test('one person can send only so many a day, and cancelling them does not give any back', async () => {
+    const app = await appWithLimits({ invitationsPerUser: 2 });
+    const ada = await owner(app);
+    const sent = [
+      (await invite(ada, 'one@example.com')).json(),
+      (await invite(ada, 'two@example.com')).json(),
+    ];
+    const refused = await invite(ada, 'three@example.com');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'You have sent as many invitations as one person can in a day. Try again in 24 hours.',
+    );
+    assert.equal(refused.json().code, 'INVITATIONS_PER_DAY');
+    assert.ok(refused.json().retryAfter > 23 * 3600);
+    assert.equal(refused.headers['retry-after'], String(refused.json().retryAfter));
+
+    for (const invitation of sent) {
+      const cancelled = await ada('POST', '/api/auth/organization/cancel-invitation', {
+        invitationId: invitation.id,
+      });
+      assert.equal(cancelled.statusCode, 200);
+    }
+    assert.equal((await invite(ada, 'three@example.com')).statusCode, 429);
+    assert.equal(await db.$count(invitations, eq(invitations.email, 'three@example.com')), 0);
+  });
+
+  test('an organisation can send only so many a day, between all its admins', async () => {
+    const app = await appWithLimits({ invitationsPerOrganisation: 3 });
+    const ada = await owner(app);
+    const { id: invitationId } = (await invite(ada, 'admin@example.com', 'admin')).json();
+    const admin = visitor(app);
+    await signUp(admin, 'admin@example.com');
+    await admin('POST', '/api/auth/organization/accept-invitation', { invitationId });
+    assert.equal((await invite(admin, 'one@example.com')).statusCode, 200);
+    assert.equal((await invite(ada, 'two@example.com')).statusCode, 200);
+
+    const refused = await invite(admin, 'three@example.com');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'This organisation has sent as many invitations as it can in a day. Try again in 24 hours.',
+    );
+    assert.equal(refused.json().code, 'ORGANISATION_INVITATIONS_PER_DAY');
+    // Another organisation has a count of its own.
+    const bea = await owner(app, 'bea@example.com', 'Globex');
+    assert.equal((await invite(bea, 'one@example.com')).statusCode, 200);
+  });
+
+  test('only those Better Auth would send count', async () => {
+    const app = await appWithLimits({ invitationsPerUser: 1 });
+    const ada = await owner(app);
+    // Someone who is already a member is refused before anything is sent.
+    assert.equal((await invite(ada, 'owner@example.com')).statusCode, 400);
+    assert.equal((await invite(ada, 'one@example.com')).statusCode, 200);
+    assert.equal((await invite(ada, 'two@example.com')).statusCode, 429);
+  });
+
+  test('sending them is limited per minute too', async () => {
+    const app = await appWithLimits({ rateLimits: true, invitationRequests: 2 });
+    const ada = await owner(app);
+    assert.equal((await invite(ada, 'one@example.com')).statusCode, 200);
+    assert.equal((await invite(ada, 'two@example.com')).statusCode, 200);
+    const refused = await invite(ada, 'three@example.com');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(refused.json().message, 'You are sending invitations too quickly. Wait a minute and try again.');
+    assert.equal(refused.json().code, 'TOO_MANY_REQUESTS');
+    assert.equal(refused.headers['retry-after'], '60');
+    // Writing the path another way does not get round it.
+    const encoded = await ada('POST', '/api/auth/organization/invite-m%65mber', {
+      email: 'four@example.com',
+      role: 'member',
+    });
+    assert.notEqual(encoded.statusCode, 200, encoded.body);
+    assert.equal(await db.$count(invitations, eq(invitations.email, 'four@example.com')), 0);
+  });
+
+  test('a self-hosted install has no daily cap on them unless one is set', async () => {
+    assert.equal(limitsFor(false).invitationsPerUser.max, 0);
+    assert.equal(limitsFor(false).invitationsPerOrganisation.max, 0);
+    assert.equal(limitsFor(false, { invitationsPerUser: 10 }).invitationsPerUser.max, 10);
+  });
+});
+
+describe('creating organisations (hosted)', () => {
+  beforeEach(async () => {
+    await db.delete(rateLimitCounters);
+  });
+
+  test('one account can create only so many a day', async () => {
+    const app = await appWithLimits({ organisationsPerUser: 2 });
+    const ada = visitor(app);
+    await signUp(ada, 'ada@example.com');
+    assert.equal((await createOrganisation(ada, 'Acme')).statusCode, 200);
+    assert.equal((await createOrganisation(ada, 'Globex')).statusCode, 200);
+    const refused = await createOrganisation(ada, 'Initech');
+    assert.equal(refused.statusCode, 429);
+    assert.equal(
+      refused.json().message,
+      'You have created as many organisations as one account can in a day. Try again in 24 hours.',
+    );
+    assert.equal(refused.json().code, 'ORGANISATIONS_PER_DAY');
+    assert.equal(await db.$count(organisations), 2);
+    // Someone else can still create one.
+    const bob = visitor(app);
+    await signUp(bob, 'bob@example.com');
+    assert.equal((await createOrganisation(bob, 'Umbrella')).statusCode, 200);
   });
 });

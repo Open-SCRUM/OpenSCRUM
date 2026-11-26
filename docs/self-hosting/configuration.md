@@ -22,6 +22,7 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `SHUTDOWN_TIMEOUT` | No | `10` | Seconds a stopping instance waits for requests still under way, before [cutting them](#shutdown-timeout). |
 | `ERROR_ALERT_THRESHOLD` | No | `20` hosted, otherwise `0` (off) | How many errors within the window send an [alert](./operator-dashboard#error-alerts) to the operator. |
 | `ERROR_ALERT_WINDOW_MINUTES` | No | `10` | How far back, from 1 to 60 minutes, [those errors](./operator-dashboard#error-alerts) are counted. |
+| `RATE_LIMITS`, and a setting for [each limit](./limits) | No | On, in the Docker image | How often the API may be used, how many invitations may be sent in a day, and how many meetings and stories an organisation may hold. See [Limits](#limits). |
 | `RELEASE` | No | `dev` | The commit the app was built from, which [recorded errors](./operator-dashboard#recent-errors) are marked with. Images from the release pipeline set it. |
 | `EMAIL_FROM` | No | — | The address OpenSCRUM sends [email](#email) from. |
 | `RESEND_API_KEY` | No | — | Send email through [Resend](#email). |
@@ -85,6 +86,10 @@ OpenSCRUM refuses to start if an entry is not an address or a CIDR range, and na
 ### `SHUTDOWN_TIMEOUT` {#shutdown-timeout}
 
 When OpenSCRUM is stopped, as `docker compose up -d` does to upgrade it, it [shuts down gracefully](./upgrading-and-backups#restarts): it finishes the requests already under way, and only cuts one that is still running after this many seconds. Keep it below the `stop_grace_period` of the `app` service in `docker-compose.yml` (30 seconds), after which Docker stops the app regardless.
+
+### Limits {#limits}
+
+So that a public server is hard to abuse, OpenSCRUM limits how often its API can be used, per address and per person, with tighter limits on signing in, joining as a guest, asking a tracker and testing webhooks. The hosted service also caps the invitations people and organisations send in a day, and the meetings and stories an organisation holds. [Limits](./limits) lists every one, its default and the setting that changes it.
 
 ### `INSTANCE_ADMIN_EMAILS` {#instance-admin-emails}
 
@@ -275,6 +280,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `PUBLIC_URL` | Yes | — | As above. There is no default outside Docker Compose. |
 | `MULTI_TENANT` | No | `false` | As above. |
 | `TRUSTED_PROXIES` | No | This machine and private networks | As above. |
+| `RATE_LIMITS` | No | Off, unless `NODE_ENV=production` | Set it to `on` for the [rate limits](./limits). The other limits' settings are as above. |
 | `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL` | No | — | As above. |
 | `ERROR_ALERT_THRESHOLD`, `ERROR_ALERT_WINDOW_MINUTES` | No | As above | As above. |
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |

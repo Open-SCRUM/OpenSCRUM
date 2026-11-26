@@ -181,7 +181,7 @@ If a run is cut off, for instance by a lost connection, run it again: it checks 
 ### What to expect
 
 - **Room for two app containers.** For about a minute during each update, the new and the old copy run together, so the server needs the memory for both. When it is done, the old copy is stopped and uses none, and only the current and the previous image are kept on disk.
-- **Rate limits double for a moment.** Limits, such as those on sign-in attempts, are counted by each copy on its own. While both run, and for the seconds it takes people to move over, someone could be allowed up to twice the usual number.
+- **Rate limits carry on.** The [limits](./limits), such as those on sign-in attempts, are counted in the database, so both copies share the same counts while they run together, and the switch does not start them again.
 - **Old tabs.** A page left open across an update reloads itself once if it asks for a file that no longer exists (see [Restarts](./upgrading-and-backups#restarts)), so it picks up the new version. The files of the old release are not kept after the switch, so such a page may fail to load a part of the app before it reloads. Keeping them available for a while is a possible follow-up.
 
 ## Limits on live connections {#live-connection-limits}

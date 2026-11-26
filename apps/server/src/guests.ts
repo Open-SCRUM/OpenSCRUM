@@ -6,6 +6,8 @@ import { config } from './config.ts';
 import { db } from './db/client.ts';
 import { organisations, planningGuests, planningSessions } from './db/schema.ts';
 import { fail } from './http.ts';
+import { clientAddress } from './live-limits.ts';
+import { enforce } from './rate-limits.ts';
 
 // Someone who opens a session's guest link and gives a name becomes a guest of
 // that one session. A guest is not a user and not a member: they have no
@@ -110,13 +112,26 @@ export const guestRoutes: FastifyPluginAsync = async (app) => {
   app.post<{ Params: { link: string } }>('/api/guest/links/:link/join', async (request, reply) => {
     const body = joinAsGuestSchema.safeParse(request.body);
     if (!body.success) fail(400, 'Enter the name to join with.');
+    // Counted before the link is looked up, so that guessing links is limited too.
+    const address = clientAddress(request);
+    await enforce(app.limits.guestJoins, address);
     const found = (await findLinkedSession(request.params.link)) ?? fail(404, 'Link not found.');
+
+    // A browser that has already joined this session keeps its place, under
+    // the name it gives now, rather than taking another.
+    const already = await guestOf(request);
+    if (already?.sessionId === found.id) {
+      await db.update(planningGuests).set({ name: body.data.name }).where(eq(planningGuests.id, already.id));
+      return { sessionId: found.id };
+    }
 
     // Guests that have expired are of no use to anyone, so tidy up as we go.
     await db.delete(planningGuests).where(lt(planningGuests.expiresAt, new Date()));
     if ((await db.$count(planningGuests, eq(planningGuests.sessionId, found.id))) >= MAX_GUESTS) {
       fail(409, 'This session has as many guests as it can take.');
     }
+    // So that one person cannot take every place and lock the real guests out.
+    await enforce(app.limits.guestsPerAddress, `${found.id}\n${address}`);
 
     const secret = newSecret();
     await db.insert(planningGuests).values({

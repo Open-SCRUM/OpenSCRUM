@@ -288,6 +288,13 @@
       "when": 1795519655577,
       "tag": "0040_fearless_alice",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1795699152587,
+      "tag": "0041_ambitious_jazinda",
+      "breakpoints": true
     }
   ]
 }
