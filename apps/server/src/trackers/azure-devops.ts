@@ -778,14 +778,15 @@ export function azureDevOpsTracker({
       }, wording);
     },
 
-    async createIssue({ projectId, title, retrospective, description, labels = [], assigneeEmail }) {
+    async createIssue({ projectId, title, retrospective, description, labels = [], assigneeEmail, actionItem = false }) {
       const place = placeOf(projectId);
       return run(async () => {
         const project = await projectOf(place.project);
         const categories = await categoriesOf(project.id);
-        // An action item is a task; a story is the process's backlog item:
-        // a User Story (Agile), Product Backlog Item (Scrum), Requirement (CMMI) or Issue (Basic).
-        const type = retrospective
+        // An action item, from a retrospective or a health check, is a task; a
+        // story is the process's backlog item: a User Story (Agile), Product
+        // Backlog Item (Scrum), Requirement (CMMI) or Issue (Basic).
+        const type = actionItem || retrospective
           ? (categories.get('Microsoft.TaskCategory')?.default ?? 'Task')
           : (categories.get('Microsoft.RequirementCategory')?.default ?? 'Issue');
         const patch: Patch = [];

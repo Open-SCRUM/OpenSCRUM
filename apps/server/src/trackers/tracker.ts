@@ -133,6 +133,12 @@ export type NewIssue = {
   description?: string | null;
   /** Labels to give it. Linear's must be ones the team already has, GitHub's ones the repository has. */
   labels?: string[];
+  /**
+   * Whether it is an action item (from a retrospective or a health check)
+   * rather than a story. Azure DevOps makes an action item a Task, and a
+   * story its process's backlog item.
+   */
+  actionItem?: boolean;
   assigneeEmail: string | null;
 };
 

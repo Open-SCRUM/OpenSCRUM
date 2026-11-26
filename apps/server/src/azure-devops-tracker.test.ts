@@ -1249,6 +1249,32 @@ describe('retrospective action items sent to Azure DevOps', () => {
     assert.deepEqual(state.actions.map((action) => action.sent?.key).sort(), ['#300', '#301']);
   });
 
+  test("a health check's action item is a Task as well, not a backlog item", async () => {
+    const { items } = pretend();
+    const { owner } = await organisationWithMember(selfHosted);
+    await connect(owner);
+    const base = '/api/health-checks';
+    const check = (await owner('POST', base, { name: 'Q3 check' })).json().id as string;
+    assert.equal((await owner('POST', `${base}/${check}/start`)).statusCode, 204);
+    assert.equal((await owner('POST', `${base}/${check}/reveal`)).statusCode, 204);
+    const area = (await owner('GET', `${base}/${check}`)).json().areas[0].id as string;
+    const added = await owner('POST', `${base}/${check}/areas/${area}/actions`, { title: 'Pair on reviews' });
+    assert.ok(added.statusCode < 300, added.body);
+    const chosen = await owner('POST', `${base}/${check}/send-destination`, {
+      provider: 'azure',
+      destination: { projectId: TAILSPIN, projectName: 'Tailspin' },
+    });
+    assert.equal(chosen.statusCode, 204, chosen.body);
+    const sent = await owner('POST', `${base}/${check}/send-all`, { provider: 'azure' });
+    assert.equal(sent.statusCode, 204, sent.body);
+
+    const made = items.get(300)!;
+    // Tailspin's backlog item would be a Product Backlog Item.
+    assert.equal(made.fields['System.WorkItemType'], 'Task');
+    assert.equal(made.fields['System.Title'], 'Pair on reviews');
+    assert.match(String(made.fields['System.Description']), /^<p>From the health check <a href="http[^"]+\/health-checks\/[^"]+">Q3 check<\/a>\.<\/p>$/);
+  });
+
   test('an owner Azure DevOps does not know leaves the work item unassigned', async () => {
     const { items } = pretend();
     const { owner, memberId } = await organisationWithMember(selfHosted);
@@ -1453,5 +1479,18 @@ describe('Azure DevOps descriptions as HTML', () => {
     const previous = '<div style="color:red">Kept <span data-vss-mention="1">@Ada</span></div><div>Old</div>';
     assert.equal(htmlDescription('Kept @Ada\n\nNew', previous), '<div style="color:red">Kept <span data-vss-mention="1">@Ada</span></div>\n<p>New</p>');
     assert.equal(htmlDescription(null, previous), '');
+  });
+
+  test('inside a wrapper, each block nobody changed keeps its own HTML: mentions, pictures and colours', () => {
+    const mention = '<p>Hello <a href="#" data-vss-mention="version:2.0,abc">@Ada</a></p>';
+    const picture = '<p><img src="https://dev.azure.com/contoso/_apis/wit/attachments/1" alt="Shot"></p>';
+    const wrapped = `<div style="font-family:Segoe UI">${mention}<p>Old</p>${picture}</div>`;
+    const markdown = htmlToMarkdown(wrapped)!;
+    assert.equal(markdown, 'Hello @Ada\n\nOld\n\n[Shot](https://dev.azure.com/contoso/_apis/wit/attachments/1)');
+    assert.equal(htmlDescription(markdown.replace('Old', 'New'), wrapped), `${mention}\n<p>New</p>\n${picture}`);
+
+    // A line beside a block in a wrapper is kept as it was written too.
+    const nested = '<div>First <span style="color:red">line</span><div>Second</div></div>';
+    assert.equal(htmlDescription(htmlToMarkdown(nested)!.replace('Second', 'Changed'), nested), 'First <span style="color:red">line</span>\n<p>Changed</p>');
   });
 });

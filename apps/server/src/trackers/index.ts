@@ -615,7 +615,9 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       if (!body.success) fail(400, 'Enter your Azure DevOps organisation and a personal access token.');
       const { token } = body.data;
       const organization = normaliseAzureOrganization(body.data.organization) ?? fail(400, AZURE_SERVICES_ONLY);
-      // Only what the token's owner administers, as Azure DevOps tells them.
+      // Only what the token's owner administers, as Azure DevOps tells them,
+      // which takes several requests, so it counts towards the limit.
+      await enforce(app.limits.trackerRequests, user.id);
       let administered: AzureDevOpsChoices;
       try {
         administered = await azureAdministered({ organizationUrl: organization.url, token, oauth: false });
@@ -996,6 +998,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         if (!body.success) fail(400, 'Choose an Azure DevOps organisation, and a project or all of them.');
         const { waiting, site, tokens } = await waitingOrganization(request, body.data.pending, body.data.organization);
         // Checked again, with the person's own sign-in: only what they administer.
+        await enforce(app.limits.trackerRequests, request.org!.user.id);
         const administered = await usingTracker('azure', () =>
           azureAdministered({ organizationUrl: site.url, token: tokens.accessToken, oauth: true }),
         );

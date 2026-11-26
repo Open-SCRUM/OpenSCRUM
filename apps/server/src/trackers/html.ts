@@ -299,31 +299,37 @@ function blocksOf(nodes: HtmlNode[]): AdfNode[] {
 /** One block of an HTML text: the document node it reads as, and the HTML it was written as. */
 export type HtmlBlock = { source: string; node: AdfNode };
 
-/** An HTML text as blocks, each with the HTML it was written as. */
+/**
+ * An HTML text as blocks, each with the HTML it was written as: the very
+ * characters of that block, so that one kept as it was keeps everything
+ * Markdown cannot hold, such as a mention, a picture or a colour.
+ */
 export function htmlBlocks(value: unknown): HtmlBlock[] {
   if (typeof value !== 'string' || !value.trim()) return [];
-  const root = parseHtml(value);
   const blocks: HtmlBlock[] = [];
-  let run: HtmlNode[] = [];
-  const add = (from: number, to: number, nodes: AdfNode[]) => {
-    for (const node of nodes) blocks.push({ source: value.slice(from, to).trim(), node });
-  };
-  const flush = () => {
-    if (run.length > 0) add(run[0]!.from, run.at(-1)!.to, paragraph(inlineNodes(run)));
-    run = [];
-  };
-  for (const node of root.children) {
-    if (isBlock(node)) {
+  const add = (from: number, to: number, node: AdfNode) => blocks.push({ source: value.slice(from, to).trim(), node });
+  const collect = (nodes: HtmlNode[]) => {
+    let run: HtmlNode[] = [];
+    const flush = () => {
+      for (const node of paragraph(inlineNodes(run))) add(run[0]!.from, run.at(-1)!.to, node);
+      run = [];
+    };
+    for (const node of nodes) {
+      if (!isBlock(node)) {
+        run.push(node);
+        continue;
+      }
       flush();
-      // A block that reads as several (a div of paragraphs) is only kept whole.
-      const nodes = blockOf(node as HtmlElement);
-      if (nodes.length === 1) add(node.from, node.to, nodes);
-      else for (const each of nodes) blocks.push({ source: adfToHtml([each]), node: each });
-    } else {
-      run.push(node);
+      const read = blockOf(node as HtmlElement);
+      // A wrapper that reads as several blocks (a div of paragraphs) is the
+      // blocks inside it, each with its own HTML. Only a wrapper reads as
+      // more than one, and it reads as what its children do.
+      if (read.length > 1) collect((node as HtmlElement).children);
+      else if (read[0]) add(node.from, node.to, read[0]);
     }
-  }
-  flush();
+    flush();
+  };
+  collect(parseHtml(value).children);
   return blocks;
 }
 
