@@ -153,7 +153,7 @@ It is opt-in. Without it, `docker compose pull && docker compose up -d` works as
 4. Update with the script, from that folder, giving it the image to run. Use a tag that never changes, such as one for a commit or a release, rather than `:main` or `:latest`, or there would be nothing different to roll back to:
 
    ```bash
-   sh deploy-blue-green.sh deploy ghcr.io/open-scrum/openscrum:1.4.0
+   sh deploy-blue-green.sh deploy ghcr.io/open-scrum/openscrum:0.1.0
    ```
 
    The first time, the plain app that was running is replaced by the blue copy. That one switch, like any restart, drops live connections for a few seconds. Every update after it does not.

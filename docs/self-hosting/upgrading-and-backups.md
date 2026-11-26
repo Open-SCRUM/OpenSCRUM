@@ -2,15 +2,23 @@
 
 ## Upgrading
 
-1. [Back up your data](#backing-up).
-2. Update the source code to the new version (for example with `git pull`).
-3. Rebuild and restart:
+1. Read the [changelog](https://github.com/Open-SCRUM/OpenSCRUM/blob/main/CHANGELOG.md) for the versions since yours, and do what its **Upgrading** notes say.
+2. [Back up your data](#backing-up).
+3. Update the source code to the new version (for example with `git pull`, or `git checkout v0.1.0` for a release).
+4. Rebuild and restart:
 
 ```bash
 docker compose up -d --build
 ```
 
 Database changes are applied automatically when the new version starts. There is no separate migration step.
+
+### Versions {#versions}
+
+Releases follow [semantic versioning](https://semver.org/) and are listed in the [changelog](https://github.com/Open-SCRUM/OpenSCRUM/blob/main/CHANGELOG.md).
+- **Before 1.0:** a new minor version (0.2, 0.3, …) may ask you to change something when you upgrade, and the changelog says what. A patch version (0.1.1) never does.
+- **Images:** each release is published as `ghcr.io/open-scrum/openscrum:<version>` (such as `:0.1.0`), `:<major>.<minor>` (such as `:0.1`) and `:latest`. `:main` follows every change on the main branch.
+- **Which to use:** pin a version, or `:0.1` for its fixes, rather than `:latest`, so that an upgrade happens when you choose it.
 
 ### A backup before every database change {#backup-before-migrating}
 
