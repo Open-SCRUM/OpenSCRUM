@@ -10,7 +10,7 @@ Open the account menu and choose **Operator dashboard**. You can also reach it f
 - **No one person's activity.** People are only counted. Nothing says what a named person did.
 - **No organisation names**, except in the list of organisations on the hosted service. A self-hosted install has one organisation and does not list it.
 
-Every figure is counted from OpenSCRUM's own database. Nothing is sent anywhere, and nothing is added to the app to track anyone. The [recent errors](#recent-errors) are kept in the same database, never by another service.
+Every figure is counted from OpenSCRUM's own database. Nothing is sent anywhere, and nothing is added to the app to track anyone. The [recent errors](#recent-errors) are kept in the same database, never by another service. The one thing the server sends of its own accord is the [alert when errors spike](#error-alerts), to your own webhooks and administrators.
 
 ## What it shows
 
@@ -94,6 +94,46 @@ Each organisation's name, when it was created, how many members it has and when 
 
 The figures are counted when you open the page and kept in memory for five minutes, separately by each server instance, so a busy install is not counted on every visit. The **Refresh** button counts again at once. The recent errors are not kept: they are read afresh every time.
 
+## Alerts when errors spike {#error-alerts}
+
+So that you need not be looking at the dashboard, OpenSCRUM can tell you when many errors are [recorded](#recent-errors) within a few minutes.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ERROR_ALERT_THRESHOLD` | `20` when [`MULTI_TENANT=true`](./configuration#multi-tenant), otherwise `0` | How many errors within the window send an alert. `0` sends none. |
+| `ERROR_ALERT_WINDOW_MINUTES` | `10` | How far back errors are counted, from 1 to 60 minutes. |
+
+So the hosted service has alerts unless you turn them off, and a self-hosted install has none until you set a threshold, for example `ERROR_ALERT_THRESHOLD=20`. Restart the app after changing either. It refuses to start if one is not a whole number in its range.
+
+The server checks once a minute. Server and browser errors both count. When there are at least as many as the threshold:
+
+- **Email**: if [email](./configuration#email) is set up, it is sent to every address in [`INSTANCE_ADMIN_EMAILS`](./configuration#instance-admin-emails) and, on a self-hosted install, to the organisation's owners, each in their own language.
+- **Webhook**: every [instance webhook](/features/webhooks) that has the `errors.spike` event ticked is told. A webhook you made before this event existed does not have it: edit the webhook in **Instance settings** and tick it.
+
+Then **nothing more is sent for an hour**, however many errors follow. If there are still enough errors in the window after that, you are alerted again. No message is sent when the errors stop. Several instances of the app on one database send one alert between them.
+
+An email that cannot be sent is written to the server's log and not tried again. Webhook deliveries are retried like any other.
+
+### What an alert says
+
+How many errors there were, on the server and in browsers, the five most frequent messages and a link to the dashboard. Of each message only the first line is sent, shortened to 200 characters, with email addresses and web addresses taken out. It can still mention something the app was working on. Browser messages come from people's browsers, so treat them as you would anything a visitor sends.
+
+The `data` of an `errors.spike` delivery, which is signed and sent like [any other](/features/webhooks):
+
+```json
+{
+  "errors": { "total": 27, "server": 24, "browser": 3 },
+  "threshold": 20,
+  "windowMinutes": 10,
+  "topErrors": [{ "source": "server", "message": "connect ECONNREFUSED 10.0.0.5:5432", "count": 19 }],
+  "dashboardUrl": "https://scrum.example.com/instance/operator"
+}
+```
+
+An alert needs the server running and its database answering. For when they are not, see below.
+
 ## Knowing when the site is down
 
-The dashboard cannot tell you that the server is down. If you deploy with OpenSCRUM's GitHub release pipeline, its **Uptime** workflow (`.github/workflows/uptime.yml`) checks every 10 minutes that `DEPLOY_URL` (through its `/api/health` address) and `DOCS_URL` answer, each only when that repository variable is set. When one does not, the run fails and GitHub emails you. GitHub may start these runs some minutes late, and turns scheduled workflows off after 60 days without activity in the repository; turn it back on, or run it at once, from the repository's **Actions** tab.
+Neither the dashboard nor the [error alert](#error-alerts) can tell you that the server is down: it is the server that would have to say so. Have an outside uptime monitor, such as [UptimeRobot](https://uptimerobot.com) or [Better Stack](https://betterstack.com/uptime), request `https://your-address/api/health` every few minutes and alert you when it does not answer `200`. That address also checks that the database answers. Choose a monitor that runs somewhere other than your server, and let it fail twice before it alerts, if it offers that.
+
+If you deploy with OpenSCRUM's GitHub release pipeline, its **Uptime** workflow (`.github/workflows/uptime.yml`) checks every 10 minutes that `DEPLOY_URL` (through its `/api/health` address) and `DOCS_URL` answer, each only when that repository variable is set. When one does not, the run fails and GitHub emails you. GitHub may start these runs some minutes late, and turns scheduled workflows off after 60 days without activity in the repository; turn it back on, or run it at once, from the repository's **Actions** tab.

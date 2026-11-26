@@ -59,6 +59,23 @@ export const de: EmailTemplates = {
     };
   },
 
+  errorAlert: ({ site, total, server, browser, windowMinutes, topErrors }) => {
+    const period = windowMinutes === 1 ? 'in der letzten Minute' : `in den letzten ${windowMinutes} Minuten`;
+    return {
+      subject: `OpenSCRUM auf ${site}: ${total} Fehler ${period}`,
+      greeting: 'Hallo,',
+      lines: [
+        `OpenSCRUM auf ${site} hat ${period} ${total} Fehler erfasst: ${server} auf dem Server und ${browser} in Browsern.`,
+        'Am häufigsten:',
+        ...topErrors.map(
+          ({ source, message, count }) => `${count} × ${source === 'server' ? 'Server' : 'Browser'}: ${message}`,
+        ),
+      ],
+      linkLabel: 'Betreiber-Dashboard öffnen',
+      footer: 'Sie erhalten diese E-Mail als Administrator dieser Instanz. Eine Stunde lang folgt keine weitere Warnung.',
+    };
+  },
+
   test: {
     subject: 'OpenSCRUM-Test-E-Mail',
     text: 'Dies ist eine Test-E-Mail von OpenSCRUM. Wenn Sie sie lesen können, ist der E-Mail-Versand eingerichtet.',

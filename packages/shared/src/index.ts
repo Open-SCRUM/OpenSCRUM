@@ -720,6 +720,7 @@ export type WebhookDeliveryView = {
 export const INSTANCE_WEBHOOK_EVENTS = {
   'organisation.created': 'An organisation is created',
   'user.signed_up': 'Someone signs up, once their address is confirmed where that is asked for',
+  'errors.spike': 'Many errors are recorded within a few minutes',
 } as const;
 export type InstanceWebhookEvent = keyof typeof INSTANCE_WEBHOOK_EVENTS;
 export const instanceWebhookEvents = Object.keys(INSTANCE_WEBHOOK_EVENTS) as [

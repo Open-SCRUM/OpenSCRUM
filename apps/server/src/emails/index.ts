@@ -32,6 +32,16 @@ export type EmailTemplates = {
     endsAt: Date;
     progress: ReminderProgress;
   }) => LinkEmailText;
+  /** Tells an instance administrator that errors are spiking, with a link to the operator dashboard. */
+  errorAlert: (alert: {
+    /** The instance's host name, for an operator who runs more than one. */
+    site: string;
+    total: number;
+    server: number;
+    browser: number;
+    windowMinutes: number;
+    topErrors: { source: 'server' | 'browser'; message: string; count: number }[];
+  }) => LinkEmailText;
   /** The test email from the instance settings, which has no link. */
   test: { subject: string; text: string };
 };
