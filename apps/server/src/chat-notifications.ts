@@ -30,6 +30,7 @@ import {
   teamChatChannels,
   teamMembers,
   teams,
+  webhookDeliveries,
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { summaryTemplates, type SummaryTemplates } from './i18n/index.ts';
@@ -136,7 +137,8 @@ const slackText = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<'
  * A message in Slack's Block Kit: the title as a header, which is plain text,
  * then the lines and the link. The link is in the text rather than a button,
  * which an incoming webhook cannot answer the clicks of. `text` is what
- * notifications show.
+ * notifications show, and Slack reads it as mrkdwn, so the title is escaped
+ * there: a meeting named `<!channel>` must not become a mention.
  */
 export function slackBody(message: ChatMessage) {
   const text = [
@@ -144,7 +146,7 @@ export function slackBody(message: ChatMessage) {
     `<${message.link.url}|${slackText(message.link.label)}>`,
   ].join('\n');
   return {
-    text: message.title,
+    text: slackText(message.title),
     blocks: [
       // Slack's limits: 150 characters for a header, 3000 for a section.
       { type: 'header', text: { type: 'plain_text', text: message.title.slice(0, 150), emoji: false } },
@@ -427,6 +429,12 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
       // A new address starts afresh: how the old one was doing says nothing about it.
       ...(url && { url: encrypt(url.href), urlHint: hintOf(url), failingSince: null, lastError: null }),
     };
+    // Messages still waiting are in the old chat's format, which the new one cannot read.
+    if (existing && existing.provider !== provider) {
+      await db
+        .delete(webhookDeliveries)
+        .where(and(eq(webhookDeliveries.chatChannelId, existing.id), eq(webhookDeliveries.status, 'pending')));
+    }
     const [saved] = existing
       ? await db.update(teamChatChannels).set(values).where(eq(teamChatChannels.id, existing.id)).returning()
       : await db

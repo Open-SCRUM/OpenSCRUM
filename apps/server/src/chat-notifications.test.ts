@@ -180,7 +180,13 @@ describe('the address of a channel', () => {
       messages: allOn,
     });
     assert.equal(without.statusCode, 400);
+
+    // A message still waiting in Slack's format is not sent to Teams.
+    await connect(owner, team, { url: undefined });
+    await owner('POST', '/api/planning/sessions', { name: 'Sprint 12', teamId: team });
+    assert.equal((await messages(team)).length, 1);
     assert.equal((await connect(owner, team, { provider: 'teams', url: WORKFLOW })).provider, 'teams');
+    assert.deepEqual(await messages(team), []);
   });
 
   test('is checked against private addresses when a message is sent in the hosted service', async () => {
@@ -316,7 +322,8 @@ describe('the messages', () => {
   test('are Block Kit for Slack, with people’s words escaped in mrkdwn', () => {
     const body = slackBody(endedMessage(meeting, 'archived', ['3 cards <b>'], english));
     assert.deepEqual(body, {
-      text: 'Retrospective ended: Sprint <12> & co',
+      // What notifications show is mrkdwn too; the header is plain text and stays as typed.
+      text: 'Retrospective ended: Sprint &lt;12&gt; &amp; co',
       blocks: [
         {
           type: 'header',
@@ -325,6 +332,18 @@ describe('the messages', () => {
         { type: 'section', text: { type: 'mrkdwn', text: `3 cards &lt;b&gt;\n<${meeting.url}|See how it went>` } },
       ],
     });
+  });
+
+  test('never turn a name into a Slack mention or a disguised link', () => {
+    for (const name of ['<!channel>', '<https://evil.example|Sign in again>']) {
+      const body = slackBody(startedMessage({ ...meeting, name }, english));
+      assert.ok(!body.text.includes('<'), body.text);
+      assert.ok(!body.blocks[1]!.text.text.replace(`<${meeting.url}|Join the meeting>`, '').includes('<'));
+    }
+    assert.equal(
+      slackBody(startedMessage({ ...meeting, name: '<!channel>' }, english)).text,
+      'Retrospective started: &lt;!channel&gt;',
+    );
   });
 
   test('are an Adaptive Card for Teams, in the message format Workflows and connectors take', () => {

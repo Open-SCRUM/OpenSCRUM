@@ -41,7 +41,7 @@ An older **Incoming Webhook** connector works too, with an address such as `http
 
 Anything else is refused when you connect, as is an address that is not `https://`. On the hosted service, an address that leads to a private network is refused as for any [webhook](./webhooks#which-addresses-are-allowed), both when you connect and when a message is sent, and redirects are never followed.
 
-The address lets anyone who has it post in the channel, so OpenSCRUM stores it **encrypted** and never shows it again: the settings show only the chat, its host and its last four characters. To change it, paste a new one and choose **Save**. Leave the field empty to keep the one you have. Changing between Slack and Teams needs a new address.
+The address lets anyone who has it post in the channel, so OpenSCRUM stores it **encrypted** and never shows it again: the settings show only the chat, its host and its last four characters. To change it, paste a new one and choose **Save**. Leave the field empty to keep the one you have. Changing between Slack and Teams needs a new address, and messages still waiting to be sent to the old one are dropped.
 
 ## The messages
 
