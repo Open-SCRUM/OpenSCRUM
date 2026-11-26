@@ -1,12 +1,20 @@
 import { buildApp } from './app.ts';
 import { auth } from './auth.ts';
-import { config } from './config.ts';
+import { config, usesDefaultDatabasePassword } from './config.ts';
 import { db } from './db/client.ts';
 import { runMigrations } from './db/migrate.ts';
 import { jobs } from './jobs.ts';
 import { retentionJob } from './retention.ts';
 import { setupGate } from './setup.ts';
 import { createShutdown, shutDownOnSignals } from './shutdown.ts';
+
+// docker-compose.yml has a default database password, which anyone can read
+// there. The database is only reachable from the server, but say so anyway.
+if (usesDefaultDatabasePassword(config.DATABASE_URL)) {
+  console.warn(
+    'Warning: the database password is the default, "openscrum". Set POSTGRES_PASSWORD in .env to a password of your own (see docs/self-hosting/configuration.md).',
+  );
+}
 
 // Apply pending migrations on start so upgrading a self-hosted install is
 // just a matter of running the new version.

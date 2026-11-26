@@ -64,13 +64,13 @@ function add(counts: Map<string, number>, key: string, by: number) {
 }
 
 /**
- * The address a connection came from. Behind a proxy, such as Caddy in the
- * Docker setup, every connection comes from the proxy, which adds the address
- * it saw last in X-Forwarded-For (as for the error reports in errors.ts).
+ * The address a connection came from: `request.ip`, which is the one a proxy
+ * in TRUSTED_PROXIES forwarded, such as Caddy in the Docker setup, and
+ * otherwise the one that connected (see trusted-proxies.ts). A WebSocket
+ * opened with `injectWS` (in tests) has no connection to ask.
  */
 export function clientAddress(request: FastifyRequest) {
-  const forwarded = [request.headers['x-forwarded-for'] ?? []].flat().join(',');
-  return forwarded.split(',').at(-1)?.trim() || request.ip || 'unknown';
+  return (request.raw.socket && request.ip) || 'unknown';
 }
 
 /** The parts of a WebSocket the limits use. */

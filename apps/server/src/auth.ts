@@ -21,6 +21,7 @@ import { emailTemplates } from './emails/index.ts';
 import { followSettings, isListedAdmin, signInProviderApps } from './instance-settings.ts';
 import { announceOrganisation, announceSignUp, forgetAccount } from './instance-webhooks.ts';
 import { setupGate, type SetupGate } from './setup.ts';
+import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { domainOf, findClaim, type DomainClaim } from './sign-in/claims.ts';
 
 /** A pending, unexpired invitation, or undefined. */
@@ -186,7 +187,13 @@ export function createAuth({
     secret: config.AUTH_SECRET,
     baseURL: config.PUBLIC_URL,
     database: drizzleAdapter(db, { provider: 'pg', schema }),
-    advanced: { database: { generateId: 'uuid' } },
+    advanced: {
+      database: { generateId: 'uuid' },
+      // The client's address, for rate limits and sessions, as the server
+      // worked it out from who connected and TRUSTED_PROXIES (see app.ts).
+      // X-Forwarded-For itself would be whatever the client chose to send.
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
+    },
     emailAndPassword: {
       enabled: true,
       // With email, nobody can sign in until they have confirmed their address.

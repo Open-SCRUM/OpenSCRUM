@@ -106,11 +106,18 @@ describe('server errors', () => {
 });
 
 describe('browser reports', () => {
-  /** Reports an error as a browser on this site would, from its own address. */
-  const report = (body: unknown, { from = '203.0.113.1', origin = config.PUBLIC_URL } = {}) =>
+  /**
+   * Reports an error as a browser on this site would, from its own address
+   * (`from`), through a proxy on this machine (`via`) that forwards it.
+   */
+  const report = (
+    body: unknown,
+    { from = '203.0.113.1', origin = config.PUBLIC_URL, via = '127.0.0.1' } = {},
+  ) =>
     selfHosted.inject({
       method: 'POST',
       url: '/api/client-errors',
+      remoteAddress: via,
       headers: { 'x-forwarded-for': from, ...(origin && { origin }) },
       payload: body as object,
     });
@@ -168,6 +175,30 @@ describe('browser reports', () => {
     // Another address has its own allowance.
     assert.equal((await report({ message: 'Elsewhere' }, { from: '203.0.113.5' })).statusCode, 204);
     assert.equal((await recorded()).length, 11);
+  });
+
+  test('from a client that connects directly, are limited by its own address, whatever it forwards', async () => {
+    const direct = '192.0.2.10';
+    for (let index = 0; index < 10; index++) {
+      const response = await report({ message: `Error ${index}` }, { from: `198.51.100.${index}`, via: direct });
+      assert.equal(response.statusCode, 204);
+    }
+    const madeUp = await report({ message: 'One too many' }, { from: '198.51.100.99', via: direct });
+    assert.equal(madeUp.statusCode, 429);
+  });
+
+  test('through a proxy on the Compose network, are limited by the address it forwards', async () => {
+    const caddy = '172.18.0.2';
+    // The proxy adds the address it saw to whatever the client sent, and only
+    // what the proxy added counts.
+    for (let index = 0; index < 10; index++) {
+      const from = `198.51.100.${index}, 192.0.2.20`;
+      assert.equal((await report({ message: `Error ${index}` }, { from, via: caddy })).statusCode, 204);
+    }
+    const madeUp = await report({ message: 'One too many' }, { from: '198.51.100.99, 192.0.2.20', via: caddy });
+    assert.equal(madeUp.statusCode, 429);
+    // Another client behind the same proxy has its own allowance.
+    assert.equal((await report({ message: 'Elsewhere' }, { from: '192.0.2.21', via: caddy })).statusCode, 204);
   });
 
   test('are refused from another site, or with no sign of where they came from', async () => {

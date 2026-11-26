@@ -8,7 +8,7 @@ import { accountRoutes } from './account.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
-import { config } from './config.ts';
+import { config, isTrustedProxy } from './config.ts';
 import { db } from './db/client.ts';
 import { clientErrorRoutes, recordServerErrors } from './errors.ts';
 import { members } from './db/schema.ts';
@@ -37,6 +37,7 @@ import { createPostgresRealtime } from './realtime/postgres.ts';
 import { isDraining } from './shutdown.ts';
 import { trackerRoutes } from './trackers/index.ts';
 import { webhookRoutes } from './webhooks.ts';
+import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { instanceWebhookRoutes } from './instance-webhooks.ts';
 import { sourceUrl, wellKnownRoutes } from './well-known.ts';
 
@@ -72,9 +73,20 @@ export async function buildApp(
       : createMemoryRealtime(),
   }: { logger?: boolean | { stream: { write(line: string): void } }; realtime?: Realtime } = {},
 ) {
-  // The logger that keeps secrets out of the logs (logging.ts).
+  // The logger that keeps secrets out of the logs (logging.ts). `request.ip`
+  // is the client's address: from X-Forwarded-For only when a proxy in
+  // TRUSTED_PROXIES added it (see trusted-proxies.ts).
   const app = Fastify({
     logger: logger !== false && loggerOptions(logger === true ? undefined : logger.stream),
+    trustProxy: isTrustedProxy,
+  });
+  // Better Auth only sees the headers, not who connected, so it is told that
+  // address here, in place of any a client sent (see auth.ts).
+  // A WebSocket opened with `injectWS` (in tests) has no connection to ask,
+  // and then the client's own value is dropped rather than believed.
+  app.addHook('onRequest', async (request) => {
+    if (request.raw.socket) request.raw.headers[CLIENT_ADDRESS_HEADER] = request.ip;
+    else delete request.raw.headers[CLIENT_ADDRESS_HEADER];
   });
 
   app.addHook('onClose', () => realtime.close());

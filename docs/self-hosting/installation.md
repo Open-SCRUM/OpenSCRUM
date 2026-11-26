@@ -61,6 +61,8 @@ docker compose up -d
 
 The first start takes a few minutes while the app is built. The database tables are created automatically.
 
+OpenSCRUM is then reachable from this machine only, at `http://localhost:3000`, because it speaks plain HTTP. To put it on the internet, switch on [HTTPS](#https-on-your-own-domain) or [your own reverse proxy](#using-your-own-reverse-proxy-instead). To open port 3000 to other machines anyway, see [`APP_BIND`](./configuration#app-bind).
+
 ## 4. Set up OpenSCRUM {#first-start}
 
 Open `http://localhost:3000` (or your `PUBLIC_URL`). Until the first account exists, every page leads to **Set up OpenSCRUM**, a short wizard with one step per screen.
@@ -186,6 +188,9 @@ The policy is in the repository's `Caddyfile`, so your change is a local change 
 ### Using your own reverse proxy instead
 
 If you already run a reverse proxy (such as nginx or Traefik), leave the HTTPS option off and point your proxy at port 3000.
+
+- Port 3000 is published on `127.0.0.1` only, which a proxy on the same machine can reach. A proxy on another machine needs [`APP_BIND`](./configuration#app-bind) set to an address it can reach.
+- The proxy must set `X-Forwarded-For` to the address it saw, and connect from an address in [`TRUSTED_PROXIES`](./configuration#trusted-proxies). The default covers a proxy on the same machine or in Docker. Otherwise every visitor seems to come from the proxy.
 
 - Set `PUBLIC_URL` to the exact address people use, including `https://`. Sign-in is refused if it does not match.
 - The proxy must forward WebSocket connections, which OpenSCRUM uses for live updates.

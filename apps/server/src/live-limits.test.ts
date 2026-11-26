@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance } from 'fastify';
 import type { WebSocket } from 'ws';
 import {
+  clientAddress,
   CONNECTIONS_PER_PERSON,
   ConnectionLimiter,
   MAX_MESSAGE_BYTES,
@@ -12,6 +13,9 @@ import {
 } from './live-limits.ts';
 import { InMemoryPubSub } from './realtime/pubsub.ts';
 import { organisationWithMember, selfHosted, type Visitor } from './testing.ts';
+
+// Read after the testing module, as the other test files do.
+const { isTrustedProxy } = await import('./config.ts');
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -71,6 +75,18 @@ describe('connection limits', () => {
 
     opened[0]!();
     assert.ok(limits.admit('meeting 4', 'dan', '203.0.113.9'));
+  });
+
+  test('the address counted is the real client, not what it claims in X-Forwarded-For', async () => {
+    const app = Fastify({ trustProxy: isTrustedProxy });
+    app.get('/address', async (request) => clientAddress(request));
+    const seen = async (remoteAddress: string, forwarded: string) =>
+      (await app.inject({ url: '/address', remoteAddress, headers: { 'x-forwarded-for': forwarded } })).body;
+    // Connecting directly, a client cannot pass itself off as another address.
+    assert.equal(await seen('203.0.113.9', '198.51.100.1'), '203.0.113.9');
+    // Through a proxy on the Compose network, the address the proxy added counts.
+    assert.equal(await seen('172.18.0.2', '198.51.100.1, 192.0.2.5'), '192.0.2.5');
+    await app.close();
   });
 
   test('connections over the cap are refused with a reason', async () => {

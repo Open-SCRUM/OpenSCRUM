@@ -14,9 +14,9 @@ import {
 } from './testing.ts';
 
 const { buildApp } = await import('./app.ts');
-const { createLiveAuth } = await import('./auth.ts');
+const { createAuth, createLiveAuth } = await import('./auth.ts');
 const { config } = await import('./config.ts');
-const { instanceSetting, loadInstanceSettings } = await import('./instance-settings.ts');
+const { instanceSetting, isInstanceAdmin, loadInstanceSettings } = await import('./instance-settings.ts');
 
 // The apps below are built the way the server builds its own: from the
 // instance's settings, and again whenever they change.
@@ -85,6 +85,15 @@ describe('who may change the settings', () => {
     const other = visitor(hosted);
     await signUp(other, 'other@example.com');
     assert.equal((await other('GET', SETTINGS)).statusCode, 403);
+  });
+
+  test('with email, an address in INSTANCE_ADMIN_EMAILS only counts once it is confirmed', async () => {
+    config.INSTANCE_ADMIN_EMAILS = 'operator@example.com';
+    // Someone else could have signed up with the operator's address first.
+    const withEmail = createAuth({ multiTenant: true, sendEmail: async () => {} });
+    const operator = { id: crypto.randomUUID(), email: 'operator@example.com' };
+    assert.equal(await isInstanceAdmin({ ...operator, emailVerified: false }, withEmail), false);
+    assert.equal(await isInstanceAdmin({ ...operator, emailVerified: true }, withEmail), true);
   });
 
   test('settings that are not ones to change here are refused', async () => {
