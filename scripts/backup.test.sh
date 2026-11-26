@@ -56,7 +56,7 @@ until docker compose exec -T db pg_isready -U openscrum -d openscrum >/dev/null 
 done
 
 sql() { docker compose exec -T db psql -U openscrum -d "$1" -Atc "$2"; }
-backup() { "$SH" "$SCRIPT"; } # run in $WORK, like the install folder
+backup() { "$SH" "$SCRIPT" "$@"; } # run in $WORK, like the install folder
 count_dumps() { find backups -maxdepth 1 -name "$1" | wc -l | tr -d ' '; }
 
 sql openscrum "create table teams (id int primary key, name text); insert into teams select n, 'team ' || n from generate_series(1, 25) n;
@@ -118,6 +118,25 @@ check "leaves no new dump" test "$(count_dumps '*.dump')" = 1
 check "leaves no temporary file" test "$(count_dumps '*.tmp')" = 0
 check "does not prune when a dump failed" test -e backups/openscrum-20000101T000000Z.dump
 check "says what failed" grep -q 'ERROR' out.txt
+
+echo "== a labelled backup, without the off-site copy (as before a deploy changes the database)"
+rm -rf backups
+mkdir backups
+touch -d '20 days ago' backups/openscrum-20000101T000000Z-pre-migrate-old.dump
+BACKUP_RSYNC_TARGET="$WORK/offsite-local" backup --label pre-migrate-sha-1a2b3c4 --local >out.txt 2>&1 && pass "exits 0" || bad "exits 0"
+check "writes a dump with the label in its name" test "$(count_dumps 'openscrum-*Z-pre-migrate-sha-1a2b3c4.dump')" = 1
+check "writes no unlabelled dump" test "$(count_dumps 'openscrum-*Z.dump')" = 0
+labelled=$(find backups -name 'openscrum-*-pre-migrate-sha-1a2b3c4.dump' | head -n 1)
+check "the labelled dump reads back with pg_restore --list" sh -c "docker compose exec -T db pg_restore --list < '$labelled'"
+check "deletes a labelled dump older than 14 days" test ! -e backups/openscrum-20000101T000000Z-pre-migrate-old.dump
+check "skips the off-site copy" grep -q 'off-site copy: skipped (--local)' out.txt
+check "copies nothing off-site" test ! -e offsite-local
+n=$(count_dumps '*.dump')
+check "refuses a label with a slash" sh -c "! $SH '$SCRIPT' --label a/b"
+check "refuses a label with a space" sh -c "! $SH '$SCRIPT' --label 'a b'"
+check "refuses --label without a value" sh -c "! $SH '$SCRIPT' --label"
+check "refuses an unknown option" sh -c "! $SH '$SCRIPT' --nope"
+check "writes nothing when refusing" test "$(count_dumps '*.dump')" = "$n"
 
 echo "== the off-site copy"
 rm -rf backups

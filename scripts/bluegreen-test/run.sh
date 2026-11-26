@@ -9,13 +9,19 @@
 # folder, and in a Compose project of its own (openscrum_bg_test):
 #
 #   A. starts a plain install (HTTPS option and a published image, no blue/green)
-#   B. switches blue/green on with a first deploy
+#   B. switches blue/green on with a first deploy, which backs up the database
+#      before changing it
 #   C. deploys a second image while a person is connected by WebSocket and
 #      requests are made all the time, then checks that no request failed and
 #      the WebSocket was back within 2 seconds
 #   D. deploys an image that never becomes healthy: the old copy must keep serving
-#   E. deploys an image whose database change fails: the same
-#   F. rolls back, and prints the status after each step
+#   E. deploys while the backup fails: the database must not be changed, and
+#      the old copy must keep serving
+#   F. deploys an image whose database change fails: the same
+#   G. rolls back, and prints the status after each step
+#   H. once the person has left, updates the services beside the app with
+#      update-services.sh: a new PostgreSQL major version is refused, and a new
+#      image of the same one replaces the database, after a backup
 #
 # Everything is removed afterwards (the project, its volumes, the images).
 # Settings: BG_TEST_PORT (default HANGAR_PORT_BASE, or 21020), SKIP_BUILD=1 to
@@ -45,6 +51,20 @@ bad() { printf '  FAIL: %s\n' "$*" >&2; exit 1; }
 deploy() { (cd "$work" && sh ./deploy-blue-green.sh "$@"); }
 live() { sed -n 's/^live=//p' "$work/.bluegreen-state"; }
 serving() { curl --silent --show-error --fail --max-time 5 "$address/api/health" > /dev/null; }
+# Runs a command from the stand-in deploy folder, keeping what it printed in
+# $work/run.log as well; returns its exit code.
+logged() {
+  code=0
+  (cd "$work" && "$@") > "$work/run.log" 2>&1 || code=$?
+  cat "$work/run.log"
+  return "$code"
+}
+said() { grep -q "$1" "$work/run.log"; }
+# Whether the log says $1 before it says $2.
+said_before() {
+  awk -v a="$1" -v b="$2" 'index($0, a) && !x { x = NR } index($0, b) && !y { y = NR } END { exit !(x && y && x < y) }' "$work/run.log"
+}
+dumps() { find "$work/backups" -maxdepth 1 -name "$1" 2> /dev/null | wc -l | tr -d ' '; }
 
 cleanup() {
   status=$?
@@ -55,7 +75,7 @@ cleanup() {
     say "Tearing down"
     (cd "$work" && docker compose --profile '*' down --volumes --remove-orphans) || true
     rm -rf "$work"
-    for tag in v1 v2 bad-health bad-migration; do docker rmi "$image:$tag" > /dev/null 2>&1 || true; done
+    for tag in v1 v2 bad-health bad-migration pg-next pg-other-major; do docker rmi "$image:$tag" > /dev/null 2>&1 || true; done
   fi
   [ "$status" -eq 0 ] && echo "ALL $passed CHECKS PASSED" || echo "FAILED (exit $status) after $passed checks passed"
 }
@@ -89,7 +109,9 @@ for f in docker-compose.yml docker-compose.https.yml docker-compose.image.yml do
 done
 cp "$here/compose.test.yml" "$work/"
 # Whatever line endings Git gave the script on this computer, the server gets LF.
-tr -d '\r' < "$repo/scripts/deploy-blue-green.sh" > "$work/deploy-blue-green.sh"
+for f in deploy-blue-green.sh backup.sh update-services.sh; do
+  tr -d '\r' < "$repo/scripts/$f" > "$work/$f"
+done
 plain_files=docker-compose.yml:docker-compose.https.yml:docker-compose.image.yml:compose.test.yml
 cat > "$work/.env" <<EOF
 AUTH_SECRET=bluegreen-test-secret-bluegreen-test-secret
@@ -110,11 +132,15 @@ ok "the plain install answers through Caddy, which uses the fallback upstream ap
 say "B. Switching blue/green on: the first deploy"
 sed -i "s#^COMPOSE_FILE=.*#COMPOSE_FILE=$plain_files:docker-compose.bluegreen.yml#" "$work/.env"
 deploy status
-deploy deploy "$image:v1"
+logged sh ./deploy-blue-green.sh deploy "$image:v1"
 serving || bad "not answering after the first deploy"
 [ "$(live)" = blue ] || bad "expected blue to be live"
 (cd "$work" && [ -z "$(docker compose ps -q app)" ]) || bad "the plain app is still running"
 ok "blue is live, the plain app is stopped, and the site answers"
+said_before "Backing up the databases" "Applying database changes" || bad "the log does not show a backup before the database changes"
+[ "$(dumps 'openscrum-*Z-pre-migrate-v1.dump')" = 1 ] || bad "no backups/openscrum-<time>-pre-migrate-v1.dump"
+said 'off-site copy: skipped (--local)' || bad "the backup before the database changes did not skip the off-site copy"
+ok "the database was backed up, as pre-migrate-v1, before it was changed"
 deploy status
 
 # ------------------------------------------------------------------ C
@@ -144,17 +170,36 @@ ok "the script failed, green still serves, and the unhealthy copy was stopped"
 sleep 2
 
 # ------------------------------------------------------------------ E
-say "E. A release whose database change fails"
-if deploy deploy "$image:bad-migration"; then bad "the deploy with a failing migration reported success"; fi
+say "E. A deploy whose backup fails"
+# A database user that does not exist makes pg_dump fail.
+if logged env BACKUP_DB_USER=nobody sh ./deploy-blue-green.sh deploy "$image:v1"; then
+  bad "the deploy reported success although its backup failed"
+fi
+said "The backup failed, so the database was not changed" || bad "the log does not say that the backup failed"
+! said "Applying database changes" || bad "the database changes were applied without a backup"
+! said "Starting blue" || bad "the idle copy was started without a backup"
 [ "$(live)" = green ] || bad "the live copy changed"
 serving || bad "the site stopped answering"
-ok "the script failed, and green still serves"
+ok "the script stopped before the database changes, and green still serves"
 sleep 2
 
 # ------------------------------------------------------------------ F
-say "F. Rolling back"
+say "F. A release whose database change fails"
+if logged sh ./deploy-blue-green.sh deploy "$image:bad-migration"; then
+  bad "the deploy with a failing migration reported success"
+fi
+said_before "Backing up the databases" "Applying database changes" || bad "the log does not show a backup before the database changes"
+[ "$(dumps 'openscrum-*Z-pre-migrate-bad-migration.dump')" = 1 ] || bad "no backups/openscrum-<time>-pre-migrate-bad-migration.dump"
+[ "$(live)" = green ] || bad "the live copy changed"
+serving || bad "the site stopped answering"
+ok "the script backed up, failed on the database change, and green still serves"
+sleep 2
+
+# ------------------------------------------------------------------ G
+say "G. Rolling back"
 deploy status
-deploy rollback
+logged sh ./deploy-blue-green.sh rollback
+! said "Backing up the databases" || bad "a rollback, which changes nothing in the database, made a backup"
 [ "$(live)" = blue ] || bad "expected blue to be live after the rollback"
 grep -q "^image=$image:v1\$" "$work/.bluegreen-state" || bad "expected the image to be $image:v1"
 deploy status
@@ -185,3 +230,39 @@ if (r.stillDisconnected) fail('the WebSocket was not connected at the end');
 console.log('  PASS: the WebSocket was closed twice (deploy, rollback), codes ' + r.reconnects.map((c) => c.code).join(' and ') + ', and was back in ' + r.reconnects.map((c) => c.ms + ' ms').join(' and '));
 ")
 passed=$((passed + 2))
+
+# ------------------------------------------------------------------ H
+# After the verdict, as restarting the database and Caddy interrupts people.
+say "H. Updating the services beside the app with update-services.sh"
+# compose.test.yml takes the database image from BG_TEST_DB_IMAGE. Two images
+# stand in for new releases of it: another major version, which must be
+# refused, and the same one with a new label, which must replace the database.
+docker pull --quiet postgres:17-alpine > /dev/null
+printf 'FROM postgres:17-alpine\n' | docker build --quiet --tag "$image:pg-other-major" - > /dev/null
+printf 'FROM postgres:18-alpine\nLABEL release=next\n' | docker build --quiet --tag "$image:pg-next" - > /dev/null
+db_image() { (cd "$work" && docker inspect --format '{{.Config.Image}}' "$(docker compose ps -q db)"); }
+before=$(db_image)
+
+echo "BG_TEST_DB_IMAGE=$image:pg-other-major" >> "$work/.env"
+if logged sh ./update-services.sh --yes; then bad "update-services.sh accepted a new PostgreSQL major version"; fi
+said "A new major version cannot start on the existing data" || bad "it did not say why it refused"
+[ "$(db_image)" = "$before" ] || bad "the database was replaced although the update was refused"
+[ "$(dumps 'openscrum-*Z-pre-update.dump')" = 0 ] || bad "it made a backup although it refused"
+ok "a new PostgreSQL major version is refused, and nothing was changed"
+
+if logged sh ./update-services.sh < /dev/null; then bad "update-services.sh went on without being told yes"; fi
+said "Nothing was changed" || bad "it did not stop when not told yes"
+ok "without --yes, and with nobody to type yes, it stops"
+
+sed -i "s#^BG_TEST_DB_IMAGE=.*#BG_TEST_DB_IMAGE=$image:pg-next#" "$work/.env"
+logged sh ./update-services.sh --yes || bad "update-services.sh failed"
+said_before "Backing up the databases" "Recreating what changed" || bad "the log does not show a backup before the restart"
+[ "$(dumps 'openscrum-*Z-pre-update.dump')" = 1 ] || bad "no backups/openscrum-<time>-pre-update.dump"
+[ "$(db_image)" = "$image:pg-next" ] || bad "the database runs $(db_image), not $image:pg-next"
+tries=0
+until serving; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 20 ] || bad "the site does not answer after the database was replaced"
+  sleep 2
+done
+ok "after a backup, the database runs the new image, and the site answers again"
