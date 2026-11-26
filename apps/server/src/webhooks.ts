@@ -87,8 +87,12 @@ for (const [address, prefix] of [
   ['fc00::', 7], // unique local
   ['fe80::', 10], // link-local
   ['ff00::', 8], // multicast
-  ['64:ff9b::', 96], // NAT64, which carries an IPv4 address inside
-  ['2002::', 16], // 6to4, which does the same
+  // The ranges below carry an IPv4 address inside, which may be a private one,
+  // and a gateway turns them into IPv4. They are refused whole.
+  ['64:ff9b::', 96], // NAT64
+  ['64:ff9b:1::', 48], // NAT64 for a network's own use
+  ['2002::', 16], // 6to4
+  ['2001::', 32], // Teredo
 ] as const) {
   privateRanges.addSubnet(address, prefix, 'ipv6');
 }

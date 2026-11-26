@@ -23,6 +23,7 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `ERROR_ALERT_THRESHOLD` | No | `20` hosted, otherwise `0` (off) | How many errors within the window send an [alert](./operator-dashboard#error-alerts) to the operator. |
 | `ERROR_ALERT_WINDOW_MINUTES` | No | `10` | How far back, from 1 to 60 minutes, [those errors](./operator-dashboard#error-alerts) are counted. |
 | `RATE_LIMITS`, and a setting for [each limit](./limits) | No | On, in the Docker image | How often the API may be used, how many invitations may be sent in a day, and how many meetings and stories an organisation may hold. See [Limits](#limits). |
+| `PASSWORD_BREACH_CHECK` | No | On, in the Docker image | Whether a new password is [checked against data breaches](#password-breach-check). `off` for an install without the internet. |
 | `RELEASE` | No | `dev` | The commit the app was built from, which [recorded errors](./operator-dashboard#recent-errors) are marked with. Images from the release pipeline set it. |
 | `EMAIL_FROM` | No | — | The address OpenSCRUM sends [email](#email) from. |
 | `RESEND_API_KEY` | No | — | Send email through [Resend](#email). |
@@ -44,6 +45,8 @@ Keep this value private and do not change it once people are using OpenSCRUM. Ch
 ### `PUBLIC_URL`
 
 Must exactly match the address in the browser's address bar, including `http://` or `https://` and any port. Sign-in requests from any other address are refused.
+
+So is anything that changes something, and the connection a live meeting opens, when a browser sends it from a page at another address. That stops another website from acting as someone who is signed in to OpenSCRUM in the same browser. Scripts and the [API](/features/api) are not affected: a request with an API token, or one that names no page (as `curl` sends), goes through.
 
 With [built-in HTTPS](./installation#https-on-your-own-domain) switched on, this is also the address the certificate is obtained for.
 
@@ -90,6 +93,14 @@ When OpenSCRUM is stopped, as `docker compose up -d` does to upgrade it, it [shu
 ### Limits {#limits}
 
 So that a public server is hard to abuse, OpenSCRUM limits how often its API can be used, per address and per person, with tighter limits on signing in, joining as a guest, asking a tracker and testing webhooks. The hosted service also caps the invitations people and organisations send in a day, and the meetings and stories an organisation holds. [Limits](./limits) lists every one, its default and the setting that changes it.
+
+### `PASSWORD_BREACH_CHECK` {#password-breach-check}
+
+A password someone chooses, when they sign up, reset it or change it, must be 12 to 128 characters long and must not be one that has appeared in a known data breach. Passwords chosen before keep working until they are changed.
+
+For the breach check the server asks [Have I Been Pwned](https://haveibeenpwned.com/Passwords). It sends only the first 5 characters of the password's SHA-1 hash, never the password, and gets back every breached password whose hash starts with them, padded so that the number says nothing either; whether the password is among them is worked out on your server. The server needs to reach `api.pwnedpasswords.com` over HTTPS for this. If it cannot, the password is refused with a message to try again later.
+
+It is on in the Docker image (where `NODE_ENV=production`). Set `PASSWORD_BREACH_CHECK=off` for an install that cannot reach the internet, or `on` to have it outside the Docker image.
 
 ### `INSTANCE_ADMIN_EMAILS` {#instance-admin-emails}
 
@@ -241,6 +252,8 @@ Changing `AUTH_SECRET` makes saved secrets unreadable, so they are ignored until
 
 OpenSCRUM's server makes outbound HTTPS requests to the services you connect: Microsoft and Google for [sign-in](#sign-in-providers), Linear and Jira Cloud for [issue trackers](/features/issue-trackers) (with `auth.atlassian.com` and `api.atlassian.com` too when [connecting with OAuth](#connect-with-linear-and-jira)), and, if you connect [Jira Data Center](/features/issue-trackers#jira-data-center), your own Jira server. Each address an owner or admin adds as a [webhook](/features/webhooks) is also sent to from the server; on the hosted service those may not be private addresses, but on a self-hosted install they can be anything the server can reach. It needs a network route and firewall access from the machine it runs on to each of them. Any address you enter must be reachable from the server, which is not always the same as from your own computer.
 
+Unless the [password breach check](#password-breach-check) is off, the server also asks `api.pwnedpasswords.com` about each new password someone chooses.
+
 The [instance webhooks](/features/webhooks#instance-webhooks) that instance administrators add are sent from the server too, under the same rules.
 
 OpenSCRUM always checks the certificate of every server it connects to. If your Jira server's certificate comes from your company's own certificate authority (a private CA), the server does not know to trust it and connecting fails with a message about the certificate. Do not look for a way to turn the checks off; tell the server about your CA instead:
@@ -281,6 +294,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `MULTI_TENANT` | No | `false` | As above. |
 | `TRUSTED_PROXIES` | No | This machine and private networks | As above. |
 | `RATE_LIMITS` | No | Off, unless `NODE_ENV=production` | Set it to `on` for the [rate limits](./limits). The other limits' settings are as above. |
+| `PASSWORD_BREACH_CHECK` | No | Off, unless `NODE_ENV=production` | Set it to `on` for the [password breach check](#password-breach-check). |
 | `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL` | No | — | As above. |
 | `ERROR_ALERT_THRESHOLD`, `ERROR_ALERT_WINDOW_MINUTES` | No | As above | As above. |
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |

@@ -19,6 +19,7 @@ import { instanceSettingsRoutes, loadInstanceSettings } from './instance-setting
 import { loggerOptions } from './logging.ts';
 import { MAX_MESSAGE_BYTES } from './live-limits.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
+import { addOriginCheck } from './origin-check.ts';
 import { passwordResetLinkRoutes } from './password-reset-links.ts';
 import { planningRoutes } from './planning.ts';
 import { addRateLimits } from './rate-limits.ts';
@@ -96,6 +97,9 @@ export async function buildApp(
   // Meeting pages send nothing on their connections, so a big message is closed with 1009.
   await app.register(websocket, { options: { maxPayload: MAX_MESSAGE_BYTES } });
   app.decorateRequest('org', null);
+  // Refuses changes and live-meeting connections that a page on another site
+  // asked the browser to make (origin-check.ts).
+  addOriginCheck(app);
   // Limits every API request per address and per person (rate-limits.ts), and
   // gives the routes the limits and quotas of their own.
   addRateLimits(app, auth);

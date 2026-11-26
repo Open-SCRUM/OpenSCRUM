@@ -91,12 +91,60 @@ for (const [edition, app] of [
       });
       assert.equal(created.statusCode, 200);
 
-      // A member cannot change the organisation's default cards, so neither can their token.
+      // A member cannot delete a session someone else started, so neither can their token.
       const memberToken = await makeToken(member, 'Member writer', 'write');
-      const refused = await script(app, memberToken.token)('PUT', '/api/planning/default-cards', {
-        cards: ['1', '2'],
-      });
+      const refused = await script(app, memberToken.token)('DELETE', `/api/planning/sessions/${created.json().id}`);
       assert.equal(refused.statusCode, 403);
+      assert.equal(await db.$count(planningSessions), 1);
+    });
+
+    test('a token, even an owner’s, can read the organisation’s settings but not change them', async () => {
+      const { owner } = await organisationWithMember(app);
+      const made = await owner('POST', '/api/webhooks', { url: 'https://93.184.216.34/hook', events: ['meeting.created'] });
+      assert.equal(made.statusCode, 200, made.body);
+      const webhookId = made.json().id;
+      const { token } = await makeToken(owner, 'Everything', 'write');
+      const asScript = script(app, token);
+
+      for (const [method, url, body] of [
+        ['POST', '/api/webhooks', { url: 'https://203.0.113.9/steal', events: ['meeting.created'] }],
+        ['PUT', `/api/webhooks/${webhookId}`, { url: 'https://203.0.113.9/steal', events: ['meeting.created'], enabled: true }],
+        ['POST', `/api/webhooks/${webhookId}/secret`],
+        ['POST', `/api/webhooks/${webhookId}/test`],
+        ['DELETE', `/api/webhooks/${webhookId}`],
+        ['PUT', '/api/trackers/linear', { token: 'lin_api_somebody-elses' }],
+        ['DELETE', '/api/trackers/jira'],
+        ['POST', '/api/trackers/linear/oauth'],
+        ['PUT', '/api/trackers/linear/write-back', { enabled: true }],
+        ['PUT', '/api/retention', { days: 30 }],
+        ['PUT', '/api/planning/default-cards', { cards: ['1', '2'] }],
+        ['PUT', '/api/planning/guest-links-allowed', { allowed: false }],
+        ['PUT', '/api/retrospectives/default-template', { template: 'start-stop-continue' }],
+        // Spelt so that the router reaches the same routes.
+        ['POST', '/api/%77ebhooks', { url: 'https://203.0.113.9/steal', events: ['meeting.created'] }],
+        ['PUT', '/api/Webhooks/' + webhookId, { url: 'https://203.0.113.9/steal', events: ['meeting.created'], enabled: true }],
+      ] as const) {
+        const response = await asScript(method, url, body);
+        assert.ok(
+          response.statusCode === 403 || response.statusCode === 404,
+          `${method} ${url} answered ${response.statusCode}`,
+        );
+      }
+      // Nothing was changed: the one webhook is still there, sending where it did.
+      const webhooks = await owner('GET', '/api/webhooks');
+      assert.deepEqual(
+        webhooks.json().map((webhook: { url: string }) => webhook.url),
+        ['https://93.184.216.34/hook'],
+      );
+      // The same requests are refused with a token, not for the owner: the owner can still change them.
+      const message = (await asScript('PUT', '/api/planning/default-cards', { cards: ['1', '2'] })).json();
+      assert.match(message.message, /cannot change the organisation’s settings/);
+      assert.ok((await owner('PUT', '/api/planning/default-cards', { cards: ['1', '2'] })).statusCode < 300);
+
+      // Reading them is fine.
+      assert.equal((await asScript('GET', '/api/webhooks')).statusCode, 200);
+      assert.equal((await asScript('GET', '/api/trackers')).statusCode, 200);
+      assert.equal((await asScript('GET', '/api/planning/default-cards')).statusCode, 200);
     });
 
     test('a revoked token is refused', async () => {

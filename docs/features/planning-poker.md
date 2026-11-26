@@ -266,6 +266,8 @@ A session can take guests: people with no account, such as a contractor, someone
 
 Whoever started the session, an owner or an admin turns the link on in **Share**, under **Guest link**, with **Turn on guest link**. Copy the link and send it. Opening it asks for a display name and nothing else, and then the person is in the session and can vote. It works on a phone, and needs no sign-up.
 
+When you turn the link on, or replace it, **Link works for** says how long it works: **Until it is turned off**, **1 day**, **7 days** or **30 days**. **Share** then shows until when it works. Once that time is over, nobody can join by the link, anyone who opens it is told it has expired, and the guests who joined with it are out of the session. Replace it to let guests in again: the new link has a new address, and the old one never works again. A link you send outside your organisation is best given the shortest time that covers the meeting.
+
 A guest's page has the same meeting bar, with the session's name, the timer, "You're joining as" their name, and **Leave**. Leaving closes the session for them, so they are no longer listed among the people here; their votes so far stay, and the link lets them back in until their 24 hours are up.
 
 Guests are marked **Guest** in the list of people. They can:
@@ -275,7 +277,7 @@ Guests are marked **Guest** in the list of people. They can:
 
 They cannot do anything else. They cannot add, import or remove stories, reveal votes, save estimates, change the cards, rename, archive or delete the session, or see the summary. They cannot see any other session, the team, the settings or the trackers, and they are never the [host](#facilitating-a-session) and cannot be handed the role. A guest is not a member of your organisation and does not appear on the Team page.
 
-A guest stays in for 24 hours after joining. The link can be **replaced** or **turned off** at any time in **Share**. Either one removes the guests who joined with it straight away, together with their votes, and their screens are closed, so both ask you to confirm first. A replaced link gives a new address; the old one stops working.
+A guest stays in for 24 hours after joining, or until the link expires if that is sooner. The link can be **replaced** or **turned off** at any time in **Share**. Either one removes the guests who joined with it straight away, together with their votes, and their screens are closed, so both ask you to confirm first. A replaced link gives a new address; the old one stops working.
 
 Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. That switches off every link in the organisation and removes every guest, with their votes, so unticking **Allow guest links** asks you to confirm first. Turning guest links back on does not bring any link back. While they are off, **Share** offers only the link for members.
 

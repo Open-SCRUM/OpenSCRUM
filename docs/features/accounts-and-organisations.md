@@ -7,7 +7,7 @@ Everyone who uses OpenSCRUM has an **account**, and does their work inside an **
 Signing in starts with your email address. Enter it and choose **Continue**:
 
 - If your organisation has [connected its Microsoft Entra ID or Google Workspace](#signing-in-through-your-organisation) and your address is at one of its domains, you go straight to Microsoft or Google to sign in.
-- Otherwise you enter your password, which is at least 8 characters.
+- Otherwise you enter your password.
 
 If the installation has [set it up](/self-hosting/configuration#sign-in-providers), you can also sign in with a Microsoft work or school account or a Google account of your own.
 
@@ -28,6 +28,12 @@ If the installation has [email set up](/self-hosting/configuration#email), a new
 If the link has expired, or the email never arrived, sign in with your email and password and OpenSCRUM sends you a new one.
 
 Without email set up, there is nothing to confirm and you are signed in straight away.
+
+### Choosing a password {#choosing-a-password}
+
+A password you choose, when you create your account or reset your password, is 12 to 128 characters long. OpenSCRUM also refuses one that has appeared in a known data breach, because those are the first that attackers try. The hosted service always checks; a self-hosted installation does unless its administrator has [turned the check off](/self-hosting/configuration#password-breach-check). Your password never leaves OpenSCRUM for this: only the first 5 characters of a fingerprint of it (its SHA-1 hash) go to [Have I Been Pwned](https://haveibeenpwned.com/Passwords), which cannot tell from them what the password is.
+
+A password you chose before these rules keeps working until you change it.
 
 ### Forgotten passwords
 
@@ -136,7 +142,7 @@ Everyone in an organisation has one of three roles:
 
 ## Guests
 
-Someone can take part in a single planning poker session without an account, through the session's [guest link](./planning-poker#guests). A guest gives a name and nothing else. They are not members of the organisation: they do not appear in the list of people on the Team page, cannot be given a role, and can reach nothing but the one session. Their access ends after 24 hours, or sooner if the link is replaced or turned off.
+Someone can take part in a single planning poker session without an account, through the session's [guest link](./planning-poker#guests). A guest gives a name and nothing else. They are not members of the organisation: they do not appear in the list of people on the Team page, cannot be given a role, and can reach nothing but the one session. Their access ends after 24 hours, or sooner if the link expires, is replaced or is turned off.
 
 Owners and admins can turn guest links off for the whole organisation under **Settings → Guest links**. This works the same on the self-hosted and the hosted service.
 

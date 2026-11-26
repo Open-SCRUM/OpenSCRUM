@@ -1,8 +1,10 @@
-import { cardsProblem, type PlanningState } from '@openscrum/shared';
+import { cardsProblem, GUEST_LINK_EXPIRIES, type PlanningState } from '@openscrum/shared';
 import { Layers, Link2 } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Label } from '@/components/ui/label';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import {
   Dialog,
   DialogContent,
@@ -13,6 +15,7 @@ import {
 } from '@/components/ui/dialog';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { api, errorMessage } from '../api.ts';
+import { useFormat } from '../i18n/index.ts';
 import { ConfirmButton, ErrorMessage } from '../ui.tsx';
 import { CardsPicker } from './CardsPicker.tsx';
 import { CopyField, MeetingHeader } from './meeting/MeetingHeader.tsx';
@@ -76,21 +79,43 @@ function ChangeCards({
 /**
  * The session's guest link, in Share: turns it on, replaces it or turns it
  * off. Replacing or turning it off removes the guests who joined by it, so
- * both ask first and say so.
+ * both ask first and say so. A link turned on or replaced can be given a
+ * number of days to work for, and the panel says until when it works.
  */
 function GuestLink({ state }: { state: PlanningState }) {
   const { t } = useTranslation('planning');
+  const format = useFormat();
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  // How many days the next link works for; empty for until it is turned off.
+  const [days, setDays] = useState('');
   const base = `/api/planning/sessions/${state.id}/guest-link`;
   const url = state.guestLink ? `${location.origin}/join/${state.guestLink}` : undefined;
+  const expiresAt = state.guestLinkExpiresAt ? new Date(state.guestLinkExpiresAt) : null;
+  const expired = expiresAt !== null && expiresAt <= new Date();
 
   /** Sends a change to the server. The new state arrives over the WebSocket. */
   const change = async (method: 'POST' | 'DELETE') => {
     setPending(true);
-    setError(await errorMessage(api(method, base)));
+    const body = method === 'POST' && days ? { expiresInDays: Number(days) } : undefined;
+    setError(await errorMessage(api(method, base, body)));
     setPending(false);
   };
+
+  /** How long the link that turning it on or replacing it makes works for. */
+  const worksFor = (
+    <div className="space-y-1.5">
+      <Label htmlFor="guest-link-works-for">{t('title.guestLinkWorksFor')}</Label>
+      <NativeSelect id="guest-link-works-for" value={days} onChange={(event) => setDays(event.target.value)}>
+        <NativeSelectOption value="">{t('title.guestLinkForever')}</NativeSelectOption>
+        {GUEST_LINK_EXPIRIES.map((count) => (
+          <NativeSelectOption key={count} value={String(count)}>
+            {t('title.guestLinkDays', { count })}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </div>
+  );
 
   return (
     <section aria-labelledby="guest-link-heading" className="space-y-3 border-t border-hairline pt-4">
@@ -104,8 +129,14 @@ function GuestLink({ state }: { state: PlanningState }) {
         <>
           {/* Keyed by link, so a replaced link is copied afresh. */}
           <CopyField key={url} value={url} label={t('title.guestLinkTitle')} />
+          <p className={expired ? 'text-destructive' : 'text-fg-secondary'}>
+            {expiresAt
+              ? t(expired ? 'title.guestLinkExpired' : 'title.guestLinkUntil', { when: format.dateTime(expiresAt) })
+              : t('title.guestLinkNoEnd')}
+          </p>
           <p className="text-fg-muted">{t('title.guestLinkWarning')}</p>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-end gap-2">
+            {worksFor}
             <ConfirmButton
               tone="destructive"
               variant="outline"
@@ -131,13 +162,16 @@ function GuestLink({ state }: { state: PlanningState }) {
           </div>
         </>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <>
           <p className="text-fg-muted">{t('title.guestLinkOff')}</p>
-          <Button variant="outline" loading={pending} onClick={() => change('POST')}>
-            <Link2 />
-            {t('title.turnOn')}
-          </Button>
-        </div>
+          <div className="flex flex-wrap items-end gap-2">
+            {worksFor}
+            <Button variant="outline" loading={pending} onClick={() => change('POST')}>
+              <Link2 />
+              {t('title.turnOn')}
+            </Button>
+          </div>
+        </>
       )}
       <ErrorMessage>{error}</ErrorMessage>
     </section>

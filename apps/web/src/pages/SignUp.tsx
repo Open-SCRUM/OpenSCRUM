@@ -4,7 +4,7 @@ import { authClient } from '../auth-client.ts';
 import { SignInProviders } from '../components/SignInProviders.tsx';
 import { currentLocale } from '../i18n/index.ts';
 import { useInstance } from '../instance.ts';
-import { AuthPage, Divider, Field, Form, NewPasswordField } from '../ui.tsx';
+import { AuthPage, Divider, Field, Form, NewPasswordField, newPasswordError } from '../ui.tsx';
 
 const linkClass = 'text-brand-text underline underline-offset-4';
 
@@ -53,7 +53,7 @@ export function SignUp() {
             locale: currentLocale(),
             callbackURL: `/sign-in${query}`,
           });
-          if (error) return error.message;
+          if (error) return newPasswordError(error);
           // Without a session, the address has to be confirmed first.
           if (!data.token) await checkYourEmail(navigate, email, `/sign-in${query}`);
         }}

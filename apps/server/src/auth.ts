@@ -1,10 +1,12 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
-import { organization } from 'better-auth/plugins';
+import { haveIBeenPwned, organization } from 'better-auth/plugins';
 import {
   accentColorSchema,
   localeSchema,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
   SIGN_IN_PROVIDERS,
   signInProviderNames,
   type SignInMethod,
@@ -160,12 +162,31 @@ const limitReached = (rule: Rule, retryAfter: number, code: string) =>
 /** One of Better Auth's own rate limits, for `rateLimit.customRules`; false when there is none. */
 const betterAuthRule = (rule: Rule) => rule.max > 0 && { window: rule.windowSeconds, max: rule.max };
 
+/** What someone choosing a password that has been in a data breach is told. */
+export const PASSWORD_BREACHED =
+  'This password has appeared in a data breach, so it is among the first that attackers try. Choose a different one.';
+
+/**
+ * Whether a new password is checked against the passwords in known data
+ * breaches: PASSWORD_BREACH_CHECK, on or off (true/false, yes/no, 1/0 too),
+ * and when it is not set, whenever NODE_ENV is production, as it is in the
+ * Docker image. Read once, when the server starts, so a mistake stops it at once.
+ */
+const breachCheckSetting = (() => {
+  const value = process.env.PASSWORD_BREACH_CHECK?.trim().toLowerCase();
+  if (!value) return process.env.NODE_ENV === 'production';
+  if (['true', 'on', 'yes', '1'].includes(value)) return true;
+  if (['false', 'off', 'no', '0'].includes(value)) return false;
+  throw new Error(`PASSWORD_BREACH_CHECK must be on or off, not "${value}".`);
+})();
+
 export function createAuth({
   multiTenant,
   sendEmail,
   providers = {},
   setup,
   limits: limitSettings,
+  breachCheck = breachCheckSetting,
 }: {
   multiTenant: boolean;
   /** How to send email. Without it, addresses are not verified and passwords cannot be reset. */
@@ -176,6 +197,8 @@ export function createAuth({
   setup?: SetupGate;
   /** Limits to use instead of the environment's (see rate-limits.ts), as tests do. */
   limits?: LimitSettings;
+  /** Whether new passwords are checked against data breaches, instead of PASSWORD_BREACH_CHECK. */
+  breachCheck?: boolean;
 }) {
   const limits = limitsFor(multiTenant, limitSettings);
 
@@ -275,6 +298,10 @@ export function createAuth({
     },
     emailAndPassword: {
       enabled: true,
+      // When someone signs up, resets their password or changes it. Signing
+      // in only checks the longest, so a shorter password chosen before still works.
+      minPasswordLength: PASSWORD_MIN_LENGTH,
+      maxPasswordLength: PASSWORD_MAX_LENGTH,
       // With email, nobody can sign in until they have confirmed their address.
       requireEmailVerification: Boolean(sendEmail),
       sendResetPassword: sendEmail
@@ -361,6 +388,14 @@ export function createAuth({
     account: { modelName: 'accounts' },
     verification: { modelName: 'verifications' },
     plugins: [
+      // A new password (signing up, resetting or changing it) must not be one
+      // known from a data breach. Only the first 5 characters of its SHA-1
+      // hash go to Have I Been Pwned, which answers with every breached
+      // password whose hash starts with them, padded so that how many does
+      // not give it away either; the match is made here. If the service
+      // cannot be reached, the password is refused with a message to try
+      // again later, so an install without the internet turns this off.
+      haveIBeenPwned({ enabled: breachCheck, customPasswordCompromisedMessage: PASSWORD_BREACHED }),
       organization({
         schema: {
           organization: {

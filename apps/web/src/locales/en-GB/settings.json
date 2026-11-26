@@ -217,6 +217,7 @@
     "nameHint": "What it is for, such as “CI”.",
     "whatItCanDo": "What it can do",
     "expiresLabel": "Expires",
+    "expiresHint": "A token that expires stops working by itself if it is forgotten or leaks. Choose the shortest time that suits what it is for.",
     "create": "Create token"
   },
   "signIn": {

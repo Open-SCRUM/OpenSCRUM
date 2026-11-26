@@ -332,6 +332,29 @@ describe('managing webhooks', () => {
     }
   });
 
+  test('refuses the IPv6 ranges that lead to an IPv4 address, whichever it is', () => {
+    for (const address of [
+      // NAT64, in both spellings, to this machine and to a public address
+      '64:ff9b::7f00:1',
+      '64:ff9b::127.0.0.1',
+      '64:ff9b::808:808',
+      '64:ff9b:1::a00:1',
+      // 6to4
+      '2002:7f00:1::1',
+      '2002:c0a8:101::1',
+      '2002:808:808::1',
+      // Teredo
+      '2001:0:4136:e378:8000:63bf:3fff:fdd2',
+      '2001::1',
+    ]) {
+      assert.equal(isPrivateAddress(address), true, address);
+    }
+    // Next to them, but not them.
+    for (const address of ['2001:4860:4860::8888', '2001:1::1', '2003::1', '64:ff9b:2::1']) {
+      assert.equal(isPrivateAddress(address), false, address);
+    }
+  });
+
   test('an organisation has at most twenty webhooks', async () => {
     const { owner } = await organisationWithMember(selfHosted);
     for (let index = 0; index < 20; index++) await create(owner, `https://hooks.example.com/${index}`);

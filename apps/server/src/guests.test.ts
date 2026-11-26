@@ -19,6 +19,7 @@ import {
 const { buildApp } = await import('./app.ts');
 const { createAuth } = await import('./auth.ts');
 const { rateLimitCounters, rateLimits } = await import('./db/schema.ts');
+const { LINK_EXPIRED } = await import('./guests.ts');
 
 const sessions = '/api/planning/sessions';
 
@@ -281,6 +282,88 @@ for (const [edition, app] of [
       // The new link works.
       assert.equal((await joinLink(guest, replacement)).statusCode, 200);
       assert.equal((await guest('GET', `${sessions}/${id}`)).statusCode, 200);
+    });
+
+    test('a link can be made to work for 1, 7 or 30 days, and whoever manages it sees until when', async () => {
+      const { owner, member } = await organisationWithMember(app);
+      const { id } = (await owner('POST', sessions, { name: 'Sprint 12' })).json();
+      const daysLeft = (state: PlanningState) =>
+        (new Date(state.guestLinkExpiresAt!).getTime() - Date.now()) / (24 * 3_600_000);
+
+      for (const days of [1, 7, 30]) {
+        assert.equal((await owner('POST', `${sessions}/${id}/guest-link`, { expiresInDays: days })).statusCode, 204);
+        const left = daysLeft(await stateFor(owner, id));
+        assert.ok(left > days - 0.01 && left <= days, `${days} days: ${left} left`);
+      }
+      const { guestLink } = await stateFor(owner, id);
+      // Nobody else is told, as nobody else is given the link.
+      assert.equal((await stateFor(member, id)).guestLinkExpiresAt, null);
+
+      // Only those lengths.
+      for (const expiresInDays of [2, '7', 0, -1]) {
+        assert.equal((await owner('POST', `${sessions}/${id}/guest-link`, { expiresInDays })).statusCode, 400);
+      }
+      assert.equal((await stateFor(owner, id)).guestLink, guestLink);
+
+      // Replaced without a length, it works until it is turned off.
+      assert.equal((await owner('POST', `${sessions}/${id}/guest-link`, {})).statusCode, 204);
+      const replaced = await stateFor(owner, id);
+      assert.notEqual(replaced.guestLink, guestLink);
+      assert.equal(replaced.guestLinkExpiresAt, null);
+      // Turned off, it has no time either.
+      await owner('POST', `${sessions}/${id}/guest-link`, { expiresInDays: 7 });
+      await owner('DELETE', `${sessions}/${id}/guest-link`);
+      assert.equal((await stateFor(owner, id)).guestLinkExpiresAt, null);
+    });
+
+    test('a guest’s time ends when the link expires, if that is sooner than 24 hours', async () => {
+      const { owner } = await organisationWithMember(app);
+      const { id } = (await owner('POST', sessions, { name: 'Sprint 12' })).json();
+      await owner('POST', `${sessions}/${id}/guest-link`, { expiresInDays: 1 });
+      const { guestLink } = await stateFor(owner, id);
+      const joined = await joinLink(visitor(app), guestLink!);
+      assert.equal(joined.statusCode, 200);
+
+      const [row] = await db.execute<{ guest: string; link: string }>(
+        sql`select g.expires_at::text as guest, s.guest_link_expires_at::text as link
+            from planning_guests g join planning_sessions s on s.id = g.session_id`,
+      );
+      assert.equal(row!.guest, row!.link);
+      const maxAge = Number(String(joined.headers['set-cookie']).match(/Max-Age=(\d+)/)![1]);
+      assert.ok(maxAge > 86_000 && maxAge <= 86_400, `Max-Age=${maxAge}`);
+    });
+
+    test('once a link has expired, it says so, nobody can join by it, and its guests are out', async () => {
+      const { owner } = await organisationWithMember(app);
+      const { id } = (await owner('POST', sessions, { name: 'Sprint 12' })).json();
+      await owner('POST', `${sessions}/${id}/guest-link`, { expiresInDays: 1 });
+      const { guestLink: link } = await stateFor(owner, id);
+      const guest = visitor(app);
+      assert.equal((await joinLink(guest, link!)).statusCode, 200);
+      const socket = await guest.connect<PlanningState>(`/ws/planning/${id}`);
+      await socket.waitFor(() => true);
+
+      // A day later, for the link and for the guest who joined by it.
+      await db.execute(sql`update planning_sessions set guest_link_expires_at = now() - interval '1 second'`);
+      await db.execute(sql`update planning_guests set expires_at = now() - interval '1 second'`);
+
+      for (const call of [visitor(app), guest]) {
+        const opened = await call('GET', `/api/guest/links/${link}`);
+        assert.equal(opened.statusCode, 410);
+        assert.equal(opened.json().message, LINK_EXPIRED);
+        assert.equal((await joinLink(call, link!)).statusCode, 410);
+      }
+      assert.equal((await guest('GET', `${sessions}/${id}`)).statusCode, 401);
+      assert.equal((await guest('POST', `${sessions}/${id}/vote`, { value: '3' })).statusCode, 401);
+      await assert.rejects(guest.connect(`/ws/planning/${id}`));
+      socket.close();
+
+      // Whoever manages it still sees the link and when it ran out, and can replace it.
+      const state = await stateFor(owner, id);
+      assert.equal(state.guestLink, link);
+      assert.ok(new Date(state.guestLinkExpiresAt!) < new Date());
+      await owner('POST', `${sessions}/${id}/guest-link`);
+      assert.equal((await joinLink(visitor(app), (await stateFor(owner, id)).guestLink!)).statusCode, 200);
     });
 
     test('a guest expires after 24 hours', async () => {

@@ -200,6 +200,13 @@ export const guestLinksAllowedSchema = z.object({ allowed: z.boolean() });
 /** How long someone who joined by a guest link stays in the session. */
 export const GUEST_HOURS = 24;
 
+/**
+ * How many days a guest link can be chosen to work for, when it is turned on
+ * or replaced. Without one, it works until it is turned off or replaced.
+ */
+export const GUEST_LINK_EXPIRIES = [1, 7, 30] as const;
+export const guestLinkSchema = z.object({ expiresInDays: z.literal(GUEST_LINK_EXPIRIES).optional() });
+
 /** What the page for a guest link shows before the guest has given a name. */
 export type GuestLinkInfo = {
   sessionName: string;
@@ -296,6 +303,8 @@ export type PlanningState = {
   guestLinksAllowed: boolean;
   /** The secret in the guest link, only for those who can manage it; null while it is off. */
   guestLink: string | null;
+  /** When the guest link stops working, for those who can manage it; null if it works until it is turned off. */
+  guestLinkExpiresAt: string | null;
   stories: {
     id: string;
     title: string;
@@ -558,6 +567,15 @@ export const storyLabelsSchema = z.object({
 
 /** The labels a story can be given: a Linear team's own, or Jira's, where others can be typed in too. */
 export type StoryLabelChoices = { provider: TrackerProvider; labels: string[]; freeText: boolean };
+
+// ── Passwords ───────────────────────────────────────────────────────────────
+
+/**
+ * How long a password someone chooses may be, when they sign up or set a new
+ * one. A password chosen before the rule was 12 keeps working.
+ */
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
 
 // ── Signing in with Microsoft and Google ────────────────────────────────────
 

@@ -83,6 +83,11 @@ export const planningSessions = pgTable(
      * Turning the link off or replacing it removes the guests who joined by it.
      */
     guestLink: text('guest_link').unique(),
+    /**
+     * When the guest link stops working, if whoever turned it on chose a time:
+     * from then on nobody can join by it, and the guests who did are out.
+     */
+    guestLinkExpiresAt: timestamp('guest_link_expires_at', { withTimezone: true }),
     /** When the session was archived: hidden from the main list and read-only. */
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),

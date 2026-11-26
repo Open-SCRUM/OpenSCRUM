@@ -1,0 +1,1 @@
+ALTER TABLE "planning_sessions" ADD COLUMN "guest_link_expires_at" timestamp with time zone;

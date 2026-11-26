@@ -68,16 +68,32 @@ export type TokenContext = {
 /** Parts of the API that a token is never allowed to use: signing in, the account and tokens themselves. */
 const NO_TOKENS = ['/api/auth', '/api/account', '/api/api-tokens', '/api/sign-in', '/api/sign-in-connections', '/api/directory-imports'];
 
-const underNoTokens = (path: string) =>
-  NO_TOKENS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+/**
+ * The organisation's settings, which a token may read but never change, even
+ * an owner's or an admin's: where its data is sent (webhooks and the tracker
+ * connections), how long it is kept, guest links, and what new meetings start
+ * with. So a token left in a script, or handed to an assistant, cannot send
+ * the organisation's data somewhere new.
+ */
+const SETTINGS = [
+  '/api/webhooks',
+  '/api/trackers',
+  '/api/retention',
+  '/api/planning/default-cards',
+  '/api/planning/guest-links-allowed',
+  '/api/retrospectives/default-template',
+];
+
+const under = (prefixes: string[], path: string) =>
+  prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 
 /**
- * Whether this request is for a route that tokens may not use. The router
+ * Whether this request is for a route under one of `prefixes`. The router
  * decodes the path (`/api/%61pi-tokens` reaches `/api/api-tokens`), so the
  * route it matched is checked as well as the path, which is decoded and
- * lower-cased first. A path that cannot be decoded is refused.
+ * lower-cased first. A path that cannot be decoded counts as under them.
  */
-function isNoTokens(request: FastifyRequest) {
+function isUnder(prefixes: string[], request: FastifyRequest) {
   const raw = request.url.split('?')[0]!.replace(/\/+$/, '');
   let decoded: string;
   try {
@@ -86,7 +102,7 @@ function isNoTokens(request: FastifyRequest) {
     return true;
   }
   const route = (request.routeOptions?.url ?? '').toLowerCase();
-  return underNoTokens(decoded) || underNoTokens(route);
+  return under(prefixes, decoded) || under(prefixes, route);
 }
 
 /** A token is only taken from the bearer header, never from a cookie. */
@@ -94,6 +110,12 @@ const bearerOf = (request: FastifyRequest) => {
   const token = request.headers.authorization?.match(/^Bearer\s+(\S+)$/i)?.[1];
   return token?.startsWith(API_TOKEN_PREFIX) ? token : undefined;
 };
+
+/**
+ * Whether the request is signed with an API token rather than a sign-in, so
+ * that `resolveApiToken` decides who it is and no cookie counts.
+ */
+export const hasApiToken = (request: FastifyRequest) => bearerOf(request) !== undefined;
 
 /**
  * Who is behind the token on this request. Resolves with undefined if the
@@ -129,8 +151,12 @@ export async function resolveApiToken(
     .where(eq(apiTokens.tokenHash, hash(secret)));
   if (!found || (found.expiresAt && found.expiresAt <= new Date())) return null;
 
-  if (isNoTokens(request)) fail(403, 'API tokens cannot be used for signing in or for your account.');
-  if (found.scope !== 'write' && request.method !== 'GET' && request.method !== 'HEAD') {
+  if (isUnder(NO_TOKENS, request)) fail(403, 'API tokens cannot be used for signing in or for your account.');
+  const reads = request.method === 'GET' || request.method === 'HEAD';
+  if (!reads && isUnder(SETTINGS, request)) {
+    fail(403, 'API tokens cannot change the organisation’s settings, such as webhooks and tracker connections. Change them in OpenSCRUM itself.');
+  }
+  if (found.scope !== 'write' && !reads) {
     fail(403, 'This token can only read. Make one that can read and write to change things.');
   }
   if (!limiter.allow(found.id)) fail(429, 'Too many requests. Wait a minute and try again.');

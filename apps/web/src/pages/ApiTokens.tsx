@@ -41,6 +41,9 @@ const EXPIRIES = [
   { days: '365', label: 'inAYear' },
 ] as const;
 
+/** The expiry a new token starts with: 90 days. */
+const SUGGESTED_EXPIRY: (typeof EXPIRIES)[number]['days'] = '90';
+
 /** A button that revokes a token once the person has confirmed it. */
 function Revoke({ token, onRevoked }: { token: ApiToken; onRevoked: () => void }) {
   const { t } = useTranslation('settings');
@@ -157,7 +160,8 @@ function NewTokenForm({ onCreated }: { onCreated: (token: string) => void }) {
   const { t } = useTranslation('settings');
   const [name, setName] = useState('');
   const [scope, setScope] = useState<'read' | 'write'>('read');
-  const [expiry, setExpiry] = useState('');
+  // A token that expires stops working by itself once it is forgotten, so one is suggested.
+  const [expiry, setExpiry] = useState<string>(SUGGESTED_EXPIRY);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
 
@@ -208,6 +212,7 @@ function NewTokenForm({ onCreated }: { onCreated: (token: string) => void }) {
             </NativeSelectOption>
           ))}
         </NativeSelect>
+        <p className="text-sm text-fg-muted">{t('apiTokens.expiresHint')}</p>
       </div>
       <ErrorMessage>{error}</ErrorMessage>
       {name.trim() && (
