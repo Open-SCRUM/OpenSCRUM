@@ -12,7 +12,7 @@ import { activeOrganisation, createOrganisation, db, sql, signUp, visitor } from
 
 const { buildApp } = await import('./app.ts');
 const { createAuth } = await import('./auth.ts');
-const { invitations, rateLimitCounters, rateLimits } = await import('./db/schema.ts');
+const { invitations, rateLimitCounters, rateLimits, sessions } = await import('./db/schema.ts');
 const { countOf, countOne, limitsFor, waitFor } = await import('./rate-limits.ts');
 
 const apps: FastifyInstance[] = [];
@@ -178,6 +178,23 @@ describe('every API request', () => {
     assert.match(refused.json().message, /^Too many requests\./);
     // Signed out, the same address goes on, counted per address only.
     assert.equal((await visitor(app)('GET', '/api/instance')).statusCode, 200);
+  });
+
+  test('per person leaves the session to be renewed as usual', async () => {
+    const app = await limitedApp({ perUser: 100 });
+    const cy = visitor(app);
+    await signUp(cy, 'cy@example.com');
+    // A session two days old, which Better Auth renews (after a day) on the next look at it.
+    const aged = new Date(Date.now() + 5 * 24 * 3600 * 1000);
+    await db.update(sessions).set({ expiresAt: aged });
+    const response = await cy('GET', '/api/auth/get-session');
+    assert.equal(response.statusCode, 200);
+    const cookies = [response.headers['set-cookie'] ?? []].flat();
+    const renewed = cookies.find((cookie) => cookie.includes('session_token='));
+    assert.ok(renewed, `no renewed session cookie in ${JSON.stringify(cookies)}`);
+    assert.match(renewed, /Max-Age=604800/);
+    const [session] = await db.select({ expiresAt: sessions.expiresAt }).from(sessions);
+    assert.ok(session!.expiresAt > aged, 'the session was renewed in the database');
   });
 
   test('cannot be got round by writing the path another way', async () => {

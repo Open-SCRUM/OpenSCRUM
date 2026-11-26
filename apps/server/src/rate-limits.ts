@@ -409,7 +409,10 @@ export function addRateLimits(app: FastifyInstance, auth: Pick<Auth, 'limits' | 
     if (org) return org.token ? undefined : org.user.id;
     const headers = fromNodeHeaders(request.headers);
     if (!getSessionCookie(headers)) return undefined;
-    return (await auth.api.getSession({ headers }))?.user.id;
+    // Without refreshing it: a refresh here would move the session's expiry
+    // on but drop the renewed cookie, and the route's own lookup, finding it
+    // already renewed, would not send one, so the browser's cookie would run out.
+    return (await auth.api.getSession({ headers, query: { disableRefresh: true } }))?.user.id;
   };
 
   const limitPerPerson = async (request: FastifyRequest) => {
