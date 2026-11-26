@@ -16,6 +16,7 @@ import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
 import { loggerOptions } from './logging.ts';
+import { MAX_MESSAGE_BYTES } from './live-limits.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
 import { planningRoutes } from './planning.ts';
 import { healthCheckRoutes } from './health-checks.ts';
@@ -77,7 +78,8 @@ export async function buildApp(
   app.addHook('onClose', () => realtime.close());
   await loadInstanceSettings();
 
-  await app.register(websocket);
+  // Meeting pages send nothing on their connections, so a big message is closed with 1009.
+  await app.register(websocket, { options: { maxPayload: MAX_MESSAGE_BYTES } });
   app.decorateRequest('org', null);
   // Notes every response of 500 or more for the operator dashboard (errors.ts).
   recordServerErrors(app, auth);

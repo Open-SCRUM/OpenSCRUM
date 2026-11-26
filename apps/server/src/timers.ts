@@ -22,6 +22,7 @@ import {
 } from './db/schema.ts';
 import { findGuest, guestOf } from './guests.ts';
 import { fail } from './http.ts';
+import { admitConnection } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 
@@ -268,6 +269,9 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
         setImmediate(() => socket.terminate());
         return;
       }
+      const channel = channelFor(organizationId, kind, id);
+      const personId = request.org?.user.id ?? request.guest!.id;
+      if (!admitConnection(socket, request, channel, personId)) return;
       // Sends are queued so that an older timer can never arrive after a newer
       // one, and access is checked again on each so that someone removed from
       // the organisation, or a meeting that is gone, closes the connection.
@@ -289,7 +293,7 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
           .catch(() => socket.terminate());
       };
       keepAlive(socket);
-      const unsubscribe = pubsub.subscribe(channelFor(organizationId, kind, id), send);
+      const unsubscribe = pubsub.subscribe(channel, send);
       // The timer as it is now, which is also what a reconnecting page needs.
       send();
       socket.on('close', unsubscribe);

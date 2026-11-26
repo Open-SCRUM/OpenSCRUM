@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { after, describe, test } from 'node:test';
 import type { HealthCheckState, PlanningState, TimerState } from '@openscrum/shared';
+import { PRESENCE_BATCH_MS, presenceChanged } from './live-limits.ts';
 import { broadcast, onBroadcast } from './realtime/index.ts';
 import { createPostgresRealtime } from './realtime/postgres.ts';
 import { activeOrganisation, db, organisationWithMember, sql, visitor } from './testing-postgres.ts';
@@ -159,6 +160,21 @@ describe('real time shared through PostgreSQL', () => {
     sender.pubsub.publish(channel, 'x'.repeat(20_000));
     await until(() => heard.length === 2);
     assert.deepEqual(heard, ['hello', 'changed']);
+  });
+
+  test('a burst of joins on one instance reaches the others as one reload', async () => {
+    const sender = createPostgresRealtime(timing);
+    const receiver = createPostgresRealtime(timing);
+    closers.push(() => sender.close(), () => receiver.close());
+    const channel = `test:${crypto.randomUUID()}`;
+    const heard: string[] = [];
+    receiver.pubsub.subscribe(channel, (message) => heard.push(message));
+    await wait(300);
+
+    for (let i = 0; i < 20; i++) presenceChanged(sender.pubsub, channel);
+    await until(() => heard.length === 1);
+    await wait(PRESENCE_BATCH_MS * 3);
+    assert.deepEqual(heard, ['changed']);
   });
 
   test('an announcement reaches the other instances', async () => {
