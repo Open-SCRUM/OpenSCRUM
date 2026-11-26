@@ -4,7 +4,7 @@ All notable changes to OpenSCRUM. Versions follow [semantic versioning](https://
 
 Each release is published as the container images `ghcr.io/open-scrum/openscrum:<version>`, `:<major>.<minor>` and `:latest`. See [Upgrading](docs/self-hosting/upgrading-and-backups.md#upgrading) for how to move to a new one.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (26 November 2026)
 
 The first release.
 
