@@ -22,6 +22,7 @@
   },
   "invite": {
     "title": "Jemanden einladen",
+    "titlePeople": "Personen einladen",
     "descriptionEmail": "Wir senden der Person per E-Mail einen Link zum Beitritt. Sie können den Link auch kopieren und selbst weitergeben. Links laufen nach 48 Stunden ab.",
     "descriptionLink": "Erstellen Sie eine Einladung und geben Sie den Link selbst weiter. Links laufen nach 48 Stunden ab.",
     "send": "Einladung senden",

@@ -13,6 +13,7 @@ import { InstanceSettings } from './pages/instance/InstanceSettings.tsx';
 import { OperatorDashboard } from './pages/instance/OperatorDashboard.tsx';
 import { Invitation } from './pages/Invitation.tsx';
 import { NoOrganisation } from './pages/NoOrganisation.tsx';
+import { InviteStep } from './components/onboarding/InviteStep.tsx';
 import { PlanningSession } from './pages/PlanningSession.tsx';
 import { PlanningSessions } from './pages/planning/PlanningSessions.tsx';
 import { ResetPassword } from './pages/ResetPassword.tsx';
@@ -78,6 +79,8 @@ export function App() {
         <Route path="/join/:link" element={<Guest />} />
         <Route path="/guest/:id" element={<GuestSession />} />
       </Route>
+      {/* The first run's invite step, after naming a new organisation, is shown on its own. */}
+      <Route path="/welcome" element={forMembers(<InviteStep />)} />
       {/* Everything inside the app shares the header and the loaded organisation. */}
       <Route element={forMembers(<AppShell />)}>
         <Route path="/" element={<Home />} />

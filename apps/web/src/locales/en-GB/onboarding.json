@@ -1,0 +1,55 @@
+{
+  "invite": {
+    "emails": "Email addresses",
+    "emailNumber": "Email address {{number}}",
+    "roleNumber": "Role for address {{number}}",
+    "removeNumber": "Remove address {{number}}",
+    "hint": "Paste a list of addresses to add them all at once.",
+    "add": "Add another",
+    "none": "Add at least one email address.",
+    "send_one": "Send invitation",
+    "send_other": "Send {{count}} invitations",
+    "create_one": "Create invitation",
+    "create_other": "Create {{count}} invitations",
+    "sent_one": "Invitation sent to {{email}}.",
+    "sent_other": "{{count}} invitations sent.",
+    "created_one": "Invitation created for {{email}}.",
+    "created_other": "{{count}} invitations created."
+  },
+  "step": {
+    "title": "Invite your team",
+    "descriptionEmail": "Add the people you plan and meet with. We email each of them a link to join {{organisation}}.",
+    "descriptionLink": "Add the people you plan and meet with, then share each invitation’s link with them yourself.",
+    "invited": "Invited",
+    "skip": "Skip for now"
+  },
+  "checklist": {
+    "title": "Get started",
+    "progress": "{{done}} of {{total}} done",
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss the getting-started checklist",
+    "done": "Done",
+    "notDone": "Not done yet",
+    "invite": {
+      "title": "Invite your team",
+      "description": "Bring in the people you plan and meet with.",
+      "action": "Invite people"
+    },
+    "tracker": {
+      "title": "Connect Jira or Linear",
+      "description": "Bring stories in from your tracker, and send estimates back to it.",
+      "action": "Connect a tracker"
+    },
+    "team": {
+      "title": "Create a team",
+      "description": "Each team sees its own meetings first, and can have its own defaults.",
+      "action": "Create a team"
+    },
+    "meeting": {
+      "title": "Run a first meeting",
+      "description": "Try planning poker on a few example stories, or start a meeting of your own.",
+      "action": "Start a sample session",
+      "own": "Start a meeting"
+    }
+  }
+}

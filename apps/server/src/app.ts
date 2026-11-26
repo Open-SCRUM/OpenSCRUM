@@ -14,6 +14,7 @@ import { clientErrorRoutes, recordServerErrors } from './errors.ts';
 import { members } from './db/schema.ts';
 import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
+import { onboardingRoutes } from './onboarding.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
 import { loggerOptions } from './logging.ts';
 import { MAX_MESSAGE_BYTES } from './live-limits.ts';
@@ -195,6 +196,8 @@ export async function buildApp(
   await app.register(capacityRoutes, { pubsub: realtime.pubsub });
 
   await app.register(homeRoutes, { presence: realtime.presence });
+
+  await app.register(onboardingRoutes);
 
   await app.register(timerRoutes, { pubsub: realtime.pubsub });
 

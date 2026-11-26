@@ -974,3 +974,18 @@ export type HomeInfo = {
   /** The viewer's teams, which the meetings are limited to. Empty for someone in no team. */
   teamIds: string[];
 };
+
+/** The steps of the getting-started checklist an owner or admin sees on the home page. */
+export const ONBOARDING_STEPS = ['invite', 'tracker', 'team', 'meeting'] as const;
+export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/**
+ * How far an organisation has got with the getting-started checklist. Each
+ * step is worked out from what the organisation already has: someone else in
+ * it or invited, a tracker connected, a team, a meeting of any kind.
+ */
+export type OnboardingInfo = {
+  done: Record<OnboardingStep, boolean>;
+  /** Whether an owner or admin has put the checklist away for the organisation. */
+  dismissed: boolean;
+};

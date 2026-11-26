@@ -20,6 +20,7 @@ export default defineConfig({
         text: 'Features',
         items: [
           { text: 'Overview', link: '/features/' },
+          { text: 'Getting started', link: '/features/getting-started' },
           { text: 'Planning poker', link: '/features/planning-poker' },
           { text: 'Refinement', link: '/features/refinement' },
           { text: 'Retrospectives', link: '/features/retrospectives' },

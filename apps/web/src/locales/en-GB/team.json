@@ -22,6 +22,7 @@
   },
   "invite": {
     "title": "Invite someone",
+    "titlePeople": "Invite people",
     "descriptionEmail": "We email them a link to join. You can also copy the link and share it yourself. Links expire after 48 hours.",
     "descriptionLink": "Create an invitation, then share its link yourself. Links expire after 48 hours.",
     "send": "Send invitation",
