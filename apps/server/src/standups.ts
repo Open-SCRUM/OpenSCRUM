@@ -48,6 +48,7 @@ import {
 import { fail } from './http.ts';
 import { dayLabel, english, questionText, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
+import { admitConnection, presenceChanged } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -1046,6 +1047,7 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       const id = request.params.id;
       const day = request.query.day;
       const channel = channelFor(organizationId, id);
+      if (!admitConnection(socket, request, channel, user.id)) return;
 
       // Sends are queued so that an older snapshot can never arrive after a
       // newer one. Membership is re-checked on every load. If the stand-up
@@ -1071,12 +1073,12 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       const unsubscribe = pubsub.subscribe(channel, sendState);
       const leave = presence.join(channel, { userId: user.id, name: user.name });
       // Reaches this connection too, which gives it its first snapshot.
-      pubsub.publish(channel, 'changed');
+      presenceChanged(pubsub, channel);
 
       socket.on('close', () => {
         unsubscribe();
         leave();
-        pubsub.publish(channel, 'changed');
+        presenceChanged(pubsub, channel);
       });
     },
   );

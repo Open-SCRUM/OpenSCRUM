@@ -2,6 +2,8 @@
 # whatever else is on this computer: no fixed ports, and its own database.
 services:
   db:
+    # run.sh changes it to try update-services.sh.
+    image: ${BG_TEST_DB_IMAGE:-postgres:18-alpine}
     # Not on 5432, which other projects may use.
     ports: !reset []
 

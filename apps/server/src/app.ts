@@ -16,6 +16,8 @@ import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
 import { onboardingRoutes } from './onboarding.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
+import { loggerOptions } from './logging.ts';
+import { MAX_MESSAGE_BYTES } from './live-limits.ts';
 import { operatorDashboardRoutes } from './operator-dashboard.ts';
 import { planningRoutes } from './planning.ts';
 import { healthCheckRoutes } from './health-checks.ts';
@@ -35,6 +37,7 @@ import { isDraining } from './shutdown.ts';
 import { trackerRoutes } from './trackers/index.ts';
 import { webhookRoutes } from './webhooks.ts';
 import { instanceWebhookRoutes } from './instance-webhooks.ts';
+import { sourceUrl, wellKnownRoutes } from './well-known.ts';
 
 /** The signed-in user and the organisation they are currently working in. */
 type OrgContext = {
@@ -66,14 +69,18 @@ export async function buildApp(
     realtime = config.REALTIME === 'postgres'
       ? createPostgresRealtime({ url: config.DATABASE_URL })
       : createMemoryRealtime(),
-  }: { logger?: boolean; realtime?: Realtime } = {},
+  }: { logger?: boolean | { stream: { write(line: string): void } }; realtime?: Realtime } = {},
 ) {
-  const app = Fastify({ logger });
+  // The logger that keeps secrets out of the logs (logging.ts).
+  const app = Fastify({
+    logger: logger !== false && loggerOptions(logger === true ? undefined : logger.stream),
+  });
 
   app.addHook('onClose', () => realtime.close());
   await loadInstanceSettings();
 
-  await app.register(websocket);
+  // Meeting pages send nothing on their connections, so a big message is closed with 1009.
+  await app.register(websocket, { options: { maxPayload: MAX_MESSAGE_BYTES } });
   app.decorateRequest('org', null);
   // Notes every response of 500 or more for the operator dashboard (errors.ts).
   recordServerErrors(app, auth);
@@ -144,6 +151,8 @@ export async function buildApp(
     termsUrl: config.TERMS_URL,
     privacyUrl: config.PRIVACY_URL,
     supportEmail: config.SUPPORT_EMAIL,
+    // Where the source of what runs here can be had (AGPL section 13).
+    sourceUrl,
   }));
 
   // Lets the holder of an invitation link see who it is for before they have
@@ -209,6 +218,7 @@ export async function buildApp(
     signInMethod: auth.signInMethod,
   });
   await app.register(directoryImportRoutes);
+  await app.register(wellKnownRoutes);
 
   if (config.WEB_DIST) {
     await app.register(fastifyStatic, { root: path.resolve(config.WEB_DIST) });

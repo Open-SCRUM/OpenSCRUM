@@ -45,6 +45,7 @@ import {
   users,
 } from './db/schema.ts';
 import { escapeMarkdown } from './retrospectives.ts';
+import { admitConnection, presenceChanged } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -904,6 +905,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       const { user, organizationId } = request.org!;
       const id = request.params.id;
       const channel = channelFor(organizationId, id);
+      if (!admitConnection(socket, request, channel, user.id)) return;
 
       // Sends are queued so that an older snapshot can never arrive after a
       // newer one. The state is loaded per person because each sees their own
@@ -930,12 +932,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       const unsubscribe = pubsub.subscribe(channel, sendState);
       const leave = presence.join(channel, { userId: user.id, name: user.name });
       // Reaches this connection too, which gives it its first snapshot.
-      pubsub.publish(channel, 'changed');
+      presenceChanged(pubsub, channel);
 
       socket.on('close', () => {
         unsubscribe();
         leave();
-        pubsub.publish(channel, 'changed');
+        presenceChanged(pubsub, channel);
       });
     },
   );
