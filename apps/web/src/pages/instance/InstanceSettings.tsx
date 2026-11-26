@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { api } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections } from '../../ui.tsx';
 import { Webhooks } from '../Webhooks.tsx';
+import { PasswordResetLinks } from './PasswordResetLinks.tsx';
 import { AppSettings, EmailSection, PublicAddress } from './sections.tsx';
 
 /**
@@ -91,6 +92,11 @@ export function InstanceSettings() {
         >
           <div id="trackers" className="scroll-mt-6 space-y-10">
             {trackers}
+          </div>
+        </Section>
+        <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>
+          <div id="reset-links" className="scroll-mt-6">
+            <PasswordResetLinks />
           </div>
         </Section>
         <Section title={t('settings.publicAddress.title')}>
