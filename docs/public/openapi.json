@@ -915,7 +915,8 @@
                     "type": "string",
                     "enum": [
                       "jira",
-                      "linear"
+                      "linear",
+                      "github"
                     ]
                   },
                   "projectId": {
@@ -2827,7 +2828,8 @@
                     "type": "string",
                     "enum": [
                       "jira",
-                      "linear"
+                      "linear",
+                      "github"
                     ]
                   },
                   "projectId": {
@@ -2915,7 +2917,8 @@
                     "type": "string",
                     "enum": [
                       "jira",
-                      "linear"
+                      "linear",
+                      "github"
                     ]
                   },
                   "projectId": {

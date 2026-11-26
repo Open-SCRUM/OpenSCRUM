@@ -32,6 +32,7 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | Let people [sign in with Google](#sign-in-with-google). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | No | — | Offer **Connect with Linear** in [issue tracker settings](#connect-with-linear-and-jira). |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | Offer **Connect with Jira** (Jira Cloud) in [issue tracker settings](#connect-with-linear-and-jira). |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | Offer **Connect with GitHub**, through your [GitHub App](#connect-with-github). |
 | `INSTANCE_ADMIN_EMAILS` | No | — | Email addresses, separated by commas, of the people who may [change settings in the app](#setting-things-up-in-the-app). |
 | `TERMS_URL`, `PRIVACY_URL` | No | — | Links to your [terms and privacy policy](#terms-and-support), shown where people create an account and in the account menu. Set both or neither. |
 | `SUPPORT_EMAIL` | No | — | An address people can [write to for support](#terms-and-support), offered in the account menu. |
@@ -228,6 +229,23 @@ If people in other Linear workspaces than your own need to connect, make the app
 
 Jira Data Center is always connected by token: **Connect with Jira** is for Jira Cloud.
 
+## Connect with GitHub {#connect-with-github}
+
+By default an owner or admin connects GitHub by pasting a fine-grained personal access token. If you register a GitHub App, OpenSCRUM also offers **Connect with GitHub**: the admin installs your app on their GitHub organisation (or their own account) and chooses which of its repositories OpenSCRUM may see. OpenSCRUM uses the app only once all five of its settings are set. The **Instance settings** page will not save some of them without the others.
+
+1. On GitHub, open **Settings**, then **Developer settings**, **GitHub Apps**, and choose **New GitHub App**. For an organisation's own app, do this in the organisation's settings instead.
+2. Enter a name. The **Homepage URL** can be your `PUBLIC_URL`.
+3. Enter `PUBLIC_URL/api/trackers/github/oauth/callback` as the **Callback URL**, for example `https://scrum.example.com/api/trackers/github/oauth/callback`. Tick **Request user authorization (OAuth) during installation** and **Redirect on update**. GitHub then uses the callback URL as the setup URL too.
+4. Under **Webhook**, untick **Active**: OpenSCRUM does not use webhooks.
+5. Under **Permissions**, give the app:
+   - **Repository permissions**: **Issues**, read and write. **Metadata**, read-only, is added for you.
+   - **Organization permissions**: **Projects**, read and write. This is only needed to send estimates to a project's number field and to read project statuses for stand-ups; without it, estimates go to labels.
+6. Under **Where can this GitHub App be installed?**, choose **Any account** if organisations other than your own will connect.
+7. Create the app. On its page, copy the **App ID** into `GITHUB_APP_ID` and the **Client ID** into `GITHUB_CLIENT_ID`. Generate a client secret for `GITHUB_CLIENT_SECRET`, and a private key: put the whole of the `.pem` file GitHub downloads into `GITHUB_APP_PRIVATE_KEY`. In an environment file, write its line breaks as `\n`, or paste it on the **Instance settings** page instead.
+8. Set `GITHUB_APP_SLUG` to the app's name as it appears in its public address, `https://github.com/apps/<slug>`.
+
+OpenSCRUM makes an access token for each installation from the app's private key as it needs one, so there is no token to renew by hand. Disconnecting revokes the current token but leaves the app installed. To remove it, go to the GitHub account's **Settings**, then **Applications**, **Installed GitHub Apps**.
+
 ## Setting things up in the app {#setting-things-up-in-the-app}
 
 Instance administrators can set these in the app instead of in the environment. On a new install, the [setup wizard](./installation#first-start) walks you through them. Later, open the account menu and choose **Instance settings**. The link only appears for instance administrators (see [`INSTANCE_ADMIN_EMAILS`](#instance-admin-emails)).
@@ -300,6 +318,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | As above. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | As above. |
+| `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | As above. |
 | `NODE_EXTRA_CA_CERTS` | No | — | Path to a PEM file of extra certificate authorities to trust, for [private CAs](#network-access). |
 | `HOST` | No | `0.0.0.0` | Network interface the server listens on. |
 | `PORT` | No | `3000` | Port the server listens on. |

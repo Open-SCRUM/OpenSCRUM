@@ -1,6 +1,5 @@
 import {
   cardNumber,
-  EXTRA_CARDS,
   type GitHubEstimateField,
   type SprintListing,
   type TrackerIssue,
@@ -217,8 +216,8 @@ const setNumberMutation = `
 `;
 
 const inProgressQuery = `
-  query inProgress($query: String!) {
-    search(type: ISSUE, query: $query, first: 50) {
+  query inProgress($search: String!) {
+    search(type: ISSUE, query: $search, first: 50) {
       nodes {
         ... on Issue {
           id
@@ -318,9 +317,20 @@ export function githubTracker({
       .sort((a, b) => a.full_name.localeCompare(b.full_name));
   }
 
-  /** The accounts that own the repositories the connection can see: an organisation, or a person. */
-  const owners = async () =>
-    [...new Set((await repositories()).map((repository) => repository.owner.login))].slice(0, MAX_OWNERS);
+  /**
+   * The accounts that own the repositories the connection can see: an
+   * organisation, or a person. Asked once for this connection, as a
+   * stand-up asks about each person in turn.
+   */
+  let ownersFound: Promise<string[]> | undefined;
+  const owners = () => {
+    ownersFound ??= repositories().then((found) =>
+      [...new Set(found.map((repository) => repository.owner.login))].slice(0, MAX_OWNERS),
+    );
+    // A failure is not kept, so the next question asks again.
+    ownersFound.catch(() => (ownersFound = undefined));
+    return ownersFound;
+  };
 
   /** A repository's labels, as GitHub spells them, up to a thousand. */
   async function repositoryLabels(owner: string, repo: string) {
@@ -454,7 +464,8 @@ export function githubTracker({
         if (number) {
           try {
             const { data: issue } = await octokit.rest.issues.get({ owner, repo, issue_number: Number(number) });
-            const matches = !issue.pull_request && issue.state === state && (!label || issue.labels.some((each) => (typeof each === 'string' ? each : each.name) === label));
+            const labelled = issue.labels.some((each) => (typeof each === 'string' ? each : each.name) === label);
+            const matches = !issue.pull_request && issue.state === state && (!label || labelled);
             if (matches && !found.some((each) => each.id === issue.node_id)) found.unshift(asIssue(repo, issue));
           } catch (error) {
             if (!isHttpFailure(error) || (error.status !== 404 && error.status !== 410)) throw error;
@@ -599,10 +610,8 @@ export function githubTracker({
         return;
       }
 
-      // Without a project, the estimate is a label, which replaces any earlier one.
-      if ((EXTRA_CARDS as readonly string[]).includes(estimate)) {
-        throw new TrackerError('invalid', `${estimate} is not an estimate, so it is not sent to ${issue.key}.`);
-      }
+      // Without a project, the estimate is a label, which replaces any earlier
+      // one. A label takes any card, a T-shirt size as well as a number.
       const name = estimateLabel(estimate);
       if (name.length > 50) throw new TrackerError('invalid', `${estimate} is too long for a GitHub label.`);
       await run(async () => {
@@ -685,7 +694,7 @@ export function githubTracker({
         };
         let nodes: (Found | null)[];
         try {
-          nodes = (await octokit.graphql<{ search: { nodes: (Found | null)[] } }>(inProgressQuery, { query })).search.nodes;
+          nodes = (await octokit.graphql<{ search: { nodes: (Found | null)[] } }>(inProgressQuery, { search: query })).search.nodes;
         } catch (error) {
           // Without access to projects, the statuses cannot be read: then open and assigned is in progress.
           const projectsOnly =
