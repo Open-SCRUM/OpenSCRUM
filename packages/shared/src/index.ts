@@ -1178,6 +1178,8 @@ export type ActionOwner = { userId: string; name: string };
 
 /** What a retrospective or health check adds about action items, besides its own state. */
 export type MeetingActionsState = {
+  /** The team whose action list the meeting's items are on; null for the organisation-wide list. */
+  teamId: string | null;
   /** The meeting's own action items, whatever their status. */
   actionItems: ActionItem[];
   /** The team's other open action items, from its other meetings. Empty for a guest, who sees only the meeting. */

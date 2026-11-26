@@ -292,6 +292,7 @@ export async function meetingActions(
 ) {
   const { organizationId, teamId } = meeting;
   return {
+    teamId,
     actionItems: await listActionItems({ organizationId, meetingId: meeting.id }, [kind]),
     teamActions: guest
       ? []
@@ -770,7 +771,7 @@ export const actionItemRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (a
   });
 
   // Changes an item's status, owner or due day, wherever it came from.
-  app.patch<{ Params: { kind: string; id: string } }>('/api/action-items/:kind/:id', async (request, reply) => {
+  app.post<{ Params: { kind: string; id: string } }>('/api/action-items/:kind/:id', async (request, reply) => {
     const { organizationId } = request.org!;
     const item =
       (await findActionItem(organizationId, kindOf(request.params.kind), request.params.id)) ??

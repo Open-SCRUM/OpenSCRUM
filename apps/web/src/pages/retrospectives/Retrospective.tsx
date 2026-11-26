@@ -1,22 +1,20 @@
 import {
   RETRO_PHASES,
   SESSION_DELETED_CLOSE_CODE,
-  trackerNames,
+  type ActionItem,
   type AsyncRetrospectiveState,
+  type MeetingActionsState,
   type MeetingGuestState,
-  type RetroAction,
   type RetrospectiveState,
-  type RetroSendTarget,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { Check, ChevronRight, ExternalLink, FolderInput, Minus, Pencil, Plus, Settings2, Undo2, X } from 'lucide-react';
+import { Check, ChevronRight, FolderInput, Minus, Pencil, Plus, Undo2, X } from 'lucide-react';
 import { useContext, useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { GuestLeave, GuestLink, GuestMark } from '@/components/GuestLink';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,12 +24,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { NativeSelect } from '@/components/ui/native-select';
 import { useKeepFocus, useLiveSocket } from '@/lib/live-socket';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ErrorMessage, Form, InlineForm } from '../../ui.tsx';
+import { ActionItemRow } from '../actions/ActionItemRow.tsx';
+import { NewItemFields } from '../actions/NewItemFields.tsx';
+import { RemoveButton, SendAll, SendControls } from '../actions/Sending.tsx';
+import { ActionListLink, TeamActions } from '../actions/TeamActions.tsx';
 import { MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
 import { useReveal } from '../meeting/reveal.ts';
@@ -53,7 +54,7 @@ type Card = RetrospectiveState['cards'][number];
 function useRetrospective(id: string) {
   const { t } = useTranslation('retrospectives');
   const navigate = useNavigate();
-  return useLiveSocket<AsyncRetrospectiveState & MeetingGuestState>(
+  return useLiveSocket<AsyncRetrospectiveState & MeetingGuestState & MeetingActionsState>(
     `/ws/retrospectives/${id}`,
     `/api/retrospectives/${id}`,
     (event) => {
@@ -289,81 +290,6 @@ function VoteButtons({
   );
 }
 
-/** An action item, with a checkbox to mark it done, and what became of sending it to a tracker. */
-function ActionItem({
-  action,
-  sendTo,
-  onSend,
-  onDone,
-  onRemove,
-  readOnly,
-}: {
-  action: RetroAction;
-  /** The trackers it can be sent to. Empty hides the buttons. */
-  sendTo: RetroSendTarget[];
-  onSend: (provider: TrackerProvider) => void;
-  onDone: (done: boolean) => void;
-  onRemove?: () => void;
-  /** An archived retrospective's action items can be read but not changed. */
-  readOnly: boolean;
-}) {
-  const { t } = useTranslation('retrospectives');
-  return (
-    <li className="flex items-center gap-3 px-4 py-3">
-      <Checkbox
-        checked={action.done}
-        disabled={readOnly}
-        aria-label={t('action.done', { title: action.title })}
-        onCheckedChange={(checked) => onDone(checked === true)}
-      />
-      <div className="min-w-0 flex-1">
-        <p className={cn('wrap-anywhere', action.done && 'text-muted-foreground line-through')}>
-          {action.title}
-        </p>
-        {action.owner && <p className="text-sm text-muted-foreground">{action.owner.name}</p>}
-        {action.sendError && (
-          <p role="alert" className="text-sm text-destructive wrap-anywhere">
-            {t('action.notSent', { error: action.sendError })}
-          </p>
-        )}
-      </div>
-      {action.sent ? (
-        <a
-          href={action.sent.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex shrink-0 items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
-          aria-label={t('action.opensIn', {
-            key: action.sent.key,
-            tracker: trackerNames[action.sent.provider],
-          })}
-        >
-          {action.sent.key}
-          <ExternalLink className="size-3.5" aria-hidden />
-        </a>
-      ) : (
-        sendTo.map(({ provider }) => (
-          <Button
-            key={provider}
-            variant="outline"
-            size="sm"
-            className="shrink-0"
-            aria-label={t('action.sendLabel', { title: action.title, tracker: trackerNames[provider] })}
-            onClick={() => onSend(provider)}
-          >
-            {t('action.send', { tracker: trackerNames[provider] })}
-          </Button>
-        ))
-      )}
-      {onRemove && (
-        <Button variant="ghost" size="icon-sm" aria-label={t('action.remove', { title: action.title })} onClick={onRemove}>
-          <X />
-        </Button>
-      )}
-    </li>
-  );
-}
-
 export function Retrospective({
   onLeave,
 }: {
@@ -374,10 +300,9 @@ export function Retrospective({
   const text = useRetroText();
   const id = useParams().id!;
   // A guest opens the retrospective at /guest/retrospectives/:id, outside the
-  // app, where there is no organisation to list people from.
+  // app, where there is no organisation.
   const inGuestPage = useLocation().pathname.startsWith('/guest/');
   const organisation = useContext(OrganisationContext);
-  const members = organisation?.organisation.members ?? [];
   const { state, connected } = useRetrospective(id);
   // On a shared screen: the board large, without the presenter's own cards and votes.
   const presenting = usePresenting();
@@ -426,15 +351,11 @@ export function Retrospective({
     setError(await errorMessage(api(method, `${base}/${path}`, body)));
 
   const { phase, columns } = state;
-  /** Where action items go in a tracker, as people name it: "Project, Issue type". */
-  const destinationName = (destination: NonNullable<RetroSendTarget['destination']>) =>
-    destination.issueTypeName
-      ? t('action.destination', { project: destination.projectName, issueType: destination.issueTypeName })
-      : destination.projectName;
   // An archived retrospective can be looked at but not changed until it is restored.
   const readOnly = state.archived;
-  // A guest writes, groups and votes, and leaves the rest to the members:
-  // action items, sending them, the summary and the meeting itself.
+  // A guest writes, groups and votes, and adds action items, and leaves the
+  // rest to the members: changing and sending the items, the team's other
+  // items, the summary and the meeting itself.
   const guest = state.viewerIsGuest;
   const guestIds = new Set(state.guestIds);
   // Who the viewer is in the meeting: a guest by their guest id, a member by their user id.
@@ -557,18 +478,33 @@ export function Retrospective({
     else setChoosing({ provider, then: go });
   };
 
-  const actionList = (actions: RetroAction[], removable: boolean) => (
+  /**
+   * The retrospective's own action items. Members change them, send them and
+   * take them away; a guest, and anyone while it is archived, reads them.
+   */
+  const canChangeActions = !readOnly && !guest;
+  const actionList = (actions: ActionItem[]) => (
     <ul className="divide-y overflow-hidden rounded-lg border bg-card">
       {actions.map((action) => (
-        <ActionItem
+        <ActionItemRow
           key={action.id}
-          action={action}
-          sendTo={readOnly ? [] : state.sendTo}
-          onSend={(provider) => sendVia(provider, `actions/${action.id}/send`)}
-          onDone={(done) => send('POST', `actions/${action.id}/done`, { done })}
-          onRemove={removable && !readOnly && !guest ? () => send('DELETE', `actions/${action.id}`) : undefined}
-          readOnly={readOnly || guest}
-        />
+          item={action}
+          owners={state.actionOwners}
+          canChange={canChangeActions}
+          onError={setError}
+        >
+          {canChangeActions && (
+            <>
+              <SendControls
+                item={action}
+                sendTo={state.sendTo}
+                onSend={(provider) => sendVia(provider, `actions/${action.id}/send`)}
+              />
+              <RemoveButton title={action.title} onRemove={() => send('DELETE', `actions/${action.id}`)} />
+            </>
+          )}
+          {!canChangeActions && action.sent && <SendControls item={action} sendTo={[]} onSend={() => {}} />}
+        </ActionItemRow>
       ))}
     </ul>
   );
@@ -739,17 +675,8 @@ export function Retrospective({
       </div>
 
       <div className="space-y-12">
-        {state.previous && state.previous.actions.length > 0 && (
-          <section aria-labelledby="previous-actions" className="space-y-3">
-            <div>
-              <h2 id="previous-actions" className="font-semibold">
-                {t('previous.title', { name: state.previous.name })}
-              </h2>
-              <p className="text-sm text-muted-foreground">{t('previous.hint')}</p>
-            </div>
-            {actionList(state.previous.actions, false)}
-          </section>
-        )}
+        {/* Everything the team still has to do, from all its meetings, not only the last retrospective. */}
+        <TeamActions state={state} canChange={canChangeActions} onError={setError} />
 
         {writing && (
           <section aria-labelledby="write-heading" className="space-y-4">
@@ -984,51 +911,38 @@ export function Retrospective({
             </section>
 
             <section aria-labelledby="actions-heading" className="space-y-4">
-              <h2 id="actions-heading" className="font-semibold">
-                {t('action.title')}
-              </h2>
-              {state.actions.length > 0 && actionList(state.actions, true)}
+              <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+                <h2 id="actions-heading" className="font-semibold">
+                  {t('action.title')}
+                </h2>
+                {/* The team's whole list is the members'. */}
+                {!guest && <ActionListLink teamId={state.teamId} />}
+              </div>
+              {state.actionItems.length > 0 && actionList(state.actionItems)}
               {/* Only for those who can send: the trackers connected with write access. */}
-              {!readOnly && state.sendTo.length > 0 && state.actions.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {state.sendTo.map((target) => (
-                    <div key={target.provider} className="flex items-center gap-1">
-                      {state.actions.some((action) => !action.done && !action.sent) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => sendVia(target.provider, 'send-all')}
-                        >
-                          {t('action.sendAll', { tracker: trackerNames[target.provider] })}
-                        </Button>
-                      )}
-                      {target.destination && (
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t('action.changeDestination', {
-                            tracker: trackerNames[target.provider],
-                            destination: destinationName(target.destination),
-                          })}
-                          title={t('action.sentTo', { destination: destinationName(target.destination) })}
-                          onClick={() => setChoosing({ provider: target.provider })}
-                        >
-                          <Settings2 />
-                        </Button>
-                      )}
-                    </div>
-                  ))}
-                </div>
+              {canChangeActions && (
+                <SendAll
+                  sendTo={state.sendTo}
+                  items={state.actionItems}
+                  onSendAll={(provider) => sendVia(provider, 'send-all')}
+                  onChangeDestination={(provider) => setChoosing({ provider })}
+                />
               )}
-              {!readOnly && !guest && (
+              {/* A guest adds items too, and leaves who owns them to the members. */}
+              {!readOnly && (
                 <Form
-                  className="grid max-w-xl gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+                  className={cn(
+                    'grid gap-3 sm:items-end',
+                    guest
+                      ? 'max-w-xl sm:grid-cols-[minmax(0,1fr)_auto]'
+                      : 'max-w-3xl sm:grid-cols-[minmax(0,1fr)_12rem_10rem_auto]',
+                  )}
                   submitLabel={t('add')}
                   action={(values) =>
                     errorMessage(
                       api('POST', `${base}/actions`, {
                         title: values.title,
-                        ownerId: values.ownerId || null,
+                        ...(!guest && { ownerId: values.ownerId || null, dueOn: values.dueOn || null }),
                       }),
                     )
                   }
@@ -1043,19 +957,8 @@ export function Retrospective({
                       placeholder={t('action.placeholder')}
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="action-owner">{t('owner')}</Label>
-                    <NativeSelect id="action-owner" name="ownerId" className="w-full">
-                      <option value="">{t('noOwner')}</option>
-                      {members.map((member) => (
-                        <option key={member.userId} value={member.userId}>
-                          {member.user.name}
-                        </option>
-                      ))}
-                    </NativeSelect>
-                  </div>
+                  {!guest && <NewItemFields id="action" owners={state.actionOwners} />}
                 </Form>
-
               )}
             </section>
 
@@ -1063,7 +966,7 @@ export function Retrospective({
             {!guest && (
               <RetrospectiveSummary
                 id={id}
-                version={JSON.stringify([state.name, state.totals, state.groups, state.cards, state.actions])}
+                version={JSON.stringify([state.name, state.totals, state.groups, state.cards, state.actionItems])}
               />
             )}
           </>

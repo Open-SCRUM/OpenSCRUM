@@ -83,8 +83,9 @@ async function organisationWithMeetings(email: string, name: string) {
   const retro = (await owner('POST', '/api/retrospectives', { name: 'Retro 12' })).json().id;
   await owner('POST', `/api/retrospectives/${retro}/cards`, { column: 'went-well', text: 'Candid' });
   // Action items can only be added in the last step, so they are put straight in.
-  await db.execute(sql`insert into retrospective_actions (organization_id, retrospective_id, title)
-    values (${organizationId}, ${retro}, 'Done thing')`);
+  // It is done: an open one would be kept for the team's action list.
+  await db.execute(sql`insert into retrospective_actions (organization_id, retrospective_id, title, done_at)
+    values (${organizationId}, ${retro}, 'Done thing', now())`);
   await db.execute(sql`insert into retrospective_votes
     (organization_id, retrospective_id, user_id, target_id, count)
     values (${organizationId}, ${retro}, ${userId}, gen_random_uuid(), 1)`);
@@ -304,22 +305,29 @@ describe('keeping a skeleton', () => {
 });
 
 describe('open action items', () => {
-  /** An old retrospective with one open and one done action item, then a new retrospective. */
-  async function oldRetrospectiveThenNew() {
+  // An open item is on its team's action list until it is done or dropped,
+  // however many meetings pass, so retention keeps it, and its meeting with it.
+
+  /** An old retrospective with one open, one done and one dropped action item. */
+  async function oldRetrospective() {
     const { owner, organizationId, retro } = await organisationWithMeetings('owner@example.com', 'Acme');
     await db.execute(sql`insert into retrospective_actions (organization_id, retrospective_id, title)
       values (${organizationId}, ${retro}, 'Open thing')`);
-    await db.execute(sql`update retrospective_actions set done_at = now() where title = 'Done thing'`);
+    await db.execute(sql`insert into retrospective_actions
+      (organization_id, retrospective_id, title, done_at, dropped_at)
+      values (${organizationId}, ${retro}, 'Dropped thing', now(), now())`);
     await ageEverything(100);
-    const newer = (await owner('POST', '/api/retrospectives', { name: 'Retro 13' })).json().id;
-    return { owner, organizationId, retro, newer: newer as string };
+    return { owner, organizationId, retro };
   }
 
   for (const keepSkeleton of [false, true]) {
-    test(`are kept while a newer retrospective carries them (skeleton: ${keepSkeleton})`, async () => {
-      const { owner, organizationId, retro } = await oldRetrospectiveThenNew();
+    test(`are kept however old, without the rest of the retrospective (skeleton: ${keepSkeleton})`, async () => {
+      const { owner, organizationId, retro } = await oldRetrospective();
       await turnOn(owner, 90, keepSkeleton);
 
+      await runRetention();
+      // A later run, with nothing newer in the team, keeps it just the same.
+      await ageEverything(100);
       await runRetention();
 
       const [kept] = await db.execute(sql`select id::text from retrospectives where id = ${retro}`);
@@ -331,10 +339,11 @@ describe('open action items', () => {
     });
   }
 
-  test('go when the retrospective after them is old too', async () => {
-    const { owner, organizationId } = await oldRetrospectiveThenNew();
+  test('go with the retrospective once they are done or dropped', async () => {
+    const { owner, organizationId } = await oldRetrospective();
     await turnOn(owner, 90, false);
     await runRetention();
+    await db.execute(sql`update retrospective_actions set done_at = now(), dropped_at = now()`);
     await ageEverything(100);
 
     await runRetention();
@@ -343,57 +352,28 @@ describe('open action items', () => {
     assert.equal(await count('retrospective_actions', organizationId), 0);
   });
 
-  describe('of a team', () => {
-    /** An old retrospective of team X with an open action item, then one of team Y. */
-    async function oldInTeamThenOtherTeam() {
-      const { owner, organizationId, retro } = await organisationWithMeetings('owner@example.com', 'Acme');
-      const [x, y] = (await db.execute(sql`insert into teams (organization_id, name)
-        values (${organizationId}, 'X'), (${organizationId}, 'Y') returning id::text`)).map(
-        (row) => row.id as string,
-      );
-      await db.execute(sql`update retrospectives set team_id = ${x} where id = ${retro}`);
-      await db.execute(sql`insert into retrospective_actions (organization_id, retrospective_id, title)
-        values (${organizationId}, ${retro}, 'Open thing')`);
-      await db.execute(sql`update retrospective_actions set done_at = now() where title = 'Done thing'`);
-      await owner('POST', '/api/retrospectives', { name: 'Y retro', teamId: y });
-      return { owner, organizationId, retro, x: x!, y: y! };
-    }
-
-    test('are kept while the next retrospective of the same team carries them', async () => {
-      const { owner, retro, x } = await oldInTeamThenOtherTeam();
-      await ageEverything(100);
-      await owner('POST', '/api/retrospectives', { name: 'X retro', teamId: x });
-      await turnOn(owner, 90, false);
-
-      await runRetention();
-
-      const [kept] = await db.execute(sql`select id::text from retrospectives where id = ${retro}`);
-      assert.ok(kept, 'the next retrospective of its team still shows the open action item');
-      const titles = await db.execute(sql`select title from retrospective_actions`);
-      assert.deepEqual(titles.map((row) => row.title), ['Open thing']);
-    });
-
-    test('are not kept for a newer retrospective of another team, which does not show them', async () => {
-      const { owner, organizationId } = await oldInTeamThenOtherTeam();
-      await ageEverything(100);
-      await turnOn(owner, 90, false);
-      // The only newer retrospective is the other team's, made just now.
-      await owner('POST', '/api/retrospectives', { name: 'Y again', teamId: (await db.execute(sql`select id::text from teams where name = 'Y'`))[0]!.id });
-
-      await runRetention();
-
-      assert.equal(await count('retrospective_actions', organizationId), 0);
-    });
-  });
-
-  test('are not kept when no newer retrospective exists', async () => {
+  test("a health check's are kept the same way, without its areas, votes and guests", async () => {
     const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
+    const id = (await owner('POST', '/api/health-checks', { name: 'Old check' })).json().id as string;
+    const [area] = await db.execute(sql`select id::text from health_check_areas where health_check_id = ${id} limit 1`);
+    await db.execute(sql`insert into health_check_actions (organization_id, health_check_id, area_id, title, done_at)
+      values (${organizationId}, ${id}, ${area!.id}, 'Open check item', null),
+        (${organizationId}, ${id}, ${area!.id}, 'Done check item', now())`);
     await ageEverything(100);
     await turnOn(owner, 90, false);
 
     await runRetention();
 
-    assert.equal(await count('retrospectives', organizationId), 0);
+    assert.equal(await count('health_checks', organizationId), 1);
+    assert.equal(await count('health_check_areas', organizationId), 0);
+    const items = await db.execute(sql`select title, area_id from health_check_actions`);
+    assert.deepEqual(items.map((row) => [row.title, row.area_id]), [['Open check item', null]]);
+
+    // Once it is done, the health check goes with it.
+    await db.execute(sql`update health_check_actions set done_at = now()`);
+    await ageEverything(100);
+    await runRetention();
+    assert.equal(await count('health_checks', organizationId), 0);
   });
 });
 

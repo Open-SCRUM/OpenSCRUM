@@ -1189,7 +1189,7 @@ describe('guests in a retrospective', () => {
       ['POST', `${base}/${id}/back`, { from: 'group' }],
       ['POST', `${base}/${id}/mode`, { mode: 'live' }],
       ['POST', `${base}/${id}/async/finished`, { finished: true }],
-      ['POST', `${base}/${id}/actions`, { title: 'Sneaky' }],
+      // A guest can add an action item (see action-items.test.ts), and do nothing else with them.
       ['POST', `${base}/${id}/actions/${card}/done`, { done: true }],
       ['DELETE', `${base}/${id}/actions/${card}`],
       ['POST', `${base}/${id}/actions/${card}/send`, { provider: 'jira' }],
@@ -1210,6 +1210,10 @@ describe('guests in a retrospective', () => {
       ['GET', '/api/home'],
       ['GET', '/api/teams'],
       ['GET', '/api/trackers'],
+      ['GET', '/api/action-items'],
+      ['GET', `/api/action-items?kind=retrospective&meeting=${id}`],
+      ['GET', '/api/action-items/reminders'],
+      ['POST', `/api/action-items/retrospective/${card}`, { status: 'done' }],
       ['GET', '/api/auth/organization/list-members'],
       ['GET', '/api/auth/organization/get-full-organization'],
     ];
