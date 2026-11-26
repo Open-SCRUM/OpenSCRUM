@@ -1,11 +1,12 @@
-import type { HomeInfo, HomeMeeting, LiveMeeting } from '@openscrum/shared';
+import type { HomeInfo, HomeMeeting, LiveMeeting, OnboardingInfo } from '@openscrum/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { meetingSections, type MeetingType } from '../components/meeting-types.ts';
+import { GettingStarted, showsChecklist } from '../components/onboarding/GettingStarted.tsx';
 import { MeetingList, MeetingRow } from '../components/MeetingRow.tsx';
 import { MeetingTile } from '../components/MeetingTile.tsx';
 import { api } from '../api.ts';
@@ -135,7 +136,7 @@ function NothingLive() {
  */
 export function Home() {
   const { t } = useTranslation('home');
-  const { organisation } = useOrganisation();
+  const { organisation, canManage } = useOrganisation();
   const { locale } = useLocale();
   const { teams } = useTeams();
   const teamLabel = useTeamLabel(teams);
@@ -147,6 +148,12 @@ export function Home() {
   const [loadFailed, setLoadFailed] = useState(false);
   // When the page last heard, for how long each live meeting has been going.
   const [now, setNow] = useState(() => Date.now());
+  // The getting-started checklist, for whoever can act on it. Undefined until
+  // loaded, and for anyone else; if it cannot be loaded, it is just not shown.
+  const [onboarding, setOnboarding] = useState<OnboardingInfo>();
+  useEffect(() => {
+    if (canManage) api<OnboardingInfo>('GET', '/api/onboarding').then(setOnboarding, () => {});
+  }, [canManage]);
 
   const load = useCallback(
     () =>
@@ -216,6 +223,13 @@ export function Home() {
           </Alert>
         )}
 
+        {canManage && showsChecklist(onboarding) && (
+          <GettingStarted
+            info={onboarding}
+            onDismissed={() => setOnboarding({ ...onboarding, dismissed: true })}
+          />
+        )}
+
         {info && (
           <section aria-labelledby="live-heading" className="space-y-3">
             <h2 id="live-heading" className="flex items-baseline gap-2 font-semibold">
@@ -256,9 +270,26 @@ export function Home() {
                 ))}
               </MeetingList>
             ) : (
-              <p className="rounded-lg border border-dashed px-4 py-10 text-center text-muted-foreground">
-                {info.live.length > 0 ? t('recent.noOthers') : t('recent.none')}
-              </p>
+              <div className="rounded-lg border border-dashed px-4 py-10 text-center text-muted-foreground">
+                <p>{info.live.length > 0 ? t('recent.noOthers') : t('recent.none')}</p>
+                {/* Meetings start from the stories in a tracker, for whoever can connect one. */}
+                {canManage && onboarding && !onboarding.done.tracker && (
+                  <p className="mt-1 text-sm text-fg-muted">
+                    <Trans
+                      t={t}
+                      i18nKey="recent.connectTracker"
+                      components={{
+                        a: (
+                          <Link
+                            className="text-brand-text underline-offset-4 hover:underline"
+                            to="/settings#trackers"
+                          />
+                        ),
+                      }}
+                    />
+                  </p>
+                )}
+              </div>
             )}
           </section>
         )}

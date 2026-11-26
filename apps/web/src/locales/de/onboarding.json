@@ -1,0 +1,55 @@
+{
+  "invite": {
+    "emails": "E-Mail-Adressen",
+    "emailNumber": "E-Mail-Adresse {{number}}",
+    "roleNumber": "Rolle für Adresse {{number}}",
+    "removeNumber": "Adresse {{number}} entfernen",
+    "hint": "Fügen Sie eine Liste von Adressen ein, um alle auf einmal hinzuzufügen.",
+    "add": "Weitere hinzufügen",
+    "none": "Geben Sie mindestens eine E-Mail-Adresse ein.",
+    "send_one": "Einladung senden",
+    "send_other": "{{count}} Einladungen senden",
+    "create_one": "Einladung erstellen",
+    "create_other": "{{count}} Einladungen erstellen",
+    "sent_one": "Einladung an {{email}} gesendet.",
+    "sent_other": "{{count}} Einladungen gesendet.",
+    "created_one": "Einladung für {{email}} erstellt.",
+    "created_other": "{{count}} Einladungen erstellt."
+  },
+  "step": {
+    "title": "Laden Sie Ihr Team ein",
+    "descriptionEmail": "Fügen Sie die Personen hinzu, mit denen Sie planen und sich treffen. Wir senden jeder von ihnen per E-Mail einen Link, um {{organisation}} beizutreten.",
+    "descriptionLink": "Fügen Sie die Personen hinzu, mit denen Sie planen und sich treffen, und teilen Sie dann den Link jeder Einladung selbst mit ihnen.",
+    "invited": "Eingeladen",
+    "skip": "Vorerst überspringen"
+  },
+  "checklist": {
+    "title": "Erste Schritte",
+    "progress": "{{done}} von {{total}} erledigt",
+    "dismiss": "Ausblenden",
+    "dismissLabel": "Die Checkliste für die ersten Schritte ausblenden",
+    "done": "Erledigt",
+    "notDone": "Noch nicht erledigt",
+    "invite": {
+      "title": "Laden Sie Ihr Team ein",
+      "description": "Holen Sie die Personen dazu, mit denen Sie planen und sich treffen.",
+      "action": "Personen einladen"
+    },
+    "tracker": {
+      "title": "Jira oder Linear verbinden",
+      "description": "Holen Sie Storys aus Ihrem Tracker und schicken Sie Schätzungen dorthin zurück.",
+      "action": "Tracker verbinden"
+    },
+    "team": {
+      "title": "Ein Team anlegen",
+      "description": "Jedes Team sieht zuerst seine eigenen Meetings und kann eigene Voreinstellungen haben.",
+      "action": "Team anlegen"
+    },
+    "meeting": {
+      "title": "Ein erstes Meeting abhalten",
+      "description": "Probieren Sie Planning Poker mit ein paar Beispiel-Storys aus, oder starten Sie ein eigenes Meeting.",
+      "action": "Beispielsitzung starten",
+      "own": "Meeting starten"
+    }
+  }
+}
