@@ -214,6 +214,37 @@ describe('deleting an account', () => {
     });
   }
 
+  test('the meetings they scheduled are in their export, and carry on without them', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const retro = (await member('POST', '/api/retrospectives', { name: 'Sprint 5' })).json().id as string;
+    const startsAt = new Date(Date.UTC(new Date().getUTCFullYear() + 1, 1, 4, 9, 30)).toISOString();
+    const scheduled = await member('POST', '/api/recurring', {
+      kind: 'retrospective',
+      meetingId: retro,
+      name: 'Zelda’s retro',
+      startsAt,
+      timeZone: 'Europe/London',
+      repeatWeeks: 2,
+    });
+    assert.equal(scheduled.statusCode, 200);
+    const seriesId = scheduled.json().id as string;
+
+    const exported = (await member('GET', '/api/account/export')).json();
+    assert.deepEqual(
+      exported.scheduledMeetings.map((entry: { name: string; repeatWeeks: number }) => [entry.name, entry.repeatWeeks]),
+      [['Zelda’s retro', 2]],
+    );
+    assert.deepEqual((await owner('GET', '/api/account/export')).json().scheduledMeetings, []);
+
+    assert.equal((await deleteAccount(member)).statusCode, 200);
+    // The series is the team's: it stays, scheduled by nobody, and an owner can still stop it.
+    const [series] = await db.execute<{ created_by: string | null }>(
+      sql`select created_by from recurring_meetings where id = ${seriesId}`,
+    );
+    assert.equal(series?.created_by, null);
+    assert.equal((await owner('DELETE', `/api/recurring/${seriesId}`)).statusCode, 204);
+  });
+
   test('their votes are listed as a former member', async () => {
     const { owner, organizationId, memberUserId } = await withContributions(hosted);
     const member = visitor(hosted);
