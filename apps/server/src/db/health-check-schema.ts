@@ -49,7 +49,7 @@ export const healthChecks = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** When the votes were revealed; null until then. */
     revealedAt: timestamp('revealed_at', { withTimezone: true }),
-    /** The recurring series it was created by, or scheduled from. */
+    /** The recurring series that created it. One scheduled from it names it as `scheduled_from`. */
     seriesId: uuid('series_id').references(() => recurringMeetings.id, { onDelete: 'set null' }),
     /** For one the series created: the date and time it was scheduled for. One meeting per date. */
     scheduledFor: timestamp('scheduled_for', { withTimezone: true }),

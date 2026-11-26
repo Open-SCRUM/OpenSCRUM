@@ -270,5 +270,7 @@ export function outlookLink(invite: Invite) {
     startdt: invite.startsAt.toISOString(),
     enddt: end.toISOString(),
   });
-  return `https://outlook.office.com/calendar/deeplink/compose?${params}`;
+  // Outlook reads a + as itself, not as a space, so spaces are %20. A + in the
+  // text is already %2B, so nothing else is changed.
+  return `https://outlook.office.com/calendar/deeplink/compose?${params.toString().replace(/\+/g, '%20')}`;
 }

@@ -35,7 +35,7 @@ import { jobs, type Job } from './jobs.ts';
 import { meetingCount } from './quotas.ts';
 import { limitsFor } from './rate-limits.ts';
 import type { PubSub } from './realtime/pubsub.ts';
-import { insertRetrospective } from './retrospectives.ts';
+import { insertRetrospective, seriesShownFor } from './retrospectives.ts';
 import { teamFilter } from './teams.ts';
 import { emit, meetingPayload } from './webhooks.ts';
 
@@ -241,15 +241,15 @@ jobs.register(recurringMeetingsJob);
 export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, { pubsub }) => {
   app.addHook('preValidation', app.requireOrg);
 
-  /** The ids of the series' meetings, including the one it was scheduled from. */
-  async function meetingsOf(series: Pick<Series, 'id' | 'kind'>) {
+  /** The ids of the series' meetings, and of the one it was scheduled from. */
+  async function meetingsOf(series: Pick<Series, 'id' | 'kind' | 'scheduledFrom'>) {
     const table = tableOf[series.kind];
     const rows = await db.select({ id: table.id }).from(table).where(eq(table.seriesId, series.id));
-    return rows.map((row) => row.id);
+    return [...rows.map((row) => row.id), ...(series.scheduledFrom ? [series.scheduledFrom] : [])];
   }
 
   /** Tells everyone who has one of these meetings open that the series changed. */
-  async function announce(series: Pick<Series, 'id' | 'kind' | 'organizationId'>, ids?: string[]) {
+  async function announce(series: Pick<Series, 'id' | 'kind' | 'organizationId' | 'scheduledFrom'>, ids?: string[]) {
     for (const id of ids ?? (await meetingsOf(series))) {
       pubsub.publish(meetingChannel(series.kind, series.organizationId, id), 'changed');
     }
@@ -306,28 +306,31 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
     if (startsAt.getTime() <= Date.now()) fail(400, 'Choose a time in the future.');
     const from = isUuid(meetingId) ? await settingsOf(kind, organizationId, meetingId) : undefined;
     if (!from) fail(404, 'Meeting not found.');
-    if (from.seriesId) fail(409, 'The next one is already scheduled.');
+    // One of a repeating series already has its next one; so does one that
+    // has been scheduled from. One created by a series that is over has not.
+    const scheduled = 'The next one is already scheduled.';
+    if (await seriesShownFor({ id: meetingId, seriesId: from.seriesId })) fail(409, scheduled);
 
-    const series = await db.transaction(async (tx) => {
-      const [created] = await tx
-        .insert(recurringMeetings)
-        .values({
-          organizationId,
-          kind,
-          teamId: from.teamId,
-          name,
-          settings: from.settings,
-          startsAt,
-          nextAt: startsAt,
-          timeZone,
-          repeatWeeks,
-          createdBy: user.id,
-        })
-        .returning();
-      const table = tableOf[kind];
-      await tx.update(table).set({ seriesId: created!.id }).where(eq(table.id, meetingId));
-      return created!;
-    });
+    // The meeting keeps the series that created it, so that series' link still
+    // opens it. The new one names it instead, once: two requests at once make one.
+    const [series] = await db
+      .insert(recurringMeetings)
+      .values({
+        organizationId,
+        kind,
+        teamId: from.teamId,
+        name,
+        settings: from.settings,
+        startsAt,
+        nextAt: startsAt,
+        timeZone,
+        repeatWeeks,
+        createdBy: user.id,
+        scheduledFrom: meetingId,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!series) fail(409, scheduled);
     await announce(series);
     return stateOf(series, user.id, role);
   });

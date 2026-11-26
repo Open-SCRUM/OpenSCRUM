@@ -100,6 +100,68 @@ describe('scheduling the next meeting', () => {
     assert.equal(again.statusCode, 409);
   });
 
+  test('a meeting made by a series that is over can schedule the next one, and the old link still opens it', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const { id: first, series: once } = await scheduledRetro(owner, null);
+    await runRecurringMeetings(new Date(startsAt.getTime() - HOUR_MS));
+    const [made] = await meetingsOf('retrospectives', once.id);
+    // The series is over, so the meeting it made offers to schedule the next one.
+    const madeState = (await owner('GET', `/api/retrospectives/${made!.id}`)).json() as RetrospectiveState;
+    assert.equal(madeState.seriesId, null);
+    // The one it was scheduled from still shows it, now that its next one exists.
+    assert.equal(((await owner('GET', `/api/retrospectives/${first}`)).json() as RetrospectiveState).seriesId, once.id);
+
+    const later = new Date(startsAt.getTime() + 4 * WEEK_MS);
+    const next = await schedule(owner, {
+      kind: 'retrospective',
+      meetingId: made!.id,
+      name: 'Web retro',
+      startsAt: later.toISOString(),
+      timeZone: 'Europe/London',
+      repeatWeeks: null,
+    });
+    assert.equal(next.statusCode, 200, next.body);
+    const nextSeries = next.json() as RecurringSeries;
+    assert.notEqual(nextSeries.id, once.id);
+    assert.equal(((await owner('GET', `/api/retrospectives/${made!.id}`)).json() as RetrospectiveState).seriesId, nextSeries.id);
+
+    // The first series' link still opens the meeting it made; the new one's has none yet.
+    const old = (await owner('GET', `/api/recurring/${once.id}/current`)).json() as SeriesCurrent;
+    assert.equal(old.meetingId, made!.id);
+    const fresh = (await owner('GET', `/api/recurring/${nextSeries.id}/current`)).json() as SeriesCurrent;
+    assert.equal(fresh.meetingId, null);
+    assert.equal(fresh.nextAt, later.toISOString());
+
+    // The job makes the new one, with the same settings, once.
+    await runRecurringMeetings(new Date(later.getTime() - HOUR_MS));
+    await runRecurringMeetings(new Date(later.getTime() - HOUR_MS));
+    const again = await meetingsOf('retrospectives', nextSeries.id);
+    assert.equal(again.length, 1);
+    const state = (await owner('GET', `/api/retrospectives/${again[0]!.id}`)).json() as RetrospectiveState;
+    assert.equal(state.columns[0]?.key, 'keep-doing');
+    assert.equal(state.votesPerPerson, 5);
+    assert.equal((await meetingsOf('retrospectives', once.id)).length, 1, 'the first series keeps its meeting');
+  });
+
+  test('two requests at once schedule one series', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = (await owner('POST', '/api/retrospectives', { name: 'Sprint 2' })).json().id as string;
+    const body = {
+      kind: 'retrospective',
+      meetingId: id,
+      name: 'Retro',
+      startsAt: startsAt.toISOString(),
+      timeZone: 'UTC',
+      repeatWeeks: 1,
+    };
+    const codes = (await Promise.all([schedule(owner, body), schedule(owner, body)])).map((r) => r.statusCode);
+    assert.deepEqual(codes.sort(), [200, 409]);
+    const rows = await db.execute<{ count: number }>(
+      sql`select count(*)::int as count from recurring_meetings where scheduled_from = ${id}`,
+    );
+    assert.equal(rows[0]!.count, 1);
+  });
+
   test('refuses a time in the past, an unknown time zone and a repeat of more than 4 weeks', async () => {
     const { owner } = await organisationWithMember(selfHosted);
     const id = (await owner('POST', '/api/retrospectives', { name: 'Sprint 1' })).json().id as string;

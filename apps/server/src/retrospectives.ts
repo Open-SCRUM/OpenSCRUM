@@ -84,6 +84,7 @@ import { actionItemPayload, emit, meetingPayload } from './webhooks.ts';
 import {
   members,
   organisations,
+  recurringMeetings,
   retrospectiveActions,
   retrospectiveCards,
   retrospectiveGroups,
@@ -156,6 +157,26 @@ export async function insertRetrospective(
     .onConflictDoNothing()
     .returning({ id: retrospectives.id });
   return retrospective?.id;
+}
+
+/**
+ * The series a retrospective or health check shows at its end: the one
+ * scheduled from it, or else the series that created it while that has
+ * meetings still to come. Null when there is neither, as after a series that
+ * happened once: then the next one can be scheduled from it.
+ */
+export async function seriesShownFor(meeting: { id: string; seriesId: string | null }) {
+  const [scheduled] = await db
+    .select({ id: recurringMeetings.id })
+    .from(recurringMeetings)
+    .where(eq(recurringMeetings.scheduledFrom, meeting.id));
+  if (scheduled) return scheduled.id;
+  if (!meeting.seriesId) return null;
+  const [own] = await db
+    .select({ id: recurringMeetings.id })
+    .from(recurringMeetings)
+    .where(and(eq(recurringMeetings.id, meeting.seriesId), isNotNull(recurringMeetings.nextAt)));
+  return own?.id ?? null;
 }
 
 /** What the summary of a retrospective is made from. No card has an author. */
@@ -579,7 +600,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           : null,
         icebreaker: retrospective.icebreaker,
         // The series is the members' to see and change.
-        seriesId: guest ? null : retrospective.seriesId,
+        seriesId: guest ? null : await seriesShownFor(retrospective),
         ...(await meetingActions('retrospective', retrospective, guest)),
         ...(await guestStateOf(
           'retrospective',

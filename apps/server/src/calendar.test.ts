@@ -177,4 +177,11 @@ describe('the calendar links', () => {
     assert.equal(url.searchParams.get('enddt'), '2026-12-03T11:00:00.000Z');
     assert.equal(url.searchParams.get('body'), repeating.link);
   });
+
+  test('give Outlook spaces as %20, which it reads, not as +, which it shows', () => {
+    const link = outlookLink({ ...repeating, title: 'Team retro + review' });
+    assert.ok(link.includes('subject=Team%20retro%20%2B%20review'), link);
+    assert.equal(link.includes('+'), false);
+    assert.ok(outlookLink(repeating).includes('subject=Team%20retro'));
+  });
 });

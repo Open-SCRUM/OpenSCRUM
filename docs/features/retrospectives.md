@@ -133,7 +133,7 @@ Once a retrospective reaches **Discuss**, **Schedule the next one** at the botto
 
 The day before each date, OpenSCRUM creates the retrospective, so that people can open it and add to it ahead. It has the same team, board (the columns, including custom ones), votes each, hosting and icebreaker setting as the one it was scheduled from. Whoever scheduled it hosts it, while they are still in the organisation. It starts with **no guest link**, however the earlier one was set: turn one on when you need it. It is a live retrospective, even when the earlier one was [async](#async-sessions). A repeating one stays at the same time of day in the time zone it was scheduled in, when the clocks change.
 
-A scheduled series is shown in place of the form, and under **Scheduled** at the top of the **Retrospectives** page, with its next date and how it repeats.
+A scheduled series is shown in place of the form, and under **Scheduled** at the top of the **Retrospectives** page, with its next date and how it repeats. A retrospective made by a series that does not repeat offers **Schedule the next one** in its turn, and the first series' link still opens the retrospective it made.
 
 - **Download invite (.ics)** saves a calendar invite for Apple Calendar, Outlook and any other calendar that opens `.ics` files. A repeating series is one repeating event.
 - **Add to Google Calendar** and **Add to Outlook** open the calendar with the meeting filled in. Outlook's link adds the first date only; to add them all, open the invite file in Outlook.

@@ -1,5 +1,5 @@
 {
-  "id": "9e7e2b9b-1513-4a5e-ae99-0e516bd2707d",
+  "id": "b6f34b2d-20c5-41c9-8c5b-84af4767da21",
   "prevId": "7904b797-0bfa-45ce-ab91-a007dd2a24f5",
   "version": "7",
   "dialect": "postgresql",
@@ -3558,6 +3558,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "scheduled_from": {
+          "name": "scheduled_from",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3578,6 +3584,21 @@
             }
           ],
           "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "recurring_meetings_scheduled_from_unique": {
+          "name": "recurring_meetings_scheduled_from_unique",
+          "columns": [
+            {
+              "expression": "scheduled_from",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}

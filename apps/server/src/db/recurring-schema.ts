@@ -1,4 +1,4 @@
-import { check, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import type { RecurringKind, RetroColumn } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
@@ -23,8 +23,8 @@ export type RecurringSettings =
 /**
  * A scheduled meeting that may repeat: a retrospective or health check that a
  * job creates the day before each date (see recurring-meetings.ts), with the
- * same team and settings. A meeting created from it, and the one it was
- * scheduled from, point back at it (`series_id`).
+ * same team and settings. A meeting it created points back at it
+ * (`series_id`); the meeting it was scheduled from is `scheduled_from`.
  */
 export const recurringMeetings = pgTable(
   'recurring_meetings',
@@ -50,10 +50,17 @@ export const recurringMeetings = pgTable(
     pausedAt: timestamp('paused_at', { withTimezone: true }),
     /** Who scheduled it, and so facilitates the meetings. Cleared when their account goes. */
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    /**
+     * The retrospective or health check it was scheduled from (of its `kind`).
+     * Not a foreign key, as it is one of two tables; one series per meeting.
+     * That meeting keeps its own `series_id`, the series that created it, if any.
+     */
+    scheduledFrom: uuid('scheduled_from'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     index('recurring_meetings_organization_id_idx').on(table.organizationId),
+    uniqueIndex('recurring_meetings_scheduled_from_unique').on(table.scheduledFrom),
     index('recurring_meetings_next_at_idx').on(table.nextAt),
     check('recurring_meetings_repeat_weeks', sql`${table.repeatWeeks} between 1 and 4`),
   ],

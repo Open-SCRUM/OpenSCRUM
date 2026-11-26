@@ -75,7 +75,7 @@ import {
   members,
   users,
 } from './db/schema.ts';
-import { escapeMarkdown } from './retrospectives.ts';
+import { escapeMarkdown, seriesShownFor } from './retrospectives.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
@@ -475,7 +475,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       currentAreaId: healthCheck.currentAreaId,
       actions: await actionsOf(healthCheck.id),
       // The series is the members' to see and change.
-      seriesId: guest ? null : healthCheck.seriesId,
+      seriesId: guest ? null : await seriesShownFor(healthCheck),
       ...(await meetingActions('health-check', healthCheck, guest)),
       sendTo: guest ? [] : await actionTargets(organizationId, healthCheck.teamId),
       ...(await guestStateOf(
