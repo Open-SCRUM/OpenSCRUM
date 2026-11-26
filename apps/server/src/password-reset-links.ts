@@ -36,7 +36,7 @@ export async function createResetLink(auth: Auth, userId: string) {
   const token = randomBytes(32).toString('base64url');
   const expiresAt = new Date(Date.now() + RESET_LINK_LIFETIME_MS);
   await internalAdapter.createVerificationValue({ identifier: `${PREFIX}${token}`, value: userId, expiresAt });
-  return { url: `${config.PUBLIC_URL}/reset-password?token=${token}`, expiresAt };
+  return { url: `${config.PUBLIC_URL.replace(/\/$/, '')}/reset-password?token=${token}`, expiresAt };
 }
 
 /** The account with this address, whatever its case, or undefined. */
