@@ -170,7 +170,7 @@ export type ActionDestination = {
 };
 
 export const actionDestinationSchema = z.object({
-  projectId: z.string().trim().min(1).max(100),
+  projectId: z.string().trim().min(1).max(200),
   projectName: z.string().trim().min(1).max(200),
   issueTypeId: z.string().trim().min(1).max(100).optional(),
   issueTypeName: z.string().trim().min(1).max(200).optional(),

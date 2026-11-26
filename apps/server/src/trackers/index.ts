@@ -39,7 +39,7 @@ import {
   normaliseJiraSite,
 } from './jira.ts';
 import { githubTracker } from './github.ts';
-import { githubInstallations, githubSignInUrl, installationToken } from './github-app.ts';
+import { githubInstallations, githubInstallUrl, githubSignInUrl, installationToken } from './github-app.ts';
 import { linearTracker } from './linear.ts';
 import {
   authorizeUrl,
@@ -334,6 +334,8 @@ type PendingConsent = {
   write?: boolean;
   /** GitHub only: the installation GitHub said was just made, while the admin is sent to sign in to the app. */
   installationId?: string;
+  /** GitHub only: the admin was sent to install the app, so is not sent there again. */
+  installing?: boolean;
 };
 
 /**
@@ -652,6 +654,20 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     return { url: authorizeUrl(provider, state, pending.write) };
   });
 
+  // GitHub only: starts installing the app on an account, such as another
+  // organisation, rather than signing in to connect where it is installed.
+  app.post('/api/trackers/github/install', async (request) => {
+    requireAdmin(request);
+    oauthApp('github');
+    const pending: PendingConsent = {
+      organizationId: request.org!.organizationId,
+      userId: request.org!.user.id,
+      provider: 'github',
+      installing: true,
+    };
+    return { url: githubInstallUrl(await remember('tracker-oauth', pending)) };
+  });
+
   // Where the tracker sends the admin back to. Saves the connection, or says
   // what is left to do, and returns them to Settings with how it went.
   app.get<{
@@ -673,6 +689,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     // The state is used up whatever happens, so a link cannot be replayed.
     const pending = await recall<PendingConsent>('tracker-oauth', request.query.state);
     const { organizationId, user } = request.org!;
+    // GitHub may send someone back from installing the app without the state.
+    // Nothing is connected without it, but they are told that the app is
+    // installed, and that connecting again (which signs in) connects it.
+    if (provider === 'github' && !pending && request.query.installation_id && request.query.setup_action !== 'request') {
+      return back('github_installed');
+    }
     if (
       !pending ||
       pending.provider !== provider ||
@@ -703,7 +725,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         const sites = wanted ? owned.filter((site) => site.id === wanted) : owned;
         if (sites.length === 0) {
           if (wanted ? refused.includes(wanted) : refused.length > 0) return back('not_github_owner');
-          return back(wanted ? 'failed' : 'no_site');
+          if (wanted) return back('failed');
+          // Signed in, and the app is on no account of theirs yet: install it
+          // next, once. Coming back from installing never sends them again.
+          if (pending.installing) return back('no_site');
+          const installing = await remember('tracker-oauth', { ...pending, installing: true } satisfies PendingConsent);
+          return reply.redirect(githubInstallUrl(installing));
         }
         if (sites.length === 1) {
           await connectGitHub({ organizationId, userId: user.id, installation: sites[0]! });

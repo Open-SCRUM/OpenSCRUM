@@ -235,12 +235,12 @@ By default an owner or admin connects GitHub by pasting a fine-grained personal 
 
 1. On GitHub, open **Settings**, then **Developer settings**, **GitHub Apps**, and choose **New GitHub App**. For an organisation's own app, do this in the organisation's settings instead.
 2. Enter a name. The **Homepage URL** can be your `PUBLIC_URL`.
-3. Enter `PUBLIC_URL/api/trackers/github/oauth/callback` as the **Callback URL**, for example `https://scrum.example.com/api/trackers/github/oauth/callback`. Tick **Request user authorization (OAuth) during installation** and **Redirect on update**. GitHub then uses the callback URL as the setup URL too.
+3. Enter `PUBLIC_URL/api/trackers/github/oauth/callback` as the **Callback URL**, for example `https://scrum.example.com/api/trackers/github/oauth/callback`, and tick **Request user authorization (OAuth) during installation**. GitHub then sends people to the callback URL after they install the app, and the **Setup URL** field is not used.
 4. Under **Webhook**, untick **Active**: OpenSCRUM does not use webhooks.
 5. Under **Permissions**, give the app:
    - **Repository permissions**: **Issues**, read and write. **Metadata**, read-only, is added for you.
    - **Organization permissions**: **Members**, read-only. OpenSCRUM uses it while someone connects, to check that they are an owner of the organisation the app is installed on: the connection reaches every repository the app was given there, so a member or an outside collaborator who can see the installation may not connect it. Without this permission nobody can connect an organisation's installation, only one on their own account.
-   - **Organization permissions**: **Projects**, read and write. This is only needed to send estimates to a project's number field and to read project statuses for stand-ups; without it, estimates go to labels.
+   - **Organization permissions**: **Projects**, read and write. This is only needed to send estimates to a project's number field and to read project statuses for stand-ups; without it, estimates go to labels. GitHub does not let an app reach projects owned by a personal account, so an installation on one sends estimates to labels.
 6. Under **Where can this GitHub App be installed?**, choose **Any account** if organisations other than your own will connect.
 7. Create the app. On its page, copy the **App ID** into `GITHUB_APP_ID` and the **Client ID** into `GITHUB_CLIENT_ID`. Generate a client secret for `GITHUB_CLIENT_SECRET`, and a private key: put the whole of the `.pem` file GitHub downloads into `GITHUB_APP_PRIVATE_KEY`. In an environment file, write its line breaks as `\n`, or paste it on the **Instance settings** page instead.
 8. Set `GITHUB_APP_SLUG` to the app's name as it appears in its public address, `https://github.com/apps/<slug>`.

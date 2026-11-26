@@ -314,10 +314,16 @@ function OAuthOutcomeMessage({
 }) {
   const { t } = useTranslation('settings');
   const name = trackerNames[provider];
-  if (outcome === 'connected') {
+  // What went well, or is under way, rather than wrong.
+  const news: Partial<Record<TrackerOAuthOutcome, string>> = {
+    connected: t('trackers.outcome.connected', { name }),
+    install_requested: t('trackers.outcome.installRequested'),
+    github_installed: t('trackers.outcome.githubInstalled'),
+  };
+  if (news[outcome]) {
     return (
       <Alert>
-        <AlertDescription>{t('trackers.outcome.connected', { name })}</AlertDescription>
+        <AlertDescription>{news[outcome]}</AlertDescription>
       </Alert>
     );
   }
@@ -325,7 +331,6 @@ function OAuthOutcomeMessage({
     cancelled: t('trackers.outcome.cancelled', { name }),
     not_admin: t('trackers.outcome.notAdmin', { name }),
     no_site: provider === 'github' ? t('trackers.outcome.noInstallation') : t('trackers.outcome.noSite'),
-    install_requested: t('trackers.outcome.installRequested'),
     not_github_owner: t('trackers.outcome.notGitHubOwner'),
   };
   return <ErrorMessage>{reasons[outcome] ?? t('trackers.outcome.failed', { name })}</ErrorMessage>;
@@ -361,6 +366,13 @@ function ConnectForm({
   return (
     <div className="space-y-4">
       {withOAuth && <ConnectWithOAuth provider={provider} />}
+      {/* Connecting signs in where the app is installed; installing it on another account is its own step. */}
+      {withOAuth && provider === 'github' && (
+        <>
+          <p className="text-sm text-muted-foreground">{t('trackers.githubConnectNote')}</p>
+          <ConnectWithOAuth provider="github" install label={t('trackers.githubInstallElsewhere')} />
+        </>
+      )}
       {withOAuth && <p className="text-sm text-muted-foreground">{t('trackers.pasteInstead')}</p>}
       <Form
         submitLabel={t('trackers.connect', { name: trackerNames[provider] })}
@@ -483,11 +495,14 @@ function ConnectForm({
 function ConnectWithOAuth({
   provider,
   write = false,
+  install = false,
   label,
 }: {
   provider: TrackerProvider;
   /** Also ask for the access to change issues, so that estimates can be sent. */
   write?: boolean;
+  /** GitHub only: install the app on an account first, rather than sign in to connect where it is. */
+  install?: boolean;
   label?: string;
 }) {
   const { t } = useTranslation('settings');
@@ -498,12 +513,15 @@ function ConnectWithOAuth({
     <div className="space-y-2">
       <Button
         type="button"
+        variant={install ? 'outline' : 'default'}
         disabled={pending}
         onClick={async () => {
           setPending(true);
           setError(undefined);
           try {
-            const { url } = await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });
+            const { url } = install
+              ? await api<{ url: string }>('POST', '/api/trackers/github/install')
+              : await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });
             window.location.assign(url);
           } catch (failure) {
             setError((failure as Error).message);

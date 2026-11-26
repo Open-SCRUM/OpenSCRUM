@@ -483,7 +483,9 @@ export type TrackerOAuthOutcome =
   /** GitHub only: someone who cannot install apps asked their organisation's owners to, who have not yet. */
   | 'install_requested'
   /** GitHub only: the app is installed where they can see it, but on an account they are not an owner of. */
-  | 'not_github_owner';
+  | 'not_github_owner'
+  /** GitHub only: back from installing the app without what ties it to this sign-in, so connect again to finish. */
+  | 'github_installed';
 
 export const chooseJiraSiteSchema = z.object({
   /** Which pending sign-in this is for, as the callback handed it back. */
@@ -592,7 +594,7 @@ export type StorySync = {
  */
 export const createInTrackerSchema = z.object({
   provider: z.enum(TRACKERS),
-  projectId: z.string().trim().min(1).max(100).optional(),
+  projectId: z.string().trim().min(1).max(200).optional(),
   issueTypeId: z.string().trim().min(1).max(100).optional(),
 });
 

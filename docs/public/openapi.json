@@ -922,7 +922,7 @@
                   "projectId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 200
                   },
                   "issueTypeId": {
                     "type": "string",
@@ -2835,7 +2835,7 @@
                   "projectId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 200
                   },
                   "issueTypeId": {
                     "type": "string",
@@ -2924,7 +2924,7 @@
                   "projectId": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 100
+                    "maxLength": 200
                   },
                   "issueTypeId": {
                     "type": "string",

@@ -757,8 +757,19 @@ export function githubTracker({
           } | null;
         };
         const fields: GitHubEstimateField[] = [];
-        for (const login of await owners()) {
-          const { repositoryOwner } = await octokit.graphql<Owner>(projectFieldsQuery, { login });
+        const accounts = await owners();
+        let refused: unknown;
+        for (const login of accounts) {
+          let repositoryOwner: Owner['repositoryOwner'];
+          try {
+            ({ repositoryOwner } = await octokit.graphql<Owner>(projectFieldsQuery, { login }));
+          } catch (error) {
+            // GitHub does not let an app or a fine-grained token reach a
+            // personal account's projects; the others can still be listed.
+            if (!isGraphqlFailure(error) || !error.errors.some((each) => each.type === 'FORBIDDEN')) throw error;
+            refused = error;
+            continue;
+          }
           for (const project of repositoryOwner?.projectsV2?.nodes ?? []) {
             if (!project || project.closed) continue;
             for (const field of project.fields.nodes) {
@@ -768,6 +779,8 @@ export function githubTracker({
             }
           }
         }
+        // Not one account's projects could be read: that is worth saying.
+        if (refused && fields.length === 0) throw refused;
         return fields.sort((a, b) => a.projectTitle.localeCompare(b.projectTitle) || a.fieldName.localeCompare(b.fieldName));
       }, {
         forbidden: `GitHub does not let this connection read projects. Give ${grantee} read and write access to projects.`,

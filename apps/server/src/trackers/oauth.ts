@@ -9,7 +9,7 @@ import {
 } from 'jira.js/core';
 import { config } from '../config.ts';
 import { trackerApp } from '../instance-settings.ts';
-import { githubInstallUrl, revokeInstallationToken } from './github-app.ts';
+import { githubSignInUrl, revokeInstallationToken } from './github-app.ts';
 import { TrackerError } from './tracker.ts';
 
 /**
@@ -109,8 +109,9 @@ async function linearTokens(params: Record<string, string>): Promise<OAuthTokens
 
 /** The address to send someone to, to agree to OpenSCRUM reading their tracker (and, with `write`, changing issues). */
 export function authorizeUrl(provider: TrackerProvider, state: string, write = false): string {
-  // GitHub: installing the app, which is where an account and its repositories are chosen.
-  if (provider === 'github') return githubInstallUrl(state);
+  // GitHub: signing in to the app, which shows the installations the admin
+  // owns. Where it is installed on none, the callback sends them to install it.
+  if (provider === 'github') return githubSignInUrl(state);
   const { clientId } = trackerOAuthApp(provider)!;
   const redirectUri = trackerRedirectUri(provider);
   if (provider === 'jira') {

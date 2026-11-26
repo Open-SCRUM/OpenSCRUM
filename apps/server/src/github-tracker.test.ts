@@ -460,10 +460,26 @@ const keys = (issues: { key: string }[]) => issues.map((issue) => issue.key);
 
 /** Starts installing the app and returns the state GitHub is handed. */
 async function startInstalling(call: Visitor) {
+  const response = await call('POST', '/api/trackers/github/install');
+  assert.equal(response.statusCode, 200, response.body);
+  return installState(response.json().url as string);
+}
+
+/** The state GitHub's install page is handed, from the address an admin is sent to. */
+function installState(address: string) {
+  const url = new URL(address);
+  assert.equal(url.origin + url.pathname, 'https://github.com/apps/openscrum-test/installations/new');
+  return url.searchParams.get('state')!;
+}
+
+/** Starts Connect with GitHub, which signs in to the app, and returns the state GitHub is handed. */
+async function startConnecting(call: Visitor) {
   const response = await call('POST', '/api/trackers/github/oauth');
   assert.equal(response.statusCode, 200, response.body);
   const url = new URL(response.json().url as string);
-  assert.equal(url.origin + url.pathname, 'https://github.com/apps/openscrum-test/installations/new');
+  assert.equal(url.origin + url.pathname, 'https://github.com/login/oauth/authorize');
+  assert.equal(url.searchParams.get('client_id'), 'Iv1.openscrum');
+  assert.equal(url.searchParams.get('redirect_uri'), `${config.PUBLIC_URL}/api/trackers/github/oauth/callback`);
   return url.searchParams.get('state')!;
 }
 
@@ -569,11 +585,60 @@ describe('connecting GitHub through the GitHub App', () => {
     const state = await startInstalling(owner);
     const forged = await comeBack(owner, { code: 'github-code', installation_id: '31337', setup_action: 'install', state });
     assert.equal(outcome(forged).get('tracker'), 'failed');
+    // A state used up connects nothing either; the person is only told the app is there.
     const again = await comeBack(owner, { code: 'github-code', installation_id: String(ACME), state });
-    assert.equal(outcome(again).get('tracker'), 'failed');
+    assert.equal(outcome(again).get('tracker'), 'github_installed');
+    const replayed = await comeBack(owner, { code: 'github-code', state });
+    assert.equal(outcome(replayed).get('tracker'), 'failed');
     const wrongCode = await comeBack(owner, { code: 'forged', state: await startInstalling(owner) });
     assert.equal(outcome(wrongCode).get('tracker'), 'failed');
     assert.deepEqual((await owner('GET', '/api/trackers')).json(), []);
+  });
+
+  test('where the app is already installed, connecting signs in and connects it, again after disconnecting', async () => {
+    pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    for (let round = 1; round <= 2; round++) {
+      // Straight back to Settings, connected: not on to GitHub's install page.
+      const back = await comeBack(owner, { code: 'github-code', state: await startConnecting(owner) });
+      assert.equal(new URL(String(back.headers.location), config.PUBLIC_URL).pathname, '/settings');
+      assert.equal(outcome(back).get('tracker'), 'connected', `round ${round}`);
+      assert.equal((await stored()).installation_id, String(ACME));
+      // Disconnecting leaves the app installed on GitHub.
+      assert.equal((await owner('DELETE', '/api/trackers/github')).statusCode, 204);
+    }
+  });
+
+  test('where it is installed on no account of theirs, connecting goes on to install it, and only once', async () => {
+    const { settings } = pretendGitHub();
+    const { owner } = await organisationWithMember(selfHosted);
+    settings.userInstallations = [];
+    const signedIn = await comeBack(owner, { code: 'github-code', state: await startConnecting(owner) });
+    assert.equal(signedIn.statusCode, 302);
+    const state = installState(String(signedIn.headers.location));
+
+    // They install it on acme, and GitHub sends them back.
+    settings.userInstallations = [ACME];
+    const installed = await comeBack(owner, { code: 'github-code', installation_id: String(ACME), setup_action: 'install', state });
+    assert.equal(outcome(installed).get('tracker'), 'connected');
+    assert.deepEqual((await owner('GET', '/api/trackers')).json(), [{ provider: 'github', label: 'acme' }]);
+
+    // Back from installing with still none of theirs: they are told so, not sent round again.
+    await owner('DELETE', '/api/trackers/github');
+    settings.userInstallations = [];
+    const again = await comeBack(owner, { code: 'github-code', state: await startConnecting(owner) });
+    const nothing = await comeBack(owner, { code: 'github-code', state: installState(String(again.headers.location)) });
+    assert.equal(outcome(nothing).get('tracker'), 'no_site');
+    assert.equal((await owner('POST', '/api/trackers/github/install')).statusCode, 200);
+  });
+
+  test('back from installing without the state, the person is told to connect again, and nothing is connected', async () => {
+    pretendGitHub();
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const back = await comeBack(owner, { code: 'github-code', installation_id: String(ACME), setup_action: 'install' });
+    assert.equal(outcome(back).get('tracker'), 'github_installed');
+    assert.deepEqual((await owner('GET', '/api/trackers')).json(), []);
+    assert.equal((await member('POST', '/api/trackers/github/install')).statusCode, 403);
   });
 
   test('a request to install, or turning it down, is said so', async () => {

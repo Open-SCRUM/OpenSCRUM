@@ -83,13 +83,15 @@ OpenSCRUM works with GitHub Issues on github.com. A "project" here is a **reposi
 
 #### Connect with GitHub (the GitHub App) {#connect-with-github}
 
-Where the person who runs OpenSCRUM has [registered a GitHub App](/self-hosting/configuration#connect-with-github), the **GitHub** box has a **Connect with GitHub** button.
+Where the person who runs OpenSCRUM has [registered a GitHub App](/self-hosting/configuration#connect-with-github), the **GitHub** box has a **Connect with GitHub** button, and **Install the app on another account**.
 
-1. Choose **Connect with GitHub**. GitHub asks where to install the app: your organisation, or your own account. Choose it, and choose **All repositories** or only the ones OpenSCRUM should see. You can change that later in GitHub, and OpenSCRUM sees the change straight away.
-2. Install it, and GitHub asks you to authorise the app. That is how OpenSCRUM checks that you own the account the app is installed on: for an organisation, that you are one of its owners; otherwise, that it is your own account.
-3. You come back to **Settings**, and the box shows **Connected** and the account's name.
+1. Choose **Connect with GitHub**. GitHub asks you to sign in to the app, if you have not before, and authorise it. That is how OpenSCRUM checks that you own the account the app is installed on: for an organisation, that you are one of its owners; otherwise, that it is your own account.
+2. If the app is already installed on an account you own, you come back to **Settings** connected to it: the box shows **Connected** and the account's name. If you own more than one, you choose which to connect.
+3. If it is installed on none of yours yet, GitHub asks where to install it: your organisation, or your own account. Choose it, and choose **All repositories** or only the ones OpenSCRUM should see. You can change that later in GitHub, and OpenSCRUM sees the change straight away. Install it, and you come back connected.
 
-Only an owner can connect, because the connection reaches every repository the app was given on that account, including ones you might not see yourself. A member of the organisation, or an outside collaborator on one of its repositories, can see the installation but connects nothing: **Settings** says to ask an owner. If you own more than one account the app is installed on, you choose which one to connect; accounts you do not own are not offered. If you are not allowed to install apps on the organisation, GitHub asks its owners to approve it instead, and **Settings** says so: connect again once they have.
+To install the app on an organisation that does not have it, while it is already on another of yours, choose **Install the app on another account** instead, which goes straight to GitHub's install page. Disconnecting leaves the app installed, so **Connect with GitHub** connects it again with nothing to install. If GitHub sends you back from installing without what ties it to your sign-in, **Settings** says the app is installed: choose **Connect with GitHub** to finish.
+
+Only an owner can connect, because the connection reaches every repository the app was given on that account, including ones you might not see yourself. A member of the organisation, or an outside collaborator on one of its repositories, can see the installation but connects nothing: **Settings** says to ask an owner, and an owner can then choose **Connect with GitHub** themselves. Accounts you do not own are not offered. If you are not allowed to install apps on the organisation, GitHub asks its owners to approve it instead, and **Settings** says so: once they have, choose **Connect with GitHub** again, or have an owner do it.
 
 What the connection can do is what the app was given when it was registered: read and write issues, read and write the organisation's projects, and read its members (for the owner check above). So there is no separate step to give it write access for [sending estimates](#sending-agreed-estimates). OpenSCRUM makes a new access token for the installation, from the app's own key, before the last one runs out. Disconnecting revokes the current token. To remove the app itself, uninstall it on GitHub, under the account's **Settings**, **Applications**, **Installed GitHub Apps**.
 
@@ -99,7 +101,7 @@ Without the app, or if you prefer, connect with a fine-grained personal access t
 
 1. In GitHub, go to **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, and choose **Generate new token**.
 2. Choose the **Resource owner**: your organisation, or yourself. Under **Repository access**, choose the repositories to import from.
-3. Under **Permissions**, give **Issues** read and write (read-only is enough to import). To send estimates to a [project's number field](#github-estimates), also give **Projects** read and write: an organisation permission for an organisation's projects, an account permission for your own.
+3. Under **Permissions**, give **Issues** read and write (read-only is enough to import). To send estimates to a [project's number field](#github-estimates), also give the organisation permission **Projects**, read and write. GitHub does not let a fine-grained token, or the GitHub App, reach projects owned by a personal account, so for those, estimates go to labels.
 4. In OpenSCRUM, in the **GitHub** box, paste it into **Personal access token** and choose **Connect GitHub**. The box then shows the token's GitHub user.
 
 A classic token works too, but it reaches every repository its user can see.
@@ -232,7 +234,7 @@ Values the tracker would refuse are not sent. The story shows why instead, and k
 GitHub issues have no estimate of their own, so an owner or admin chooses where it goes, under **Where estimates go in GitHub** in the **GitHub** box (shown once sending is on):
 
 - **An "estimate: N" label on the issue**, as at first. The issue gets a label such as `estimate: 5`, in place of any `estimate:` label it had. The label is made in the repository the first time a value needs it. These labels belong to the estimate: they are not shown among a story's labels, and editing the labels never removes them.
-- **A project and its number field**, such as **Roadmap: Points**. OpenSCRUM lists the number fields of the open projects (Projects) of the accounts that own the connected repositories. The estimate is written to that field, and the issue is added to the project if it is not in it yet. This needs the connection to have read and write access to projects.
+- **A project and its number field**, such as **Roadmap: Points**. OpenSCRUM lists the number fields of the open projects (Projects) of the accounts that own the connected repositories. The estimate is written to that field, and the issue is added to the project if it is not in it yet. This needs the connection to have read and write access to projects, and only an organisation's projects can be used: GitHub does not let the app or a fine-grained token reach a personal account's.
 
 ### Seeing what was sent
 

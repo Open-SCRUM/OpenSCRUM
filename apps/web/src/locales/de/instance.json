@@ -66,8 +66,8 @@
     "testSent": "An {{address}} gesendet. Prüfen Sie, ob sie angekommen ist."
   },
   "github": {
-    "callbackUrl": "Callback-URL und Setup-URL",
-    "callbackHint": "Geben Sie GitHub diese Adresse für beide an. Aktivieren Sie „Request user authorization (OAuth) during installation“ und „Redirect on update“.",
+    "callbackUrl": "Callback-URL",
+    "callbackHint": "Geben Sie GitHub diese Adresse als Callback-URL an und aktivieren Sie „Request user authorization (OAuth) during installation“. GitHub schickt Personen dann nach der Installation hierher zurück, daher gibt es keine Setup-URL einzutragen.",
     "appId": "App-ID",
     "slug": "Name in der Adresse der App",
     "slugHint": "Der Teil nach github.com/apps/ auf der öffentlichen Seite der App, zum Beispiel openscrum.",
