@@ -6,6 +6,10 @@ Webhooks belong to an organisation, and only **owners and admins** can see and m
 
 The people who run the server have webhooks of their own, which hear when organisations are created and people sign up. See [Instance webhooks](#instance-webhooks).
 
+::: tip Posting in Slack or Microsoft Teams
+A webhook's message is OpenSCRUM's own JSON, which Slack and Teams cannot read as it is. To have a team's meetings announced in a channel, connect it under the team's settings instead: see [Slack and Microsoft Teams](./chat-notifications). Those messages go through the same queue and retries as webhooks.
+:::
+
 ## Adding a webhook
 
 1. Open **Settings** and find **Webhooks**.

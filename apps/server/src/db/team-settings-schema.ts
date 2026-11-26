@@ -1,5 +1,15 @@
 import type { ActionDestination } from '@openscrum/shared';
-import { index, integer, jsonb, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { organisations } from './auth-schema.ts';
 import { teams } from './team-schema.ts';
 
@@ -31,4 +41,59 @@ export const teamSettings = pgTable(
     jiraDestination: jsonb('jira_destination').$type<ActionDestination>(),
   },
   (table) => [index('team_settings_organization_id_idx').on(table.organizationId)],
+);
+
+/**
+ * The Slack or Microsoft Teams channel a team's meetings are announced in, if
+ * it connected one: one per team, by the channel's incoming-webhook address.
+ * Deleting the team deletes it. Its messages go through the webhook delivery
+ * queue (webhook-schema.ts), and are written in `locale` when they are queued.
+ */
+export const teamChatChannels = pgTable(
+  'team_chat_channels',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    teamId: uuid('team_id')
+      .notNull()
+      .unique()
+      .references(() => teams.id, { onDelete: 'cascade' }),
+    organizationId: uuid('organization_id')
+      .notNull()
+      .references(() => organisations.id, { onDelete: 'cascade' }),
+    /** 'slack' or 'teams'. */
+    provider: text('provider').notNull(),
+    /** The incoming-webhook address, encrypted: whoever has it can post in the channel. */
+    url: text('url').notNull(),
+    /** Enough of the address to recognise it: its host and last characters. */
+    urlHint: text('url_hint').notNull(),
+    /** The language the messages are written in. */
+    locale: text('locale').notNull(),
+    /** Which messages the team wants: a meeting started, an async meeting closing soon, a meeting ended. */
+    notifyStarted: boolean('notify_started').notNull().default(true),
+    notifyClosingSoon: boolean('notify_closing_soon').notNull().default(true),
+    notifyEnded: boolean('notify_ended').notNull().default(true),
+    /** When messages started failing, if the latest one failed. Cleared by the next success. */
+    failingSince: timestamp('failing_since', { withTimezone: true }),
+    /** Why the latest message failed, in words. */
+    lastError: text('last_error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('team_chat_channels_organization_idx').on(table.organizationId)],
+);
+
+/**
+ * The chat messages that are sent once for a meeting, such as an async meeting
+ * closing soon: claiming the row is what lets only one server send it.
+ */
+export const chatAnnouncements = pgTable(
+  'chat_announcements',
+  {
+    /** What was announced, such as `meeting.closing_soon`. */
+    event: text('event').notNull(),
+    /** The meeting it was about. */
+    meetingId: uuid('meeting_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.event, table.meetingId] })],
 );
