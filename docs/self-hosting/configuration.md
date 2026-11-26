@@ -15,7 +15,9 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `AUTH_SECRET` | Yes | — | Random value of at least 32 characters that protects sign-in sessions. |
 | `PUBLIC_URL` | No | `http://localhost:3000` | The address people open in their browser. |
 | `POSTGRES_PASSWORD` | No | `openscrum` | Password for the bundled database. Set before the first start. |
-| `MULTI_TENANT` | No | `false` | Whether anyone may sign up and create their own organisation. |
+| `APP_BIND` | No | `127.0.0.1` | The address [port 3000 is published on](#app-bind). The default lets in only the machine itself. |
+| `TRUSTED_PROXIES` | No | This machine and private networks | The [proxies](#trusted-proxies) whose `X-Forwarded-For` header is believed. |
+| `MULTI_TENANT` | No | `false` | Whether anyone may sign up and create their own organisation. Needs [email](#email). |
 | `REALTIME` | No | `memory` | `postgres` lets you [run more than one instance](./scaling). |
 | `SHUTDOWN_TIMEOUT` | No | `10` | Seconds a stopping instance waits for requests still under way, before [cutting them](#shutdown-timeout). |
 | `RELEASE` | No | `dev` | The commit the app was built from, which [recorded errors](./operator-dashboard#recent-errors) are marked with. Images from the release pipeline set it. |
@@ -45,21 +47,55 @@ With [built-in HTTPS](./installation#https-on-your-own-domain) switched on, this
 
 Only applied when the database is first created. To change it later you must also change the password inside PostgreSQL.
 
+While the password is the default, `openscrum`, the server says so in its log each time it starts. The database is only reachable from the machine itself, but anyone who can read `docker-compose.yml` knows that password.
+
+### `APP_BIND` {#app-bind}
+
+Without the [HTTPS option](./installation#https-on-your-own-domain), `docker-compose.yml` publishes OpenSCRUM on port 3000 over plain HTTP. By default it does so on `127.0.0.1` only, so the app can be opened on the machine itself at `http://localhost:3000`, and from nowhere else. That is also how a [reverse proxy of your own](./installation#using-your-own-reverse-proxy-instead) on the same machine reaches it.
+
+To open port 3000 to other machines deliberately, for example to try OpenSCRUM on a private network, set the address to publish it on:
+
+```ini
+# Every network this machine is on
+APP_BIND=0.0.0.0
+```
+
+or one of the machine's own addresses, to publish it on that network only. Anyone who can reach the port then talks to OpenSCRUM without HTTPS, so passwords and session cookies cross the network unencrypted. For anything beyond a trial, use the HTTPS option or your own proxy instead. With the HTTPS option, port 3000 is not published at all and `APP_BIND` has no effect.
+
+`APP_BIND` is read by Docker Compose, not by the app.
+
+### `TRUSTED_PROXIES` {#trusted-proxies}
+
+OpenSCRUM limits how often one address may try some things, such as sending error reports, and notes the address of each sign-in session. Behind a proxy, every request comes from the proxy, which says in the `X-Forwarded-For` header which address it came from. But any client can send that header too, so OpenSCRUM only believes it from the proxies listed here: addresses and CIDR ranges, separated by commas.
+
+- From anyone not listed, the address that connected counts, and `X-Forwarded-For` is ignored.
+- From a listed proxy, OpenSCRUM reads `X-Forwarded-For` from the right, skips the addresses of listed proxies, and takes the first address that is not one of them. So a chain of proxies works, and an address a client made up at the start of the header is not believed.
+
+The default is the machine itself and the private ranges a Docker Compose network uses: `127.0.0.0/8, ::1, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16`. That covers the built-in Caddy, and a proxy of your own on the same machine or in Docker. If people reach OpenSCRUM directly from a private network, through [`APP_BIND`](#app-bind), they could pass themselves off as another address, so list only your proxy instead, for example:
+
+```ini
+TRUSTED_PROXIES=172.18.0.10
+```
+
+OpenSCRUM refuses to start if an entry is not an address or a CIDR range, and names it.
+
 ### `SHUTDOWN_TIMEOUT` {#shutdown-timeout}
 
 When OpenSCRUM is stopped, as `docker compose up -d` does to upgrade it, it [shuts down gracefully](./upgrading-and-backups#restarts): it finishes the requests already under way, and only cuts one that is still running after this many seconds. Keep it below the `stop_grace_period` of the `app` service in `docker-compose.yml` (30 seconds), after which Docker stops the app regardless.
 
 ### `INSTANCE_ADMIN_EMAILS` {#instance-admin-emails}
 
-The people who may open **Instance settings** are the instance administrators. On a self-hosted install (`MULTI_TENANT=false`) that is the organisation's owners. On the hosted service (`MULTI_TENANT=true`) an organisation's owner has no say over the whole server, so the operator is marked here: for example `INSTANCE_ADMIN_EMAILS=ops@example.com`. Anyone listed here is an instance administrator in either case. Where email is set up, they must have confirmed that address first. Sign up with it before you tell anyone else where the server is.
+The people who may open **Instance settings** are the instance administrators. On a self-hosted install (`MULTI_TENANT=false`) that is the organisation's owners. On the hosted service (`MULTI_TENANT=true`) an organisation's owner has no say over the whole server, so the operator is marked here: for example `INSTANCE_ADMIN_EMAILS=ops@example.com`. Anyone listed here is an instance administrator in either case. Where email is set up, as it must be on the hosted service, they must have confirmed that address first. Sign up with it before you tell anyone else where the server is.
 
 ### `MULTI_TENANT` {#multi-tenant}
 
 - `false` — **Community / self-hosted behaviour.** There is one organisation. The first person to sign up creates it, and everyone else joins by [invitation](/features/accounts-and-organisations#inviting-people).
 - `true` — **Hosted service behaviour.** Anyone can sign up and create their own organisation. Each organisation only sees its own data.
 
+`MULTI_TENANT=true` needs [email](#email) set in the environment (`EMAIL_FROM` and `RESEND_API_KEY` or `SMTP_URL`), and OpenSCRUM refuses to start without it. Without email nobody has to prove they own their address, so anyone could sign up with an address in [`INSTANCE_ADMIN_EMAILS`](#instance-admin-emails) before you do and run the instance. Email saved only [in the app](#setting-things-up-in-the-app) does not count, because the server checks before it starts.
+
 ::: warning
-Only switch `MULTI_TENANT` on if you intend to run a public service, and set up [email](#email) as well, so that everyone who signs up has to prove they own their address.
+Only switch `MULTI_TENANT` on if you intend to run a public service.
 :::
 
 ### Terms, privacy policy and support {#terms-and-support}
@@ -225,6 +261,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `AUTH_SECRET` | Yes | — | As above. |
 | `PUBLIC_URL` | Yes | — | As above. There is no default outside Docker Compose. |
 | `MULTI_TENANT` | No | `false` | As above. |
+| `TRUSTED_PROXIES` | No | This machine and private networks | As above. |
 | `TERMS_URL`, `PRIVACY_URL`, `SUPPORT_EMAIL` | No | — | As above. |
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | As above. |

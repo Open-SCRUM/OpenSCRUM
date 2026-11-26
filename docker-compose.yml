@@ -1,4 +1,5 @@
-# Self-hosting:  docker compose up -d        (app on http://localhost:3000)
+# Self-hosting:  docker compose up -d        (app on http://localhost:3000, from this
+#                                             machine only: see APP_BIND in the docs)
 # Development:   docker compose up -d db     (database only; run the app with pnpm dev)
 # HTTPS:         see docker-compose.https.yml, which adds Caddy in front of the app
 #
@@ -46,6 +47,9 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       MULTI_TENANT: ${MULTI_TENANT:-false}
       INSTANCE_ADMIN_EMAILS: ${INSTANCE_ADMIN_EMAILS:-}
+      # The proxies whose X-Forwarded-For is believed. Empty means this machine
+      # and the private ranges a Compose network uses, where Caddy is.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       SHUTDOWN_TIMEOUT: ${SHUTDOWN_TIMEOUT:-}
       # Optional: links to the service's terms and privacy policy, and a support address.
       TERMS_URL: ${TERMS_URL:-}
@@ -65,8 +69,10 @@ services:
       LINEAR_CLIENT_SECRET: ${LINEAR_CLIENT_SECRET:-}
       JIRA_CLIENT_ID: ${JIRA_CLIENT_ID:-}
       JIRA_CLIENT_SECRET: ${JIRA_CLIENT_SECRET:-}
+    # Plain HTTP, so only this machine can reach it unless APP_BIND says
+    # otherwise. The HTTPS option puts Caddy in front instead.
     ports:
-      - '3000:3000'
+      - '${APP_BIND:-127.0.0.1}:3000:3000'
     depends_on:
       db:
         condition: service_healthy

@@ -123,23 +123,15 @@ function sameOrigin(request: FastifyRequest) {
   return request.headers['sec-fetch-site'] === 'same-origin';
 }
 
-/**
- * The address a report came from, for the rate limit only: it is never stored.
- * Behind a proxy, such as Caddy in the Docker setup, every request comes from
- * the proxy, which adds the address it saw last in X-Forwarded-For.
- */
-function clientAddress(request: FastifyRequest) {
-  const forwarded = [request.headers['x-forwarded-for'] ?? []].flat().join(',');
-  return forwarded.split(',').at(-1)?.trim() || request.ip;
-}
-
 /** Where browsers report their errors. Signed out or in, from this instance's own pages only. */
 export const clientErrorRoutes: FastifyPluginAsync = async (app) => {
   const limiter = new InMemoryRateLimiter(REPORTS_PER_MINUTE);
 
   app.post('/api/client-errors', { bodyLimit: MAX_REPORT_BYTES }, async (request, reply) => {
     if (!sameOrigin(request)) return reply.code(403).send({ error: 'Reports are only taken from this site.' });
-    if (!limiter.allow(clientAddress(request))) {
+    // The address is for the rate limit only: it is never stored. Behind a
+    // proxy in TRUSTED_PROXIES, it is the one the proxy forwarded (see app.ts).
+    if (!limiter.allow(request.ip)) {
       return reply.code(429).send({ error: 'Too many error reports. Try again in a minute.' });
     }
     const parsed = clientReportSchema.safeParse(request.body);

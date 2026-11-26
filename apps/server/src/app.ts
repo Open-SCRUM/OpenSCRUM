@@ -8,7 +8,7 @@ import { accountRoutes } from './account.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
-import { config } from './config.ts';
+import { config, isTrustedProxy } from './config.ts';
 import { db } from './db/client.ts';
 import { clientErrorRoutes, recordServerErrors } from './errors.ts';
 import { members } from './db/schema.ts';
@@ -33,6 +33,7 @@ import { createPostgresRealtime } from './realtime/postgres.ts';
 import { isDraining } from './shutdown.ts';
 import { trackerRoutes } from './trackers/index.ts';
 import { webhookRoutes } from './webhooks.ts';
+import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { instanceWebhookRoutes } from './instance-webhooks.ts';
 
 /** The signed-in user and the organisation they are currently working in. */
@@ -67,7 +68,14 @@ export async function buildApp(
       : createMemoryRealtime(),
   }: { logger?: boolean; realtime?: Realtime } = {},
 ) {
-  const app = Fastify({ logger });
+  // `request.ip` is the client's address: from X-Forwarded-For only when a
+  // proxy in TRUSTED_PROXIES added it (see trusted-proxies.ts).
+  const app = Fastify({ logger, trustProxy: isTrustedProxy });
+  // Better Auth only sees the headers, not who connected, so it is told that
+  // address here, in place of any a client sent (see auth.ts).
+  app.addHook('onRequest', async (request) => {
+    request.raw.headers[CLIENT_ADDRESS_HEADER] = request.ip;
+  });
 
   app.addHook('onClose', () => realtime.close());
   await loadInstanceSettings();

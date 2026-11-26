@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { parseConfig, usesDefaultDatabasePassword } from './config.ts';
+import { DEFAULT_TRUSTED_PROXIES } from './trusted-proxies.ts';
+
+/** The least a server needs, as environment variables. */
+const required = {
+  DATABASE_URL: 'postgres://openscrum:a-password@localhost:5432/openscrum',
+  AUTH_SECRET: 'x'.repeat(32),
+  PUBLIC_URL: 'https://scrum.example.com',
+};
+const email = {
+  EMAIL_FROM: 'OpenSCRUM <noreply@example.com>',
+  SMTP_URL: 'smtps://user:secret@smtp.example.com:465',
+};
+
+describe('configuration', () => {
+  test('a hosted service will not start without email', () => {
+    assert.throws(
+      () => parseConfig({ ...required, MULTI_TENANT: 'true' }),
+      /MULTI_TENANT=true needs email, so that addresses are verified/,
+    );
+    assert.equal(parseConfig({ ...required, MULTI_TENANT: 'true', ...email }).MULTI_TENANT, true);
+    const withResend = { EMAIL_FROM: email.EMAIL_FROM, RESEND_API_KEY: 're_key' };
+    assert.equal(parseConfig({ ...required, MULTI_TENANT: 'true', ...withResend }).MULTI_TENANT, true);
+  });
+
+  test('a self-hosted install starts without email', () => {
+    assert.equal(parseConfig(required).MULTI_TENANT, false);
+    assert.equal(parseConfig({ ...required, MULTI_TENANT: 'false' }).MULTI_TENANT, false);
+  });
+
+  test('TRUSTED_PROXIES defaults to the Compose network, also when Compose passes it empty', () => {
+    assert.equal(parseConfig(required).TRUSTED_PROXIES, DEFAULT_TRUSTED_PROXIES);
+    assert.equal(parseConfig({ ...required, TRUSTED_PROXIES: '' }).TRUSTED_PROXIES, DEFAULT_TRUSTED_PROXIES);
+    assert.equal(parseConfig({ ...required, TRUSTED_PROXIES: '10.0.0.2' }).TRUSTED_PROXIES, '10.0.0.2');
+  });
+
+  test('TRUSTED_PROXIES that are not addresses or ranges are refused, by name', () => {
+    assert.throws(
+      () => parseConfig({ ...required, TRUSTED_PROXIES: '10.0.0.0/8, caddy' }),
+      /TRUSTED_PROXIES takes addresses and CIDR ranges separated by commas, not: caddy\./,
+    );
+  });
+
+  test('the default database password is noticed', () => {
+    assert.equal(usesDefaultDatabasePassword('postgres://openscrum:openscrum@db:5432/openscrum'), true);
+    assert.equal(usesDefaultDatabasePassword('postgres://openscrum:s3cret@db:5432/openscrum'), false);
+    assert.equal(usesDefaultDatabasePassword('postgres://openscrum@db:5432/openscrum'), false);
+    assert.equal(usesDefaultDatabasePassword('not a url'), false);
+  });
+});

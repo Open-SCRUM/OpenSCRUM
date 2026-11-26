@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { eq } from 'drizzle-orm';
 import {
   activeOrganisation,
   createOrganisation,
+  db,
   hosted,
   listMembers,
   organisationWithInvitation,
@@ -13,6 +15,10 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+const { config } = await import('./config.ts');
+const { sessions, users } = await import('./db/schema.ts');
+const { CLIENT_ADDRESS_HEADER } = await import('./trusted-proxies.ts');
 
 /** Everyone in the organisation and their role, e.g. { 'owner@example.com': 'owner' }. */
 const roles = async (call: Visitor) =>
@@ -225,5 +231,40 @@ describe('multi-tenant (hosted)', () => {
       sendsEmail: false,
       signInProviders: [],
     });
+  });
+});
+
+describe('the address a session is from', () => {
+  /**
+   * Signs up, connecting from `remoteAddress` and claiming in the headers to
+   * be elsewhere, and gives the address Better Auth noted for the session.
+   */
+  async function signUpFrom(remoteAddress: string, email: string) {
+    const response = await selfHosted.inject({
+      method: 'POST',
+      url: '/api/auth/sign-up/email',
+      remoteAddress,
+      headers: {
+        origin: config.PUBLIC_URL,
+        'x-forwarded-for': '198.51.100.7',
+        [CLIENT_ADDRESS_HEADER]: '198.51.100.8',
+      },
+      payload: { name: 'Ada', email, password: 'correct horse battery' },
+    });
+    assert.equal(response.statusCode, 200);
+    const [session] = await db
+      .select({ ipAddress: sessions.ipAddress })
+      .from(sessions)
+      .innerJoin(users, eq(users.id, sessions.userId))
+      .where(eq(users.email, email));
+    return session?.ipAddress;
+  }
+
+  test('is the one that connected, when that is not a trusted proxy', async () => {
+    assert.equal(await signUpFrom('203.0.113.20', 'direct@example.com'), '203.0.113.20');
+  });
+
+  test('is the one a trusted proxy forwarded', async () => {
+    assert.equal(await signUpFrom('172.18.0.2', 'proxied@example.com'), '198.51.100.7');
   });
 });

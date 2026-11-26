@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_TRUSTED_PROXIES, parseTrustedProxies } from './trusted-proxies.ts';
 
 /** An optional setting, where an empty value (as Docker Compose passes on) means unset. */
 const optional = <T extends z.ZodType>(type: T) =>
@@ -16,6 +17,14 @@ const schema = z.object({
   AUTH_SECRET: z.string().min(32),
   // The address people open in their browser, e.g. https://scrum.example.com
   PUBLIC_URL: z.url(),
+  // The proxies allowed to say, in X-Forwarded-For, which address a request
+  // came from: addresses and CIDR ranges, separated by commas. From anyone
+  // else the address that connected counts. By default this machine and the
+  // private ranges a Docker Compose network uses. See trusted-proxies.ts.
+  TRUSTED_PROXIES: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().default(DEFAULT_TRUSTED_PROXIES),
+  ),
   // How server instances share who is in a meeting and what changes in it.
   // memory (default): not at all, for a single instance. postgres: through the
   // database, so more than one instance can run. See docs/self-hosting/scaling.md.
@@ -68,28 +77,64 @@ const schema = z.object({
   JIRA_CLIENT_SECRET: optional(z.string()),
 });
 
-export const config = schema
-  .superRefine((value, ctx) => {
-    const providers = [value.RESEND_API_KEY, value.SMTP_URL].filter(Boolean).length;
-    if (providers > 1) {
-      ctx.addIssue({ code: 'custom', message: 'Set RESEND_API_KEY or SMTP_URL, not both.' });
-    }
-    if (providers > 0 && !value.EMAIL_FROM) {
-      ctx.addIssue({ code: 'custom', message: 'Set EMAIL_FROM to send email.' });
-    }
-    if (providers === 0 && value.EMAIL_FROM) {
-      ctx.addIssue({ code: 'custom', message: 'EMAIL_FROM needs RESEND_API_KEY or SMTP_URL.' });
-    }
-    if (Boolean(value.TERMS_URL) !== Boolean(value.PRIVACY_URL)) {
-      ctx.addIssue({ code: 'custom', message: 'Set both TERMS_URL and PRIVACY_URL, or neither.' });
-    }
-    for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA'] as const) {
-      if (Boolean(value[`${provider}_CLIENT_ID`]) !== Boolean(value[`${provider}_CLIENT_SECRET`])) {
+/** Reads the configuration from these environment variables, refusing settings that do not work together. */
+export const parseConfig = (env: Record<string, string | undefined>) =>
+  schema
+    .superRefine((value, ctx) => {
+      const invalidProxies = parseTrustedProxies(value.TRUSTED_PROXIES).invalid;
+      if (invalidProxies.length > 0) {
         ctx.addIssue({
           code: 'custom',
-          message: `Set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET, or neither.`,
+          message: `TRUSTED_PROXIES takes addresses and CIDR ranges separated by commas, not: ${invalidProxies.join(', ')}.`,
         });
       }
-    }
-  })
-  .parse(process.env);
+      const providers = [value.RESEND_API_KEY, value.SMTP_URL].filter(Boolean).length;
+      // Without email no address is verified, so anyone could sign up with an
+      // address in INSTANCE_ADMIN_EMAILS before the operator does and run the
+      // instance. A hosted service has open sign-up, so it must send email.
+      if (value.MULTI_TENANT && providers === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            'MULTI_TENANT=true needs email, so that addresses are verified: set EMAIL_FROM and either RESEND_API_KEY or SMTP_URL.',
+        });
+      }
+      if (providers > 1) {
+        ctx.addIssue({ code: 'custom', message: 'Set RESEND_API_KEY or SMTP_URL, not both.' });
+      }
+      if (providers > 0 && !value.EMAIL_FROM) {
+        ctx.addIssue({ code: 'custom', message: 'Set EMAIL_FROM to send email.' });
+      }
+      if (providers === 0 && value.EMAIL_FROM) {
+        ctx.addIssue({ code: 'custom', message: 'EMAIL_FROM needs RESEND_API_KEY or SMTP_URL.' });
+      }
+      if (Boolean(value.TERMS_URL) !== Boolean(value.PRIVACY_URL)) {
+        ctx.addIssue({ code: 'custom', message: 'Set both TERMS_URL and PRIVACY_URL, or neither.' });
+      }
+      for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA'] as const) {
+        if (Boolean(value[`${provider}_CLIENT_ID`]) !== Boolean(value[`${provider}_CLIENT_SECRET`])) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `Set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET, or neither.`,
+          });
+        }
+      }
+    })
+    .parse(env);
+
+export const config = parseConfig(process.env);
+
+/** Whether this address may say where a request came from (see trusted-proxies.ts). */
+export const isTrustedProxy = parseTrustedProxies(config.TRUSTED_PROXIES).trusts;
+
+/** The database password in docker-compose.yml, which anyone can read there. */
+const DEFAULT_DATABASE_PASSWORD = 'openscrum';
+
+/** Whether the database is reached with the password everyone knows. */
+export function usesDefaultDatabasePassword(databaseUrl: string) {
+  try {
+    return decodeURIComponent(new URL(databaseUrl).password) === DEFAULT_DATABASE_PASSWORD;
+  } catch {
+    return false;
+  }
+}
