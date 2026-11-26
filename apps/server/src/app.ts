@@ -73,8 +73,11 @@ export async function buildApp(
   const app = Fastify({ logger, trustProxy: isTrustedProxy });
   // Better Auth only sees the headers, not who connected, so it is told that
   // address here, in place of any a client sent (see auth.ts).
+  // A WebSocket opened with `injectWS` (in tests) has no connection to ask,
+  // and then the client's own value is dropped rather than believed.
   app.addHook('onRequest', async (request) => {
-    request.raw.headers[CLIENT_ADDRESS_HEADER] = request.ip;
+    if (request.raw.socket) request.raw.headers[CLIENT_ADDRESS_HEADER] = request.ip;
+    else delete request.raw.headers[CLIENT_ADDRESS_HEADER];
   });
 
   app.addHook('onClose', () => realtime.close());
