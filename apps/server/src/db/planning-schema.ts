@@ -188,6 +188,34 @@ export const planningGuests = pgTable(
 );
 
 /**
+ * Someone who watches a session without voting, a member (`userId`) or a
+ * guest (`guestId`): they are not waited for and cannot vote. Everyone else in
+ * the session votes. Kept per session, so that leaving and coming back keeps it.
+ */
+export const planningObservers = pgTable(
+  'planning_observers',
+  {
+    organizationId: organizationId(),
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => planningSessions.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => planningGuests.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    // Nulls are distinct, so each of these only limits one kind of person.
+    unique('planning_observers_session_user_unique').on(table.sessionId, table.userId),
+    unique('planning_observers_session_guest_unique').on(table.sessionId, table.guestId),
+    // Always exactly one of them.
+    check(
+      'planning_observers_one_person',
+      sql`(${table.userId} is null) <> (${table.guestId} is null)`,
+    ),
+  ],
+);
+
+/**
  * One person's vote on a story, by a member (`userId`) or a guest (`guestId`).
  * Voting again replaces it.
  */
