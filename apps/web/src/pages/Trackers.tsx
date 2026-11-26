@@ -654,12 +654,17 @@ function ChooseAzureDevOps({ pending, onConnected }: { pending: string; onConnec
   }, [pending]);
   useEffect(() => {
     if (!organization) return;
+    // An answer for an organisation chosen before this one is not shown.
+    let stale = false;
     setChoices(undefined);
     setError(undefined);
     api<AzureDevOpsChoices>('GET', `/api/trackers/azure/oauth/projects?${new URLSearchParams({ pending, organization })}`).then(
-      setChoices,
-      (failure: Error) => setError(failure.message),
+      (found) => !stale && setChoices(found),
+      (failure: Error) => !stale && setError(failure.message),
     );
+    return () => {
+      stale = true;
+    };
   }, [pending, organization]);
 
   if (expired) return <ErrorMessage>{t('trackers.signInExpiredAzure')}</ErrorMessage>;

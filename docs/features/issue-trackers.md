@@ -166,7 +166,7 @@ A token expires, at the latest a year after it was made. Then OpenSCRUM asks for
 | Project or team | A project, or a team of a project (its area paths and iterations). |
 | A story's key | The work item's number, such as `#123`, linking to the work item. |
 | Stories you can import | Backlog items (User Story, Product Backlog Item, Requirement or Issue, by the process) and bugs that are not in a Completed or Removed state. With WIQL, any kind. |
-| Description | The work item's **Description**, which Azure DevOps keeps as HTML: it is read as Markdown, and sent back as HTML. |
+| Description | The work item's **Description**, or for a bug its **Repro Steps**, which is what an Agile, Scrum or CMMI bug shows instead (a bug whose Repro Steps are empty but whose Description is not keeps its Description). Azure DevOps keeps them as HTML: they are read as Markdown, and sent back as HTML to the same field. |
 | Status | The work item's **State**. |
 | Labels | The work item's **Tags**. Tags are free text: a new one is made the first time it is used. |
 | Assignee | **Assigned To**. |

@@ -58,7 +58,7 @@ const TYPES: Record<string, Record<string, { states: [string, string][]; fields:
     },
     Bug: {
       states: [['New', 'Proposed'], ['Active', 'InProgress'], ['Resolved', 'Resolved'], ['Closed', 'Completed']],
-      fields: ['Microsoft.VSTS.Scheduling.StoryPoints', 'Custom.Points'],
+      fields: ['Microsoft.VSTS.Scheduling.StoryPoints', 'Custom.Points', 'Microsoft.VSTS.TCM.ReproSteps'],
     },
     Task: { states: [['New', 'Proposed'], ['Active', 'InProgress'], ['Closed', 'Completed']], fields: [] },
   },
@@ -216,6 +216,8 @@ function pretendAzure(port: number) {
     /** Whether Microsoft refuses a refresh token, as when consent was taken back or it expired. */
     refreshRefused: false,
     accessLifetimeSeconds: 3600,
+    /** Fields the organisation does not have at all, which asking for is refused. */
+    unknownFields: new Set<string>(),
   };
   let issued = 0;
   const accessTokens = new Map<string, Person>();
@@ -259,6 +261,8 @@ function pretendAzure(port: number) {
     'System.AreaPath': web,
     'System.IterationPath': sprint(4),
     'System.AssignedTo': person('member'),
+    // An Agile bug's form shows its Repro Steps, not a Description.
+    'Microsoft.VSTS.TCM.ReproSteps': '<div>Open a file and press <b>Save</b>.</div>',
   });
   add(104, 'Fabrikam', 'Task', 'Write the tests', {
     'System.State': 'Active',
@@ -290,6 +294,8 @@ function pretendAzure(port: number) {
     'System.AssignedTo': person('owner'),
     'Microsoft.VSTS.Scheduling.Effort': 8,
   });
+  // A closed bug that has only a Description, as one changed from another type can.
+  add(112, 'Fabrikam', 'Bug', 'Legacy bug', { 'System.State': 'Closed', 'System.Description': '<p>Old text</p>' });
   let nextId = 300;
   const comments = new Map<number, { workItem: number; text: string }>();
   const tags: Record<string, string[]> = { [FABRIKAM]: ['ui', 'web', 'backend'], [TAILSPIN]: [] };
@@ -426,6 +432,8 @@ function pretendAzure(port: number) {
     }
     if (path === '_apis/wit/workItems' && method === 'GET') {
       const fields = (url.searchParams.get('fields') ?? '').split(',').filter(Boolean);
+      const unknown = fields.find((field) => settings.unknownFields.has(field));
+      if (unknown) return failure(400, `TF51535: Cannot find field ${unknown}.`);
       const ids = (url.searchParams.get('ids') ?? '').split(',').map(Number);
       return collection(
         ids.map((id) => {
@@ -462,6 +470,7 @@ function pretendAzure(port: number) {
         Object.entries(TYPES[inProject.id]!).map(([name, type]) => ({
           name,
           states: type.states.map(([state, category]) => ({ name: state, category, color: '000000' })),
+          fields: ['System.Title', 'System.Description', ...type.fields].map((referenceName) => ({ referenceName, name: referenceName })),
         })),
       );
     }
@@ -1128,6 +1137,39 @@ describe('story edits sent to Azure DevOps', () => {
     assert.equal(fields['System.Tags'], 'ui; Email');
     const patch = requests.find((request) => request.method === 'PATCH')!;
     assert.ok((patch.body as { op: string }[]).every((operation) => operation.op === 'add'));
+  });
+
+  test("a bug's description is its Repro Steps, read and sent there; one with only a Description keeps that", async () => {
+    const { items } = pretend();
+    const { owner } = await organisationWithMember(selfHosted);
+    await connect(owner);
+    const session = await sessionWith(owner, ['103', '112']);
+    const [bug, legacy] = await storiesOf(owner, session);
+    const details = async () => ((await owner('GET', session)).json() as PlanningState).currentStoryDetails?.description;
+    assert.equal(await details(), 'Open a file and press **Save**\\.');
+
+    const story = `${session}/stories/${bug!.id}`;
+    await owner('POST', `${story}/description`, { description: 'Open a file and press **Save**\\.\n\nIt crashes.' });
+    assert.equal((await sendStory(owner, story)).error, null);
+    assert.equal(items.get(103)!.fields['Microsoft.VSTS.TCM.ReproSteps'], '<div>Open a file and press <b>Save</b>.</div>\n<p>It crashes.</p>');
+    assert.equal(items.get(103)!.fields['System.Description'], undefined);
+
+    await owner('POST', `${session}/current-story`, { storyId: legacy!.id });
+    assert.equal(await details(), 'Old text');
+    const other = `${session}/stories/${legacy!.id}`;
+    await owner('POST', `${other}/description`, { description: 'New text' });
+    assert.equal((await sendStory(owner, other)).error, null);
+    assert.equal(items.get(112)!.fields['System.Description'], '<p>New text</p>');
+    assert.equal(items.get(112)!.fields['Microsoft.VSTS.TCM.ReproSteps'], undefined);
+  });
+
+  test('an organisation without the Repro Steps field at all is read without it', async () => {
+    const { settings } = pretend();
+    settings.unknownFields.add('Microsoft.VSTS.TCM.ReproSteps');
+    const { owner } = await organisationWithMember(selfHosted);
+    await connect(owner);
+    const session = await sessionWith(owner, ['101']);
+    assert.equal(((await owner('GET', session)).json() as PlanningState).currentStoryDetails?.description, 'Make it **dark**\\.\n\n- At night');
   });
 
   test('a change made in Azure DevOps since is not written over', async () => {

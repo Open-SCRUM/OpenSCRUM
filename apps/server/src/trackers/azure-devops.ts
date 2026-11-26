@@ -174,11 +174,15 @@ async function allProjects(core: CoreApi): Promise<TrackerProject[]> {
   return found.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Where a bug keeps what would be its description (in the Agile, Scrum and CMMI processes): its Repro Steps. */
+const REPRO_STEPS = 'Microsoft.VSTS.TCM.ReproSteps';
+
 /** The fields read for a work item that is shown or imported. */
 const DETAIL_FIELDS = [
   'System.Id',
   'System.Title',
   'System.Description',
+  REPRO_STEPS,
   'System.WorkItemType',
   'System.State',
   'System.Tags',
@@ -286,6 +290,8 @@ export function azureDevOpsTracker({
   const processes = new WorkItemTrackingProcessApi(organizationUrl, handlers, REQUEST_OPTIONS);
   const organization = organizationNameOf(organizationUrl);
   const credential = oauth ? 'Microsoft sign-in' : 'personal access token';
+  /** Set once Azure DevOps has said the organisation has no Repro Steps field, so it is not asked for again. */
+  let reproStepsUnknown = false;
 
   /** Runs requests to Azure DevOps, turning what goes wrong into TrackerErrors. */
   async function run<Result>(request: () => Promise<Result>, wording?: Wording): Promise<Result> {
@@ -341,9 +347,21 @@ export function azureDevOpsTracker({
     return team;
   }
 
+  /** A project's work item types, with their states and fields. */
+  const typesOf = remembered((projectId: string) => wit.getWorkItemTypes(projectId));
+
+  /** The fields each work item type of a project has, by reference name. */
+  const typeFieldsOf = async (projectId: string) =>
+    new Map(
+      ((await typesOf(projectId)) ?? []).map((type) => [
+        type.name ?? '',
+        new Set((type.fields ?? []).flatMap((field) => (field.referenceName ? [field.referenceName] : []))),
+      ]),
+    );
+
   /** Each work item type of a project, with the category of each of its states. */
   const statesOf = remembered(async (projectId: string) => {
-    const types = await wit.getWorkItemTypes(projectId);
+    const types = await typesOf(projectId);
     return new Map(
       (types ?? []).map((type) => [
         type.name ?? '',
@@ -435,15 +453,31 @@ export function azureDevOpsTracker({
    */
   async function workItems(ids: number[], fields: string[]): Promise<WorkItem[]> {
     const found: WorkItem[] = [];
-    for (let start = 0; start < ids.length; start += 200) {
-      const page = await wit.getWorkItems(
-        ids.slice(start, start + 200),
-        [...new Set(['System.Id', 'System.TeamProject', ...fields])],
+    const read = (page: number[]) =>
+      wit.getWorkItems(
+        page,
+        [...new Set(['System.Id', 'System.TeamProject', ...fields])].filter(
+          (field) => !(field === REPRO_STEPS && reproStepsUnknown),
+        ),
         undefined,
         undefined,
         WorkItemErrorPolicy.Omit,
       );
-      found.push(...(page ?? []).filter((item): item is WorkItem => Boolean(item?.id)));
+    for (let start = 0; start < ids.length; start += 200) {
+      const page = ids.slice(start, start + 200);
+      let items: WorkItem[];
+      try {
+        items = await read(page);
+      } catch (error) {
+        // An organisation without the field at all (one that only uses the
+        // Basic process, which has no bugs): asked again without it.
+        if (reproStepsUnknown || !fields.includes(REPRO_STEPS) || !isHttpFailure(error) || error.statusCode !== 400 || !saidBy(error).includes(REPRO_STEPS)) {
+          throw error;
+        }
+        reproStepsUnknown = true;
+        items = await read(page);
+      }
+      found.push(...(items ?? []).filter((item): item is WorkItem => Boolean(item?.id)));
     }
     if (!scope) return found;
     const own = (await projects(''))[0]?.name.toLowerCase();
@@ -455,6 +489,35 @@ export function azureDevOpsTracker({
     const [found] = await workItems([id], fields);
     if (!found) throw new TrackerError('invalid', `${key} no longer exists in Azure DevOps, or this connection cannot see it.`);
     return found;
+  }
+
+  /**
+   * Changes a work item. Azure DevOps answers a work item that has gone since
+   * it was read with a 404, which the SDK gives back as nothing rather than
+   * an error, so that is said here.
+   */
+  async function change(id: number, key: string, patch: Patch) {
+    const changed = await wit.updateWorkItem(null, patch, id);
+    if (!changed?.id) throw new TrackerError('invalid', `${key} no longer exists in Azure DevOps, or this connection cannot see it.`);
+  }
+
+  /**
+   * The field a work item's description is in: a bug's Repro Steps, where
+   * its type has them (Agile, Scrum and CMMI bugs show no Description), and
+   * otherwise its Description. A bug whose Repro Steps are empty while its
+   * Description is not, as one moved from another type can be, keeps that.
+   */
+  async function descriptionFieldOf(item: WorkItem): Promise<string> {
+    const fields = item.fields ?? {};
+    const type = String(fields['System.WorkItemType'] ?? '');
+    const project = (await projects('')).find((each) => each.name.toLowerCase() === projectNameOf(item).toLowerCase());
+    if (!project || !(await categoriesOf(project.id)).get('Microsoft.BugCategory')?.types.includes(type)) {
+      return 'System.Description';
+    }
+    const has = fields[REPRO_STEPS] !== undefined || Boolean((await typeFieldsOf(project.id)).get(type)?.has(REPRO_STEPS));
+    if (!has) return 'System.Description';
+    const blank = (value: unknown) => htmlToMarkdown(value) === null;
+    return blank(fields[REPRO_STEPS]) && !blank(fields['System.Description']) ? 'System.Description' : REPRO_STEPS;
   }
 
   const projectNameOf = (item: WorkItem) => String(item.fields?.['System.TeamProject'] ?? '');
@@ -677,13 +740,14 @@ export function azureDevOpsTracker({
       return run(async () => {
         const known = await projects('');
         const items = await workItems(numbers, DETAIL_FIELDS);
-        return items.map((item): TrackedIssue => {
+        const descriptionFields = await Promise.all(items.map(descriptionFieldOf));
+        return items.map((item, index): TrackedIssue => {
           const fields = item.fields ?? {};
           const assignee = fields['System.AssignedTo'] as { displayName?: string; uniqueName?: string } | undefined;
           const projectName = projectNameOf(item);
           return {
             ...asIssue(item),
-            description: htmlToMarkdown(fields['System.Description']),
+            description: htmlToMarkdown(fields[descriptionFields[index]!]),
             issueType: fields['System.WorkItemType'] ? String(fields['System.WorkItemType']) : null,
             status: fields['System.State'] ? String(fields['System.State']) : null,
             labels: tagsOf(item),
@@ -698,12 +762,14 @@ export function azureDevOpsTracker({
     async updateIssue(issue, changes) {
       const id = workItemId(issue.id);
       await run(async () => {
-        const item = await workItem(id, issue.key, ['System.Tags', 'System.Description']);
+        const item = await workItem(id, issue.key, ['System.Tags', 'System.Description', REPRO_STEPS, 'System.WorkItemType']);
         const patch: Patch = [];
         const set = (field: string, value: unknown) => patch.push(setField(field, value));
         if (changes.title !== undefined) set('System.Title', changes.title);
         if (changes.description !== undefined) {
-          set('System.Description', htmlDescription(changes.description ?? null, item.fields?.['System.Description']));
+          // Into the field it was read from: a bug's Repro Steps, or the Description.
+          const field = await descriptionFieldOf(item);
+          set(field, htmlDescription(changes.description ?? null, item.fields?.[field]));
         }
         const { add = [], remove = [] } = changes.labels ?? {};
         if (add.length + remove.length > 0) {
@@ -716,7 +782,7 @@ export function azureDevOpsTracker({
           }
           set('System.Tags', tags.join('; '));
         }
-        if (patch.length > 0) await wit.updateWorkItem(null, patch, id);
+        if (patch.length > 0) await change(id, issue.key, patch);
       }, editWording(issue.key));
     },
 
@@ -764,7 +830,7 @@ export function azureDevOpsTracker({
           throw new TrackerError('invalid', `${field.name} in Azure DevOps is a number, so ${estimate} cannot be stored on ${issue.key}.`);
         }
         try {
-          await wit.updateWorkItem(null, [setField(field.referenceName, value)], id);
+          await change(id, issue.key, [setField(field.referenceName, value)]);
         } catch (error) {
           // The field is not on this kind of work item, such as Story Points on a Task.
           if (isHttpFailure(error) && error.statusCode === 400 && saidBy(error).includes(field.referenceName)) {
@@ -947,7 +1013,7 @@ export function azureDevOpsTracker({
           }
           // Already there: nothing to do.
           if (item.fields?.['System.IterationPath'] === iteration.path) continue;
-          await wit.updateWorkItem(null, [setField('System.IterationPath', iteration.path)], id);
+          await change(id, keyOf(id), [setField('System.IterationPath', iteration.path)]);
         }
       }, {
         forbidden: 'Azure DevOps does not let this connection change work items there. The account it was connected with needs to be able to edit work items in the project.',
