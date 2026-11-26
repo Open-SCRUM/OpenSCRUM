@@ -117,7 +117,7 @@ The cards are the [session's cards](#cards), plus **?** ("I'm not sure") and a c
 
 A product owner, a stakeholder or a manager can sit in on a session without voting. Everyone votes until they choose otherwise.
 
-- **Watch without voting**, under the count of votes, makes you an observer. Your cards go, and a vote you had already cast on the current story is taken back. Once the votes are revealed, your card stays in that round, as a revealed vote cannot be changed, and you are left out from the next round. **Vote instead** makes you a voter again. Guests can do this too.
+- **Watch without voting**, under the count of votes, makes you an observer. Your cards go, and the votes you had already cast on stories whose votes are not revealed yet are taken back, including a story the session moved away from before its reveal. Once the votes are revealed, your card stays in that round, as a revealed vote cannot be changed, and you are left out from the next round. **Vote instead** makes you a voter again. Guests can do this too.
 - Observers are not on the voters' tiles. They are listed apart, under the count, such as "Watching: Priya and Sam".
 - Nobody waits for them: "2 of 2 voted" counts only voters, so the votes are ready to reveal once every voter has voted. Their cards are never in the verdict or the spread, and the server refuses a vote from an observer.
 - The host can set anyone's role in **Who votes**, next to it: ticked people vote, and the rest watch. Unless the session is [hosted](#facilitating-a-session), anyone in it can do that, as they can everything else.
@@ -254,7 +254,7 @@ While a session is hosted:
 - Only the host can reveal the votes, choose **Vote again**, save an estimate, send estimates to Jira or Linear, send a story's changes or create it in Jira or Linear, choose the story to estimate, move on with **Next story**, edit a story's title, change the order of the stories, and remove stories. Everyone else does not see those buttons. The server refuses these from anyone else too.
 - Everyone can still vote, add stories (one at a time or several) and import stories.
 - The host is marked **Host** beside their name in the list of people.
-- The host can untick **I vote too** if they would rather not vote. Their card is then left out of the votes, and a vote they had already cast on the current story is taken back. They are then an [observer](#observers), like anyone else who watches without voting.
+- The host can untick **I vote too** if they would rather not vote. Their card is then left out of the votes, and the votes they had already cast on stories not yet revealed are taken back. They are then an [observer](#observers), like anyone else who watches without voting.
 
 Everyone sees changes as they happen. Unticking **Only the host moves the meeting on** puts the session back as it was, with everyone able to do everything.
 

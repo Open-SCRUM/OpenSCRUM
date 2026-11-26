@@ -1299,6 +1299,20 @@ describe('observers', () => {
     );
   });
 
+  test('watching takes back votes on stories left before their reveal too', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page', 'Password reset');
+    const [first, second] = (await stateFor(owner, id)).stories;
+    await act(owner, id, 'vote', { value: '3' });
+    await act(member, id, 'vote', { value: '5' });
+    await act(owner, id, 'current-story', { storyId: second!.id });
+
+    await role(member, id, { role: 'observer' });
+    await act(owner, id, 'current-story', { storyId: first!.id });
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 204);
+    assert.deepEqual(await votes(owner, id), { owner: '3' });
+  });
+
   test('a vote already revealed stays when its voter starts watching', async () => {
     const { owner, member } = await organisationWithMember(selfHosted);
     const id = await sessionWith(owner, 'Login page');

@@ -36,7 +36,7 @@ import {
   type StorySync,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -290,44 +290,27 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   }
 
   /**
-   * Takes back the votes someone has cast who no longer votes: in an async
-   * session every one of theirs, as they vote on all its stories, else theirs
-   * on the current story. A vote already revealed stays, as votes cannot be
-   * changed after the reveal: it is part of that round's result.
+   * Takes back the votes someone has cast who no longer votes: theirs on
+   * every story of the session not yet revealed, whether it is the current
+   * one, one the session moved away from before revealing it, or, while it is
+   * async, any of its stories. A vote already revealed stays, as votes cannot
+   * be changed after the reveal: it is part of that round's result.
    */
   async function takeBackVotes(session: Session, person: { userId: string } | { guestId: string }) {
-    const theirs =
-      'userId' in person
-        ? eq(planningVotes.userId, person.userId)
-        : eq(planningVotes.guestId, person.guestId);
-    if (isAsyncOpen(session)) {
-      await db.delete(planningVotes).where(
-        and(
-          theirs,
-          inArray(
-            planningVotes.storyId,
-            db.select({ id: planningStories.id }).from(planningStories).where(eq(planningStories.sessionId, session.id)),
-          ),
+    await db.delete(planningVotes).where(
+      and(
+        'userId' in person
+          ? eq(planningVotes.userId, person.userId)
+          : eq(planningVotes.guestId, person.guestId),
+        inArray(
+          planningVotes.storyId,
+          db
+            .select({ id: planningStories.id })
+            .from(planningStories)
+            .where(and(eq(planningStories.sessionId, session.id), isNull(planningStories.revealedAt))),
         ),
-      );
-    } else if (session.currentStoryId) {
-      await db
-        .delete(planningVotes)
-        .where(
-          and(
-            eq(planningVotes.storyId, session.currentStoryId),
-            theirs,
-            notExists(
-              db
-                .select({ id: planningStories.id })
-                .from(planningStories)
-                .where(
-                  and(eq(planningStories.id, planningVotes.storyId), isNotNull(planningStories.revealedAt)),
-                ),
-            ),
-          ),
-        );
-    }
+      ),
+    );
   }
 
   /**

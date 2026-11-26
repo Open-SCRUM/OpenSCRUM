@@ -192,6 +192,7 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
         await tx.execute(sql`delete from planning_votes where story_id in
           (select id from planning_stories where session_id in (${ids}))`);
         await tx.execute(sql`delete from planning_guests where session_id in (${ids})`);
+        await tx.execute(sql`delete from planning_observers where session_id in (${ids})`);
         await tx.execute(sql`delete from planning_stories
           where session_id in (${ids}) and estimate is null`);
         await tx.execute(sql`update planning_stories set title = '', description = null,
