@@ -14,9 +14,11 @@ import {
   markRetroActionSchema,
   meetingTeamSchema,
   moveRetroCardSchema,
+  pickIcebreaker,
   RETRO_PHASES,
   RETRO_TEMPLATES,
   retroBackSchema,
+  retroIcebreakerSchema,
   retroVoteSchema,
   SESSION_DELETED_CLOSE_CODE,
   sendRetroActionSchema,
@@ -115,6 +117,46 @@ const canDelete = (retrospective: Retrospective, userId: string, role: string) =
  */
 const canFacilitate = (retrospective: Retrospective, userId: string) =>
   !retrospective.facilitated || retrospective.facilitatorId === userId;
+
+/** What a new retrospective starts with. */
+export type NewRetrospective = {
+  organizationId: string;
+  name: string;
+  votesPerPerson: number;
+  columns: RetroColumn[];
+  teamId: string | null;
+  /** Who started it, and facilitates it; null when nobody did, as for a scheduled one whose scheduler has gone. */
+  createdBy: string | null;
+  facilitated?: boolean;
+  asyncEndsAt?: Date | null;
+  /** Whether it opens with an icebreaker question. */
+  icebreaker?: boolean;
+  /** For one a recurring series creates: the series, and the date it is for. */
+  seriesId?: string;
+  scheduledFor?: Date;
+};
+
+/**
+ * Adds a retrospective, and resolves with its id. A series' meeting for a date
+ * that already has one is not added again: it resolves with undefined instead.
+ * Webhooks are the caller's to send, once the transaction it may be part of is done.
+ */
+export async function insertRetrospective(
+  values: NewRetrospective,
+  executor: Pick<typeof db, 'insert'> = db,
+): Promise<string | undefined> {
+  const { icebreaker, ...rest } = values;
+  const [retrospective] = await executor
+    .insert(retrospectives)
+    .values({
+      ...rest,
+      facilitatorId: values.createdBy,
+      icebreaker: icebreaker ? pickIcebreaker(null) : null,
+    })
+    .onConflictDoNothing()
+    .returning({ id: retrospectives.id });
+  return retrospective?.id;
+}
 
 /** What the summary of a retrospective is made from. No card has an author. */
 export type RetroSummaryInput = {
@@ -535,6 +577,9 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
                 .map((entry) => entry.action),
             }
           : null,
+        icebreaker: retrospective.icebreaker,
+        // The series is the members' to see and change.
+        seriesId: guest ? null : retrospective.seriesId,
         ...(await meetingActions('retrospective', retrospective, guest)),
         ...(await guestStateOf(
           'retrospective',
@@ -638,23 +683,20 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           (column) => ({ ...column }),
         );
       }
-      const [retrospective] = await db
-        .insert(retrospectives)
-        .values({
-          organizationId,
-          name: body.data.name,
-          votesPerPerson: body.data.votesPerPerson ?? defaults.retroVotes,
-          columns,
-          teamId,
-          asyncEndsAt,
-          createdBy: user.id,
-          facilitatorId: user.id,
-        })
-        .returning({ id: retrospectives.id });
+      const id = await insertRetrospective({
+        organizationId,
+        name: body.data.name,
+        votesPerPerson: body.data.votesPerPerson ?? defaults.retroVotes,
+        columns,
+        teamId,
+        asyncEndsAt,
+        createdBy: user.id,
+        icebreaker: body.data.icebreaker ?? false,
+      });
       await emit(organizationId, 'meeting.created', () =>
-        meetingPayload(organizationId, 'retrospective', retrospective!.id),
+        meetingPayload(organizationId, 'retrospective', id!),
       );
-      return retrospective;
+      return { id };
     });
 
     app.get<{ Params: { id: string } }>(
@@ -784,6 +826,21 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .set({ facilitatorId: person.userId })
         .where(eq(retrospectives.id, retrospective.id));
     });
+
+    // The host shows another icebreaker question, or none. Everyone who has
+    // the retrospective open sees the change at once.
+    action(
+      'POST',
+      '/icebreaker',
+      retroIcebreakerSchema,
+      async ({ retrospective, body }) => {
+        await db
+          .update(retrospectives)
+          .set({ icebreaker: body.skip ? null : pickIcebreaker(retrospective.icebreaker) })
+          .where(eq(retrospectives.id, retrospective.id));
+      },
+      { facilitatorOnly: true },
+    );
 
     // An archived retrospective is read-only, so its guests have nothing left
     // to do: they are removed, and the link opens nothing until it is restored.

@@ -8,27 +8,46 @@ Like [planning poker](./planning-poker), everything updates live for everyone wh
 
 1. On the **Retrospectives** page, under **Start a retrospective**, enter a name such as "Sprint 12 retrospective".
 2. If you want a different number of votes for each person than the usual 3, change **Votes each**.
-3. Under **Board**, choose a [template](#boards-and-templates), or keep the one your organisation starts with.
-4. Choose **Start**.
-5. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
+3. Under **Board**, choose a [template](#boards-and-templates), or keep the one your organisation starts with. Each one says when to use it and shows its columns.
+4. To open with a question for everyone to answer, tick **Start with an icebreaker question** (see [Icebreakers](#icebreakers)).
+5. Choose **Start**.
+6. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a retrospective's page and edged in the retrospective's orange, works as in [planning poker](./planning-poker#meeting-bar): where you are and the retrospective's name, the [timer](#timer), who [hosts](#facilitator) it, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host moves into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 
 Retrospectives are listed on the **Retrospectives** page, newest first, with the step each is on.
 
-To let people write in their own time instead of all at once, see [Async retrospectives](#async-sessions).
+To let people write in their own time instead of all at once, see [Async retrospectives](#async-sessions). To have the next one created for you, every week or few weeks, see [Scheduling the next one](#scheduling-the-next-one).
 
 ## Boards and templates
 
-The board is the set of columns cards are written in. Choose one when you start a retrospective:
+The board is the set of columns cards are written in. Choose one when you start a retrospective. The list says when each one suits, and shows its columns:
 
-| Template | Columns |
-| --- | --- |
-| Went well / To improve / Ideas | Went well, To improve, Ideas (the original board) |
-| Start / Stop / Continue | Start, Stop, Continue |
-| Mad / Sad / Glad | Mad, Sad, Glad |
-| 4Ls | Liked, Learned, Lacked, Longed for |
-| Sailboat | Wind, Anchors, Rocks, Island, each with a short prompt |
+| Template | Columns | When to use it |
+| --- | --- | --- |
+| Went well / To improve / Ideas | Went well, To improve, Ideas (the original board) | A simple all-rounder for any sprint, and a good first retrospective. |
+| Start / Stop / Continue | Start, Stop, Continue | When the team wants to agree what to change in how it works. |
+| Mad / Sad / Glad | Mad, Sad, Glad | When feelings ran high, so that people can say how the sprint felt. |
+| 4Ls | Liked, Learned, Lacked, Longed for | For a balanced look back at what helped and what was missing. |
+| Sailboat | Wind, Anchors, Rocks, Island | To look at what drives the team, what holds it back and the risks ahead. |
+| Starfish | Keep doing, Less of, More of, Stop doing, Start doing | When the team needs finer shades than start and stop. |
+| KALM | Keep, Add, Less, More | To fine-tune ways of working that mostly work. |
+| DAKI | Drop, Add, Keep, Improve | When the process has grown heavy and something should go. |
+| KPT | Keep, Problem, Try | A quick, light retrospective for a short or busy sprint. |
+| Rose / Thorn / Bud | Rose, Thorn, Bud | For a positive look back that still names what hurt. |
+| Plus / Delta | Plus, Delta | The quickest of all: what to keep and what to change. |
+| WRAP | Wishes, Risks, Appreciations, Puzzles | At the end of a project or release. |
+| What? / So what? / Now what? | What?, So what?, Now what? | After an incident or a big event. |
+| Hot air balloon | Hot air, Sandbags, Storm clouds, Sunny skies | A playful look at what lifts the team and what weighs it down. |
+| Speedboat | Engines, Anchors, Finish line | When the team feels slow and wants to find what holds it back. |
+| Three little pigs | House of straw, House of sticks, House of bricks | To check how sturdy the team's code, process and plans are. |
+| Lean Coffee | To discuss, Discussing, Discussed | When the team would rather choose its own topics. |
+| 5 Whys | Problem, Why?, Root cause, Countermeasures | To get to the root of one problem that keeps coming back. |
+| Timeline | Highs, Lows, Turning points | For a long sprint or project, to remember what happened when. |
+| Futurespective | What success looks like, What got us there, What could get in the way | At the start of a project or quarter. |
+| Hopes / Concerns | Hopes, Concerns | Before something new starts. |
+
+Many columns have a short prompt under their name, such as "What holds us back?". Templates, their columns and prompts are shown in the language each person uses, English or German.
 
 Or choose **Custom columns** and type in 2 to 6 columns. A name can be up to 40 characters and must differ from the others'. Each column can have a one-line prompt of up to 120 characters, shown under its name.
 
@@ -49,6 +68,8 @@ The steps run in one row above the board: the step the retrospective is on is fi
 Because a step can always be undone, moving on does not ask "are you sure?". What the next step changes is written in one line under the row, such as "Cards can no longer be moved between groups. This is for everyone." When the step changes, a screen reader says so, for example "Now at the Vote step."
 
 ### 1. Write
+
+If the retrospective has an [icebreaker](#icebreakers), its question is shown above the board first.
 
 Everyone adds cards to the board's columns.
 
@@ -88,6 +109,39 @@ Votes are secret. You see only your own, and how many you have left. Choose **En
 The cards and groups are listed with the most votes first, with each one's total. Talk through them in turn.
 
 Write down what the team will do as **action items**. Each has a title and, if you like, an owner chosen from the people in the retrospective's team (or the organisation, for one with no team) and a due date. Tick an item when it is done, drop it if the team decides not to do it, and remove it if it was a mistake. The items go on the team's [action list](./action-items), and stay in every later retrospective of the team until they are done or dropped.
+
+At the end, **Schedule the next one** sets up the next retrospective: see [Scheduling the next one](#scheduling-the-next-one).
+
+## Icebreakers {#icebreakers}
+
+An icebreaker is a light question everyone answers in turn before writing cards, such as "If this sprint were a film, what would it be called?". It is optional, and chosen for each retrospective rather than for a team: tick **Start with an icebreaker question** when you start one.
+
+- A question is picked at random from 50 built-in ones, shown in each person's language, English or German.
+- It is shown above the board while people write, to everyone, guests included, and on the [presenter view](#presenter-view).
+- **Another question** picks a different one; it is never the same question again. **Skip** removes it. After skipping, **Add an icebreaker** brings one back.
+- Only the [host](#facilitator) can change it, or anyone when the retrospective has no host. Guests never can. Everyone sees the change at once.
+
+## Scheduling the next one {#scheduling-the-next-one}
+
+Once a retrospective reaches **Discuss**, **Schedule the next one** at the bottom of the page sets up the next retrospective, so that the team does not have to start it by hand.
+
+1. Choose **Schedule the next one**.
+2. Change the **Name** if you like.
+3. Choose its **Date** and **Time**, in your own time zone.
+4. Under **Repeat**, choose **Does not repeat**, or **Every week** up to **Every 4 weeks**.
+5. Choose **Schedule**.
+
+The day before each date, OpenSCRUM creates the retrospective, so that people can open it and add to it ahead. It has the same team, board (the columns, including custom ones), votes each, hosting and icebreaker setting as the one it was scheduled from. Whoever scheduled it hosts it, while they are still in the organisation. It starts with **no guest link**, however the earlier one was set: turn one on when you need it. It is a live retrospective, even when the earlier one was [async](#async-sessions). A repeating one stays at the same time of day in the time zone it was scheduled in, when the clocks change.
+
+A scheduled series is shown in place of the form, and under **Scheduled** at the top of the **Retrospectives** page, with its next date and how it repeats.
+
+- **Download invite (.ics)** saves a calendar invite for Apple Calendar, Outlook and any other calendar that opens `.ics` files. A repeating series is one repeating event.
+- **Add to Google Calendar** and **Add to Outlook** open the calendar with the meeting filled in. Outlook's link adds the first date only; to add them all, open the invite file in Outlook.
+- The invite and the links carry the series' own link, which always opens its latest retrospective, or before the first one is created, says when it will be. The invite keeps the same identity however often you download it, so your calendar updates the event rather than adding another.
+- **Pause** stops new retrospectives being created; **Carry on** starts again from the next date still to come. A date missed while it was paused, or while the server was down, is skipped, not made up for.
+- **Stop** ends the series. The retrospectives it created stay. Remove it from your calendar too, as OpenSCRUM cannot do that for you.
+
+Whoever scheduled it, an owner or an admin can pause or stop a series; anyone in the organisation can see it and add it to their calendar. If the person who scheduled it deletes their account, the series carries on without a host, and an owner or admin can stop it. Deleting the team stops its series. [Health checks](./health-checks#scheduling-the-next-one) can be scheduled the same way.
 
 ## Async retrospectives {#async-sessions}
 

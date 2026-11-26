@@ -21,6 +21,7 @@ import {
   sendRetroActionSchema,
   SESSION_DELETED_CLOSE_CODE,
   type HealthActionState,
+  type HealthAreaDefinition,
   type HealthAreaResult,
   type HealthAreaState,
   type HealthCheckPhase,
@@ -126,6 +127,52 @@ async function resultsOf(healthCheckIds: string[]) {
     .from(healthCheckVotes)
     .where(inArray(healthCheckVotes.healthCheckId, healthCheckIds));
   return tally(rows);
+}
+
+/** What a new health check starts with. */
+export type NewHealthCheck = {
+  organizationId: string;
+  name: string;
+  teamId: string | null;
+  /** Who started it, and facilitates it; null when nobody did, as for a scheduled one whose scheduler has gone. */
+  createdBy: string | null;
+  facilitated?: boolean;
+  /** The areas to rate, in order. */
+  areas: readonly HealthAreaDefinition[];
+  /** For one a recurring series creates: the series, and the date it is for. */
+  seriesId?: string;
+  scheduledFor?: Date;
+};
+
+/**
+ * Adds a health check with its areas, and resolves with its id. Run it in a
+ * transaction, so that it is never left without its areas. A series' meeting
+ * for a date that already has one is not added again: it resolves with
+ * undefined instead. Webhooks are the caller's to send.
+ */
+export async function insertHealthCheck(
+  { areas, ...values }: NewHealthCheck,
+  tx: Pick<typeof db, 'insert'>,
+): Promise<string | undefined> {
+  const [healthCheck] = await tx
+    .insert(healthChecks)
+    .values({ ...values, facilitatorId: values.createdBy })
+    .onConflictDoNothing()
+    .returning({ id: healthChecks.id });
+  if (!healthCheck) return undefined;
+  if (areas.length > 0) {
+    await tx.insert(healthCheckAreas).values(
+      areas.map((area, position) => ({
+        organizationId: values.organizationId,
+        healthCheckId: healthCheck.id,
+        name: area.name,
+        greenText: area.green,
+        redText: area.red,
+        position,
+      })),
+    );
+  }
+  return healthCheck.id;
 }
 
 const isAdmin = (role: string) => role === 'owner' || role === 'admin';
@@ -427,6 +474,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         : null,
       currentAreaId: healthCheck.currentAreaId,
       actions: await actionsOf(healthCheck.id),
+      // The series is the members' to see and change.
+      seriesId: guest ? null : healthCheck.seriesId,
       ...(await meetingActions('health-check', healthCheck, guest)),
       sendTo: guest ? [] : await actionTargets(organizationId, healthCheck.teamId),
       ...(await guestStateOf(
@@ -474,33 +523,14 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
-    const created = await db.transaction(async (tx) => {
-      const [healthCheck] = await tx
-        .insert(healthChecks)
-        .values({
-          organizationId,
-          name: body.data.name,
-          teamId,
-          createdBy: user.id,
-          facilitatorId: user.id,
-        })
-        .returning({ id: healthChecks.id });
-      await tx.insert(healthCheckAreas).values(
-        DEFAULT_HEALTH_AREAS.map((area, position) => ({
-          organizationId,
-          healthCheckId: healthCheck!.id,
-          name: area.name,
-          greenText: area.green,
-          redText: area.red,
-          position,
-        })),
-      );
-      return healthCheck!;
-    });
-    await emit(organizationId, 'meeting.created', () =>
-      meetingPayload(organizationId, 'health_check', created.id),
+    const id = await db.transaction((tx) =>
+      insertHealthCheck(
+        { organizationId, name: body.data.name, teamId, createdBy: user.id, areas: DEFAULT_HEALTH_AREAS },
+        tx,
+      ),
     );
-    return created;
+    await emit(organizationId, 'meeting.created', () => meetingPayload(organizationId, 'health_check', id!));
+    return { id };
   });
 
   /**
