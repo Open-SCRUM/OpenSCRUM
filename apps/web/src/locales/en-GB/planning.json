@@ -137,6 +137,18 @@
     "loadFailed": "The trackers could not be loaded.",
     "connect": "To import stories, connect Jira or Linear in <a>Settings</a>.",
     "askAdmin": "To import stories, ask an owner or admin to connect Jira or Linear.",
+    "connectAny": "To import stories, connect Jira, Linear or GitHub in <a>Settings</a>.",
+    "askAdminAny": "To import stories, ask an owner or admin to connect Jira, Linear or GitHub.",
+    "milestone": "Milestone",
+    "anyMilestone": "Any milestone",
+    "noMilestone": "No milestone",
+    "label": "Label",
+    "anyLabel": "Any label",
+    "state": "State",
+    "stateOpen": "Open",
+    "stateClosed": "Closed",
+    "filtersFailedGitHub": "The milestones and labels could not be loaded: {{error}}",
+    "noneClosed": "No closed issues found.",
     "from": "Import from {{name}}",
     "description": "Up to 50 unfinished issues are shown, most recently updated first. Search to narrow them down.",
     "missingDefault": {
@@ -144,10 +156,12 @@
       "linear": "The team this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown."
     },
     "noGroups": {
+      "github": "The connected {{name}} account cannot see any repositories with issues.",
       "jira": "The connected {{name}} account cannot see any projects.",
       "linear": "The connected {{name}} account cannot see any teams."
     },
     "group": {
+      "github": "Repository",
       "jira": "Project",
       "linear": "Team"
     },

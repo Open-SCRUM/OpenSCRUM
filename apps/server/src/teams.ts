@@ -3,7 +3,6 @@ import {
   meetingTeamSchema,
   teamSettingsSchema,
   trackerNames,
-  TRACKERS,
   type ActionDestination,
   type TeamSettings,
   type TrackerProvider,
@@ -411,7 +410,8 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
       }
       const { cards, retroTemplate, retroVotes } = body.data;
       const destinations = {} as Record<TrackerProvider, ActionDestination | null>;
-      for (const provider of TRACKERS) {
+      // The trackers a team can choose a default in (not GitHub yet).
+      for (const provider of ["linear", "jira"] as const) {
         const chosen = body.data[provider];
         if (!chosen) {
           destinations[provider] = null;

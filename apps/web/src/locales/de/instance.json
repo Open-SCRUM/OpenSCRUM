@@ -24,6 +24,7 @@
     },
     "trackers": {
       "title": "Tracker-Apps",
+      "descriptionAny": "Zeigen Sie für Linear, Jira oder GitHub eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie dafür erhalten.",
       "description": "Zeigen Sie für Linear oder Jira eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App beim Tracker, fügen Sie deren Weiterleitungsadresse hinzu und tragen Sie hier die Client-ID und das Secret ein."
     },
     "webhooks": {
@@ -63,6 +64,15 @@
     "sendTest": "Test-E-Mail senden",
     "testHint": "Wird an Ihre eigene Adresse gesendet, mit den gespeicherten Einstellungen.",
     "testSent": "An {{address}} gesendet. Prüfen Sie, ob sie angekommen ist."
+  },
+  "github": {
+    "callbackUrl": "Callback-URL und Setup-URL",
+    "callbackHint": "Geben Sie GitHub diese Adresse für beide an. Aktivieren Sie „Request user authorization (OAuth) during installation“ und „Redirect on update“.",
+    "appId": "App-ID",
+    "slug": "Name in der Adresse der App",
+    "slugHint": "Der Teil nach github.com/apps/ auf der öffentlichen Seite der App, zum Beispiel openscrum.",
+    "privateKey": "Privater Schlüssel",
+    "privateKeyHint": "Erzeugen Sie einen auf der Seite der App in GitHub und fügen Sie die ganze .pem-Datei ein, von -----BEGIN bis zum Ende."
   },
   "app": {
     "register": "So registrieren Sie die {{name}}-App (öffnet die Dokumentation)",

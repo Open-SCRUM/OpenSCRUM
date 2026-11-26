@@ -51,7 +51,7 @@ export const standupAnswersSchema = z.object({
 /** Ticks an issue to mention, or unticks it. */
 export const standupIssueSchema = z.object({
   day: dayString,
-  provider: z.enum(['jira', 'linear']),
+  provider: z.enum(['jira', 'linear', 'github']),
   issueId: z.string().trim().min(1).max(100),
   picked: z.boolean(),
 });

@@ -68,6 +68,8 @@ export async function teamTrackerDefault(
   teamId: string | null,
   provider: TrackerProvider,
 ): Promise<ActionDestination | null> {
+  // A team cannot choose a GitHub default yet, so GitHub uses the organisation's.
+  if (provider === 'github') return null;
   const own = teamId ? await storedTeamSettings(teamId) : undefined;
   return (provider === 'linear' ? own?.linearDestination : own?.jiraDestination) ?? null;
 }

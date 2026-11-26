@@ -137,6 +137,18 @@
     "loadFailed": "Die Tracker konnten nicht geladen werden.",
     "connect": "Um Stories zu importieren, verbinden Sie Jira oder Linear in den <a>Einstellungen</a>.",
     "askAdmin": "Um Stories zu importieren, bitten Sie eine Person mit Eigentümer- oder Administratorrechten, Jira oder Linear zu verbinden.",
+    "connectAny": "Um Stories zu importieren, verbinden Sie Jira, Linear oder GitHub in den <a>Einstellungen</a>.",
+    "askAdminAny": "Um Stories zu importieren, bitten Sie eine Person mit Eigentümer- oder Administratorrechten, Jira, Linear oder GitHub zu verbinden.",
+    "milestone": "Meilenstein",
+    "anyMilestone": "Alle Meilensteine",
+    "noMilestone": "Kein Meilenstein",
+    "label": "Label",
+    "anyLabel": "Alle Labels",
+    "state": "Zustand",
+    "stateOpen": "Offen",
+    "stateClosed": "Geschlossen",
+    "filtersFailedGitHub": "Die Meilensteine und Labels konnten nicht geladen werden: {{error}}",
+    "noneClosed": "Keine geschlossenen Issues gefunden.",
     "from": "Aus {{name}} importieren",
     "description": "Es werden bis zu 50 offene Vorgänge angezeigt, die zuletzt aktualisierten zuerst. Nutzen Sie die Suche, um sie einzugrenzen.",
     "missingDefault": {
@@ -144,10 +156,12 @@
       "linear": "Das Team, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt."
     },
     "noGroups": {
+      "github": "Das verbundene {{name}}-Konto kann keine Repositories mit Issues sehen.",
       "jira": "Das verbundene {{name}}-Konto kann keine Projekte sehen.",
       "linear": "Das verbundene {{name}}-Konto kann keine Teams sehen."
     },
     "group": {
+      "github": "Repository",
       "jira": "Projekt",
       "linear": "Team"
     },

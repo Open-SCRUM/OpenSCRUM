@@ -1,4 +1,10 @@
-import type { ActionDestination, EstimateWriteBack, JiraDeployment, TrackerProvider } from '@openscrum/shared';
+import type {
+  ActionDestination,
+  EstimateWriteBack,
+  GitHubEstimateField,
+  JiraDeployment,
+  TrackerProvider,
+} from '@openscrum/shared';
 import { boolean, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { organisations, users } from './auth-schema.ts';
 
@@ -11,7 +17,7 @@ export const trackerConnections = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: 'cascade' }),
     provider: text('provider').$type<TrackerProvider>().notNull(),
-    /** What it is connected to, for display: a Jira site or a Linear workspace. */
+    /** What it is connected to, for display: a Jira site, a Linear workspace or a GitHub account. */
     label: text('label').notNull(),
     /** Jira only: the site address and the account the token belongs to. */
     siteUrl: text('site_url'),
@@ -38,6 +44,14 @@ export const trackerConnections = pgTable(
     estimateWriteBack: text('estimate_write_back').$type<EstimateWriteBack>().notNull().default('off'),
     /** Where retrospective action items are sent in this tracker, once someone has chosen. */
     actionDestination: jsonb('action_destination').$type<ActionDestination>(),
+    /**
+     * GitHub App only: the installation that was connected. Its access token
+     * lasts an hour and is made again from the app's private key, so there is
+     * no refresh token.
+     */
+    installationId: text('installation_id'),
+    /** GitHub only: the Projects number field agreed estimates go to; null sends them as an `estimate: N` label. */
+    estimateField: jsonb('estimate_field').$type<GitHubEstimateField>(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

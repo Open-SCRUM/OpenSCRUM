@@ -30,8 +30,8 @@ export type ChosenDestination = {
 };
 
 /**
- * Asks where in a tracker new issues go: a Linear team, or a Jira project and
- * the type of issue to create. It starts at each tracker's default
+ * Asks where in a tracker new issues go: a Linear team, a GitHub repository,
+ * or a Jira project and the type of issue to create. It starts at each tracker's default
  * (`destination`), and offers a choice of tracker when there is more than one.
  * Retrospective action items and stories created from a meeting both use it.
  */
@@ -95,7 +95,8 @@ export function ChooseDestination({
 
   const project = projects?.find((entry) => entry.id === projectId);
   const issueType = issueTypes?.find((entry) => entry.id === issueTypeId);
-  const ready = project && (provider === 'linear' || issueType);
+  // Only Jira needs an issue type.
+  const ready = project && (provider !== 'jira' || issueType);
 
   const choose = (next: TrackerProvider) => {
     const chosen = targets.find((entry) => entry.provider === next);
@@ -146,7 +147,13 @@ export function ChooseDestination({
             </div>
           )}
           <div className="space-y-2">
-            <Label htmlFor="send-project">{provider === 'linear' ? t('destination.team') : t('destination.project')}</Label>
+            <Label htmlFor="send-project">
+              {provider === 'linear'
+                ? t('destination.team')
+                : provider === 'github'
+                  ? t('destination.repository')
+                  : t('destination.project')}
+            </Label>
             <NativeSelect
               id="send-project"
               className="w-full"

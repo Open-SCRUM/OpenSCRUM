@@ -105,6 +105,16 @@
     "loadFailed": "The trackers could not be loaded.",
     "title": "Issue trackers",
     "descriptionManage": "Connect Jira or Linear to import issues into planning poker as stories.",
+    "descriptionManageAny": "Connect Jira, Linear or GitHub to import issues into planning poker as stories.",
+    "githubToken": "Personal access token",
+    "githubTokenHint": "Create a fine-grained token in your <a>GitHub settings</a>, for the repositories to import from, with read and write access to issues. Everyone in your organisation will be able to import the issues this token can see.",
+    "githubAccount": "GitHub account",
+    "signInExpiredGitHub": "That sign-in has run out. Connect GitHub again.",
+    "githubCapacity": "Capacity planning does not read sprints from GitHub. A team that works in GitHub types its velocity and the sprint's dates into its capacity plan.",
+    "githubEstimateTo": "Where estimates go in GitHub",
+    "githubEstimateLabel": "An “estimate: N” label on the issue",
+    "githubEstimateField": "{{project}}: {{field}}",
+    "githubEstimateNote": "A number field of a GitHub project gets the estimate, and the issue is added to the project if it is not in it. Without one, the issue gets an “estimate: N” label in place of any earlier one.",
     "descriptionMember": "Issues from these can be imported into planning poker as stories.",
     "disconnectTitle": "Disconnect {{name}}?",
     "disconnectDescription": "Stories that were already imported are kept, with their links.",
@@ -115,6 +125,10 @@
       "automatic": "Send as soon as an estimate is saved"
     },
     "sendingNote": {
+      "github": {
+        "oauth": "OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}.",
+        "token": "Needs a token that can edit issues in {{name}}, and projects for a number field. OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}."
+      },
       "jira": {
         "oauth": "OpenSCRUM only changes the story points of the issue, and only for stories imported from {{name}}.",
         "token": "Needs a token that can edit issues in {{name}}. OpenSCRUM only changes the story points of the issue, and only for stories imported from {{name}}."
@@ -128,6 +142,8 @@
     "connectAgain": "Connect again to send estimates",
     "outcome": {
       "connected": "{{name}} is connected.",
+      "installRequested": "Your GitHub organisation's owners have been asked to install the app. Connect GitHub again once they have.",
+      "noInstallation": "The app is not installed on any GitHub account you can reach. Install it on your organisation, or your own account, then connect again.",
       "cancelled": "Connecting {{name}} was cancelled.",
       "notAdmin": "Only an owner or admin can connect {{name}}.",
       "noSite": "That Atlassian account cannot reach any Jira Cloud site. Sign in with one that can.",

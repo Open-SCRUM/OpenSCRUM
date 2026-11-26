@@ -80,13 +80,13 @@ export function ImportStories({ sessionId, importPath }: { sessionId?: string; i
         {canManage ? (
           <Trans
             t={t}
-            i18nKey="import.connect"
+            i18nKey="import.connectAny"
             components={{
               a: <Link className="text-brand-text underline underline-offset-4" to="/settings" />,
             }}
           />
         ) : (
-          t('import.askAdmin')
+          t('import.askAdminAny')
         )}
       </p>
     );
@@ -137,9 +137,13 @@ function ImportDialog({
   const [projectId, setProjectId] = useState('');
   const [search, setSearch] = useState('');
   // The filters start empty each time the picker opens; empty means all.
+  // GitHub's milestone is its sprint.
   const [sprint, setSprint] = useState('');
   const [status, setStatus] = useState('');
   const [jql, setJql] = useState('');
+  // GitHub only: a label, and closed issues instead of open ones.
+  const [label, setLabel] = useState('');
+  const [state, setState] = useState<'' | 'closed'>('');
   const [filterOptions, setFilterOptions] = useState<TrackerIssueFilterOptions>();
   const [filtersError, setFiltersError] = useState<string>();
   const [issues, setIssues] = useState<TrackerIssue[]>();
@@ -193,6 +197,10 @@ function ImportDialog({
     const timer = setTimeout(() => {
       const query = new URLSearchParams({ project: projectId, search, sprint, status });
       if (provider === 'jira') query.set('jql', jql);
+      if (provider === 'github') {
+        query.set('label', label);
+        query.set('state', state);
+      }
       api<TrackerIssue[]>('GET', `${base}/issues?${query}`).then(
         (loaded) => {
           if (stale) return;
@@ -210,14 +218,16 @@ function ImportDialog({
       stale = true;
       clearTimeout(timer);
     };
-  }, [base, provider, projectId, search, sprint, status, jql]);
+  }, [base, provider, projectId, search, sprint, status, jql, label, state]);
 
-  const filtered = Boolean(search || sprint || status || jql);
+  const filtered = Boolean(search || sprint || status || jql || label || state);
   const clearFilters = () => {
     setSearch('');
     setSprint('');
     setStatus('');
     setJql('');
+    setLabel('');
+    setState('');
   };
 
   const toggle = (id: string) => {
@@ -275,9 +285,10 @@ function ImportDialog({
                     setProjectId(event.target.value);
                     setIssues(undefined);
                     setSelected(new Set());
-                    // Sprints and statuses belong to a project or team.
+                    // Sprints and statuses belong to a project or team, milestones and labels to a repository.
                     setSprint('');
                     setStatus('');
+                    setLabel('');
                   }}
                 >
                   {projects.map((project) => (
@@ -299,8 +310,63 @@ function ImportDialog({
             </div>
 
             {/* The filters for the list, in one row beneath the project and search. */}
-            {(provider === 'jira' || filterOptions?.sprints || filterOptions?.statuses.length || filtered) && (
+            {(provider === 'jira' ||
+              provider === 'github' ||
+              filterOptions?.sprints ||
+              filterOptions?.statuses.length ||
+              filtered) && (
               <div className="flex flex-wrap items-end gap-4 sm:flex-nowrap">
+                {provider === 'github' && filterOptions?.milestones && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-1">
+                    <Label htmlFor={`${fieldId}-milestone`}>{t('import.milestone')}</Label>
+                    <NativeSelect
+                      id={`${fieldId}-milestone`}
+                      className="w-full"
+                      value={sprint}
+                      onChange={(event) => setSprint(event.target.value)}
+                    >
+                      <NativeSelectOption value="">{t('import.anyMilestone')}</NativeSelectOption>
+                      {filterOptions.milestones.map((milestone) => (
+                        <NativeSelectOption key={milestone.id} value={milestone.id}>
+                          {milestone.name}
+                        </NativeSelectOption>
+                      ))}
+                      <NativeSelectOption value="backlog">{t('import.noMilestone')}</NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                )}
+                {provider === 'github' && filterOptions?.labels && filterOptions.labels.length > 0 && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-1">
+                    <Label htmlFor={`${fieldId}-label`}>{t('import.label')}</Label>
+                    <NativeSelect
+                      id={`${fieldId}-label`}
+                      className="w-full"
+                      value={label}
+                      onChange={(event) => setLabel(event.target.value)}
+                    >
+                      <NativeSelectOption value="">{t('import.anyLabel')}</NativeSelectOption>
+                      {filterOptions.labels.map((name) => (
+                        <NativeSelectOption key={name} value={name}>
+                          {name}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
+                {provider === 'github' && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-1">
+                    <Label htmlFor={`${fieldId}-state`}>{t('import.state')}</Label>
+                    <NativeSelect
+                      id={`${fieldId}-state`}
+                      className="w-full"
+                      value={state}
+                      onChange={(event) => setState(event.target.value === 'closed' ? 'closed' : '')}
+                    >
+                      <NativeSelectOption value="">{t('import.stateOpen')}</NativeSelectOption>
+                      <NativeSelectOption value="closed">{t('import.stateClosed')}</NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                )}
                 {filterOptions?.sprints && (
                   <div className="w-full min-w-0 space-y-2 sm:flex-1">
                     <Label htmlFor={`${fieldId}-sprint`}>{t(`import.sprint.${provider}`)}</Label>
@@ -366,7 +432,9 @@ function ImportDialog({
               </div>
             )}
             {filtersError && (
-              <p className="text-sm text-muted-foreground">{t('import.filtersFailed', { error: filtersError })}</p>
+              <p className="text-sm text-muted-foreground">
+                {t(provider === 'github' ? 'import.filtersFailedGitHub' : 'import.filtersFailed', { error: filtersError })}
+              </p>
             )}
 
             {/* The results keep one height whatever they hold, so the dialog
@@ -384,7 +452,7 @@ function ImportDialog({
               </p>
             ) : issues.length === 0 ? (
               <p className="grid h-72 place-items-center rounded-lg border border-dashed text-muted-foreground">
-                {t('import.none')}
+                {t(state === 'closed' ? 'import.noneClosed' : 'import.none')}
               </p>
             ) : (
               <ul className="h-72 divide-y overflow-y-auto rounded-lg border">

@@ -28,11 +28,12 @@ import {
   type StandupState,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { and, asc, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
 import { db } from './db/client.ts';
 import {
+  accounts,
   meetingTimers,
   members,
   standupActions,
@@ -103,9 +104,10 @@ function inProgressFor(
   organizationId: string,
   email: string,
   scope: string | null,
+  githubUserId: string | null = null,
 ) {
   // The connection is part of the key, so connecting a tracker again starts afresh.
-  const key = JSON.stringify([organizationId, connectionId, email.toLowerCase(), scope]);
+  const key = JSON.stringify([organizationId, connectionId, email.toLowerCase(), scope, githubUserId]);
   const now = Date.now();
   const cached = issueCache.get(key);
   if (cached && cached.expires > now) return cached.issues;
@@ -115,7 +117,7 @@ function inProgressFor(
     for (const [oldKey, entry] of issueCache) if (entry.expires <= now) issueCache.delete(oldKey);
   }
   const issues = tracker
-    .listInProgressFor(email, scope)
+    .listInProgressFor(email, scope, githubUserId)
     .then((found) => found.map((issue): StandupIssue => ({ provider, ...issue })));
   issueCache.set(key, { expires: now + ISSUES_CACHE_MS, issues });
   issues.catch(() => issueCache.delete(key));
@@ -123,6 +125,19 @@ function inProgressFor(
 }
 
 type ConnectedTracker = { connectionId: string; provider: TrackerProvider; tracker: Tracker };
+
+/**
+ * The GitHub accounts these people's own accounts are linked to, by GitHub's
+ * user id, for finding them in GitHub before (or without) a public address.
+ */
+async function githubAccountsOf(userIds: string[]): Promise<Map<string, string>> {
+  if (userIds.length === 0) return new Map();
+  const rows = await db
+    .select({ userId: accounts.userId, accountId: accounts.accountId })
+    .from(accounts)
+    .where(and(eq(accounts.providerId, 'github'), inArray(accounts.userId, userIds)));
+  return new Map(rows.map((row) => [row.userId, row.accountId]));
+}
 
 /**
  * The trackers an organisation is connected to (or just one of them), each
@@ -176,6 +191,9 @@ async function issuesOf(
   const connections = await trackersOf(organizationId);
   const byPerson = new Map<string, StandupIssue[]>(people.map((person) => [person.userId, []]));
   const problems: string[] = [];
+  const githubAccounts = connections.some((connection) => connection.provider === 'github')
+    ? await githubAccountsOf(people.map((person) => person.userId))
+    : new Map<string, string>();
 
   for (const connection of connections) {
     const { provider, connected } = connection;
@@ -189,7 +207,13 @@ async function issuesOf(
       await Promise.all(
         people.slice(start, start + LOOKUPS_AT_ONCE).map(async (person) => {
           try {
-            const found = await inProgressFor(connected, organizationId, person.email, scope);
+            const found = await inProgressFor(
+              connected,
+              organizationId,
+              person.email,
+              scope,
+              provider === 'github' ? (githubAccounts.get(person.userId) ?? null) : null,
+            );
             byPerson.get(person.userId)!.push(...found);
           } catch (error) {
             // One message for the tracker, however many people it failed for.
@@ -862,9 +886,11 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     if (connection?.problem) fail(409, connection.problem);
     if (!person || !connection?.connected) fail(404, `${trackerNames[body.provider]} is not connected.`);
     const scope = (await teamTrackerDefault(standup.teamId, body.provider))?.projectId ?? null;
+    const githubUserId =
+      body.provider === 'github' ? ((await githubAccountsOf([userId])).get(userId) ?? null) : null;
     let issues: StandupIssue[];
     try {
-      issues = await inProgressFor(connection.connected, standup.organizationId, person.email, scope);
+      issues = await inProgressFor(connection.connected, standup.organizationId, person.email, scope, githubUserId);
     } catch (error) {
       fail(502, problemWith(body.provider, error));
     }
