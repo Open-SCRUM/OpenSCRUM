@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { after, beforeEach, describe, test } from 'node:test';
+import { createHash } from 'node:crypto';
+import { after, beforeEach, describe, test, type TestContext } from 'node:test';
+import { hashPassword } from 'better-auth/crypto';
 import { eq, like } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { LimitSettings } from './rate-limits.ts';
@@ -19,10 +21,11 @@ import {
 } from './testing.ts';
 
 const { config } = await import('./config.ts');
-const { invitations, organisations, rateLimitCounters, sessions, users } = await import('./db/schema.ts');
+const { accounts, invitations, organisations, rateLimitCounters, sessions, users } = await import('./db/schema.ts');
 const { CLIENT_ADDRESS_HEADER } = await import('./trusted-proxies.ts');
 const { buildApp } = await import('./app.ts');
-const { createAuth } = await import('./auth.ts');
+const { createAuth, PASSWORD_BREACHED } = await import('./auth.ts');
+const { createResetLink } = await import('./password-reset-links.ts');
 const { FAILED_SIGN_IN_LONGEST_WAIT, limitsFor, signInFailed, signInWait } = await import('./rate-limits.ts');
 
 // Apps with limits of their own, for the tests of the limits at the end.
@@ -482,5 +485,127 @@ describe('creating organisations (hosted)', () => {
     const bob = visitor(app);
     await signUp(bob, 'bob@example.com');
     assert.equal((await createOrganisation(bob, 'Umbrella')).statusCode, 200);
+  });
+});
+
+describe('choosing a password', () => {
+  const passwordOf = (length: number) => 'p'.repeat(length);
+  const codeOf = (response: { json(): { code?: string } }) => response.json().code;
+
+  test('a new one is 12 to 128 characters, and a shorter one chosen before still signs in', async () => {
+    const ada = visitor(hosted);
+    const tooShort = await signUp(ada, 'ada@example.com', { password: passwordOf(11) });
+    assert.equal(tooShort.statusCode, 400);
+    assert.equal(codeOf(tooShort), 'PASSWORD_TOO_SHORT');
+    const tooLong = await signUp(ada, 'ada@example.com', { password: passwordOf(129) });
+    assert.equal(tooLong.statusCode, 400);
+    assert.equal(codeOf(tooLong), 'PASSWORD_TOO_LONG');
+    assert.equal((await signUp(ada, 'ada@example.com', { password: passwordOf(12) })).statusCode, 200);
+    assert.equal((await signUp(visitor(hosted), 'bob@example.com', { password: passwordOf(128) })).statusCode, 200);
+
+    // Someone whose 8-character password was set before the rule.
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, 'ada@example.com'));
+    await db.update(accounts).set({ password: await hashPassword('old pass') }).where(eq(accounts.userId, user!.id));
+    const signedIn = visitor(hosted);
+    const signIn = await signedIn('POST', '/api/auth/sign-in/email', { email: 'ada@example.com', password: 'old pass' });
+    assert.equal(signIn.statusCode, 200, signIn.body);
+
+    // Changing it follows the rule.
+    const change = (newPassword: string) =>
+      signedIn('POST', '/api/auth/change-password', { currentPassword: 'old pass', newPassword });
+    const shortChange = await change('new pass');
+    assert.equal(shortChange.statusCode, 400);
+    assert.equal(codeOf(shortChange), 'PASSWORD_TOO_SHORT');
+    assert.equal((await change('a much longer password')).statusCode, 200);
+  });
+
+  /**
+   * Stands in for Have I Been Pwned's range API, as it answers: every breached
+   * password's SHA-1 hash that starts with the 5 characters asked for, without
+   * those 5, and padding. It knows of `breached`. `asked` is every address
+   * asked for; `down` makes it unreachable.
+   */
+  function breachService(t: TestContext, breached: string[]) {
+    const real = globalThis.fetch;
+    const service = { asked: [] as string[], down: false };
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith('https://api.pwnedpasswords.com/')) return real(input, init);
+      service.asked.push(url);
+      if (service.down) throw new TypeError('fetch failed');
+      const prefix = url.slice(-5).toUpperCase();
+      const lines = breached
+        .map((password) => createHash('sha1').update(password).digest('hex').toUpperCase())
+        .filter((hash) => hash.startsWith(prefix))
+        .map((hash) => `${hash.slice(5)}:42`);
+      lines.push('0123456789ABCDEF0123456789ABCDEF012:0');
+      return new Response(lines.join('\r\n'), { headers: { 'content-type': 'text/plain' } });
+    }) as typeof fetch;
+    t.after(() => {
+      globalThis.fetch = real;
+    });
+    return service;
+  }
+
+  const breachedPassword = 'correct horse battery staple';
+
+  test('a new one that has been in a data breach is refused, and only the start of its hash is sent', async (t) => {
+    const service = breachService(t, [breachedPassword]);
+    const auth = createAuth({ multiTenant: true, breachCheck: true });
+    const app = await buildApp(auth, { logger: false });
+    limitedApps.push(app);
+
+    const refused = await signUp(visitor(app), 'ada@example.com', { password: breachedPassword });
+    assert.equal(refused.statusCode, 400);
+    assert.equal(codeOf(refused), 'PASSWORD_COMPROMISED');
+    assert.equal(refused.json().message, PASSWORD_BREACHED);
+    // Only 5 characters of the hash went out: not the password, nor the rest of its hash.
+    const hash = createHash('sha1').update(breachedPassword).digest('hex').toUpperCase();
+    assert.deepEqual(service.asked, [`https://api.pwnedpasswords.com/range/${hash.slice(0, 5)}`]);
+
+    const ada = visitor(app);
+    assert.equal((await signUp(ada, 'ada@example.com')).statusCode, 200);
+
+    // Changing it and resetting it are checked the same way.
+    const changed = await ada('POST', '/api/auth/change-password', {
+      currentPassword: 'correct horse battery',
+      newPassword: breachedPassword,
+    });
+    assert.equal(changed.statusCode, 400);
+    assert.equal(codeOf(changed), 'PASSWORD_COMPROMISED');
+    const [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, 'ada@example.com'));
+    const { url } = await createResetLink(auth, user!.id);
+    const token = new URL(url).searchParams.get('token')!;
+    const reset = (newPassword: string) => visitor(app)('POST', '/api/auth/reset-password', { token, newPassword });
+    assert.equal(codeOf(await reset(breachedPassword)), 'PASSWORD_COMPROMISED');
+    assert.equal((await reset('a password nobody has had')).statusCode, 200);
+
+    // Signing in asks nothing of the service.
+    const asked = service.asked.length;
+    const signIn = await visitor(app)('POST', '/api/auth/sign-in/email', {
+      email: 'ada@example.com',
+      password: 'a password nobody has had',
+    });
+    assert.equal(signIn.statusCode, 200);
+    assert.equal(service.asked.length, asked);
+  });
+
+  test('if the breach service cannot be reached, the password is refused with a message to try again later', async (t) => {
+    const service = breachService(t, [breachedPassword]);
+    service.down = true;
+    const app = await buildApp(createAuth({ multiTenant: true, breachCheck: true }), { logger: false });
+    limitedApps.push(app);
+    const refused = await signUp(visitor(app), 'ada@example.com', { password: 'a password nobody has had' });
+    assert.equal(refused.statusCode, 500);
+    assert.equal(refused.json().message, 'Failed to check password. Please try again later.');
+    assert.equal(await db.$count(users), 0);
+  });
+
+  test('with the check turned off, nothing is sent anywhere', async (t) => {
+    const service = breachService(t, [breachedPassword]);
+    const app = await buildApp(createAuth({ multiTenant: true, breachCheck: false }), { logger: false });
+    limitedApps.push(app);
+    assert.equal((await signUp(visitor(app), 'ada@example.com', { password: breachedPassword })).statusCode, 200);
+    assert.deepEqual(service.asked, []);
   });
 });

@@ -151,10 +151,11 @@ With the HTTPS option, Caddy adds these headers to every response, for the app a
 
 | Header | What it does |
 | --- | --- |
-| `Strict-Transport-Security: max-age=31536000` | Once a browser has seen it, it uses only `https://` for your address for the next year, even if someone types `http://`. |
+| `Strict-Transport-Security: max-age=31536000; includeSubDomains` | Once a browser has seen it, it uses only `https://` for your address, and for every address under it, for the next year, even if someone types `http://`. |
 | `X-Content-Type-Options: nosniff` | Browsers treat each file as the type the server says it is, so a file can only run as a script if it is sent as one. |
 | `Referrer-Policy: strict-origin-when-cross-origin` | When someone follows a link to another site, that site learns only your address, not which page they were on. |
 | `Permissions-Policy` | Turns off the camera, microphone and location, which OpenSCRUM never uses. |
+| `Cross-Origin-Opener-Policy: same-origin` | A page of another site that opens OpenSCRUM in a new window gets no hold on that window, and OpenSCRUM none on the windows it opens. |
 | `Content-Security-Policy` | Lists what the pages may load and run (below). |
 
 Caddy also stops sending its `Server` header, so responses do not say which web server you run.
@@ -163,6 +164,8 @@ The Content-Security-Policy lets the app load scripts, styles, fonts and images 
 
 ::: warning HSTS lasts a year
 Only turn on the HTTPS option for an address that will stay on HTTPS. A browser that has visited it refuses plain `http://` there for the next year, even after you turn the option off.
+
+The same goes for every address under it (`includeSubDomains`): with OpenSCRUM at `scrum.example.com`, that is `anything.scrum.example.com`, not `example.com` or its other addresses. If you run OpenSCRUM at a domain's own address, such as `example.com`, every site under that domain has to be on HTTPS too. The header does not ask to be on the browsers' built-in HTTPS list ("preload"), so the year starts only once someone visits.
 :::
 
 #### Loosening the policy {#loosening-the-csp}

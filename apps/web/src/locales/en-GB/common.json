@@ -11,5 +11,10 @@
   "somethingWentWrong": "Something went wrong.",
   "passwordHint_one": "At least {{count}} character.",
   "passwordHint_other": "At least {{count}} characters.",
+  "passwordTooShort_one": "Choose a password of at least {{count}} character.",
+  "passwordTooShort_other": "Choose a password of at least {{count}} characters.",
+  "passwordTooLong_one": "Choose a password of at most {{count}} character.",
+  "passwordTooLong_other": "Choose a password of at most {{count}} characters.",
+  "passwordBreached": "This password has appeared in a data breach, so it is among the first that attackers try. Choose a different one.",
   "options": "Options"
 }

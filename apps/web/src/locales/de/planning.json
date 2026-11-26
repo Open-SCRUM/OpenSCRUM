@@ -107,6 +107,13 @@
     "turnOffTitle": "Gastlink deaktivieren?",
     "turnOffConfirm": "Der Link funktioniert nicht mehr. Die Gäste, die darüber beigetreten sind, werden aus dieser Sitzung entfernt, und ihre Stimmen mit ihnen.",
     "turnOn": "Gastlink aktivieren",
+    "guestLinkWorksFor": "Link gilt",
+    "guestLinkForever": "Bis er deaktiviert wird",
+    "guestLinkDays_one": "{{count}} Tag",
+    "guestLinkDays_other": "{{count}} Tage",
+    "guestLinkUntil": "Gilt bis {{when}}. Danach kann niemand mehr darüber beitreten, und seine Gäste sind draußen.",
+    "guestLinkNoEnd": "Gilt, bis er deaktiviert oder ersetzt wird.",
+    "guestLinkExpired": "Abgelaufen am {{when}}. Ersetzen Sie ihn, um wieder Gäste hereinzulassen.",
     "changeCards": "Karten ändern …",
     "guestLink": "Gastlink …"
   },

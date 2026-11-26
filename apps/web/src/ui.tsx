@@ -1,3 +1,5 @@
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@openscrum/shared';
+import i18next from 'i18next';
 import { ChevronDown, CircleAlert } from 'lucide-react';
 import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -145,10 +147,11 @@ export function Field({
   );
 }
 
-/** The shortest password that can be chosen; the server enforces its own limit as well. */
-const MIN_PASSWORD_LENGTH = 8;
-
-/** A password field for choosing a new password, with how short it may be as its hint. */
+/**
+ * A password field for choosing a new password, with how short it may be as
+ * its hint. The lengths are the server's (`PASSWORD_MIN_LENGTH`), which
+ * checks them as well.
+ */
 export function NewPasswordField({ label }: { label: string }) {
   const { t } = useTranslation();
   return (
@@ -157,12 +160,28 @@ export function NewPasswordField({ label }: { label: string }) {
       name="password"
       type="password"
       autoComplete="new-password"
-      minLength={MIN_PASSWORD_LENGTH}
-      hint={t('passwordHint', { count: MIN_PASSWORD_LENGTH })}
+      minLength={PASSWORD_MIN_LENGTH}
+      maxLength={PASSWORD_MAX_LENGTH}
+      hint={t('passwordHint', { count: PASSWORD_MIN_LENGTH })}
       required
     />
   );
 }
+
+/** The messages for the reasons the server refuses a new password, by Better Auth's code for each. */
+const NEW_PASSWORD_ERRORS: Record<string, () => string> = {
+  PASSWORD_TOO_SHORT: () => i18next.t('passwordTooShort', { ns: 'common', count: PASSWORD_MIN_LENGTH }),
+  PASSWORD_TOO_LONG: () => i18next.t('passwordTooLong', { ns: 'common', count: PASSWORD_MAX_LENGTH }),
+  PASSWORD_COMPROMISED: () => i18next.t('passwordBreached', { ns: 'common' }),
+};
+
+/**
+ * What to tell someone whose new password the server would not take, in the
+ * language being shown: that it is too short or too long, or has been in a
+ * data breach. Anything else, the server says in its own words.
+ */
+export const newPasswordError = (error: { code?: string; message?: string }) =>
+  (error.code && NEW_PASSWORD_ERRORS[error.code]?.()) || error.message;
 
 export function ErrorMessage({ children }: { children?: ReactNode }) {
   if (!children) return null;

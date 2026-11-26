@@ -107,6 +107,13 @@
     "turnOffTitle": "Turn off the guest link?",
     "turnOffConfirm": "The link stops working. The guests who joined with it are removed from this session, and their votes with them.",
     "turnOn": "Turn on guest link",
+    "guestLinkWorksFor": "Link works for",
+    "guestLinkForever": "Until it is turned off",
+    "guestLinkDays_one": "{{count}} day",
+    "guestLinkDays_other": "{{count}} days",
+    "guestLinkUntil": "Works until {{when}}. After that nobody can join by it, and its guests are out.",
+    "guestLinkNoEnd": "Works until it is turned off or replaced.",
+    "guestLinkExpired": "Expired on {{when}}. Replace it to let guests in again.",
     "changeCards": "Change cards…",
     "guestLink": "Guest link…"
   },

@@ -72,6 +72,9 @@ services:
       ORGANISATIONS_PER_USER_PER_DAY: ${ORGANISATIONS_PER_USER_PER_DAY:-}
       MEETINGS_PER_ORGANISATION: ${MEETINGS_PER_ORGANISATION:-}
       STORIES_PER_ORGANISATION: ${STORIES_PER_ORGANISATION:-}
+      # Optional: off stops checking new passwords against data breaches (Have
+      # I Been Pwned), for an install without the internet. Empty means on.
+      PASSWORD_BREACH_CHECK: ${PASSWORD_BREACH_CHECK:-}
       # Optional: links to the service's terms and privacy policy, and a support address.
       TERMS_URL: ${TERMS_URL:-}
       PRIVACY_URL: ${PRIVACY_URL:-}

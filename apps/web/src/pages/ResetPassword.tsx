@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { authClient } from '../auth-client.ts';
 import { useInstance } from '../instance.ts';
-import { AuthPage, Form, NewPasswordField } from '../ui.tsx';
+import { AuthPage, Form, NewPasswordField, newPasswordError } from '../ui.tsx';
 
 /**
  * Where a reset link lands, with a `token` or, if it is not valid, an `error`:
@@ -39,7 +39,7 @@ export function ResetPassword() {
         submitLabel={t('resetPassword.submit')}
         action={async ({ password = '' }) => {
           const { error } = await authClient.resetPassword({ newPassword: password, token });
-          if (error) return error.message;
+          if (error) return newPasswordError(error);
           navigate('/sign-in?reset=done', { replace: true });
         }}
       >

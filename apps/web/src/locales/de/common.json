@@ -11,5 +11,10 @@
   "somethingWentWrong": "Etwas ist schiefgelaufen.",
   "passwordHint_one": "Mindestens {{count}} Zeichen.",
   "passwordHint_other": "Mindestens {{count}} Zeichen.",
+  "passwordTooShort_one": "Wählen Sie ein Passwort mit mindestens {{count}} Zeichen.",
+  "passwordTooShort_other": "Wählen Sie ein Passwort mit mindestens {{count}} Zeichen.",
+  "passwordTooLong_one": "Wählen Sie ein Passwort mit höchstens {{count}} Zeichen.",
+  "passwordTooLong_other": "Wählen Sie ein Passwort mit höchstens {{count}} Zeichen.",
+  "passwordBreached": "Dieses Passwort ist schon bei einem Datenleck bekannt geworden und gehört deshalb zu den ersten, die Angreifer ausprobieren. Wählen Sie ein anderes.",
   "options": "Optionen"
 }

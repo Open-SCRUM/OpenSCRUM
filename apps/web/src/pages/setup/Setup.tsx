@@ -14,7 +14,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { api } from '../../api.ts';
 import { authClient } from '../../auth-client.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import { Field, Form, Logo, NewPasswordField } from '../../ui.tsx';
+import { Field, Form, Logo, NewPasswordField, newPasswordError } from '../../ui.tsx';
 import { AppSettings, EmailSection, PublicAddress } from '../instance/sections.tsx';
 import { checkYourEmail } from '../SignUp.tsx';
 import type { SetupState } from './useSetupOpen.ts';
@@ -122,7 +122,7 @@ function AccountStep({ code, multiTenant }: { code: string; multiTenant: boolean
             locale: currentLocale(),
             callbackURL: '/',
           } as Parameters<typeof authClient.signUp.email>[0]);
-          if (error) return error.message;
+          if (error) return newPasswordError(error);
           // Where the server sends email, the address has to be confirmed before anything else.
           if (!data.token) {
             await checkYourEmail(navigate, email, '/sign-in');

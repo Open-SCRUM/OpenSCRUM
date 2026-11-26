@@ -7,7 +7,7 @@ import { authClient } from '../auth-client.ts';
 import { continueWith, ProviderButton } from '../components/SignInProviders.tsx';
 import { currentLocale } from '../i18n/index.ts';
 import { AgreeToTerms, checkYourEmail } from './SignUp.tsx';
-import { AuthPage, Button, ErrorMessage, Field, Form, NewPasswordField } from '../ui.tsx';
+import { AuthPage, Button, ErrorMessage, Field, Form, NewPasswordField, newPasswordError } from '../ui.tsx';
 
 type InvitationDetails = {
   email: string;
@@ -88,7 +88,7 @@ export function Invitation() {
               // Proves to the server that this sign-up was invited.
               invitationId: id,
             } as Parameters<typeof authClient.signUp.email>[0]);
-            if (error) return error.message;
+            if (error) return newPasswordError(error);
             // Without a session, the address has to be confirmed first.
             if (data.token) return accept();
             await checkYourEmail(navigate, invitation.email, signIn);

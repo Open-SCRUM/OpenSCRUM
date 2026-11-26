@@ -279,6 +279,6 @@ No message ever holds an **email address**: people are named and given by their 
 
 ## Using the API
 
-Webhooks can also be managed with the [API](./api): `GET /api/webhooks`, `POST /api/webhooks`, `PUT /api/webhooks/:id`, `DELETE /api/webhooks/:id`, `POST /api/webhooks/:id/secret`, `GET /api/webhooks/:id/deliveries`, `POST /api/webhooks/:id/test` and `POST /api/webhooks/:id/deliveries/:deliveryId/redeliver`. They are for owners and admins, with a token that belongs to one. A `POST` or `PUT` takes `{ "url": "https://…", "events": ["meeting.created"], "enabled": true }`.
+Webhooks can also be read with the [API](./api), with a token that belongs to an owner or admin: `GET /api/webhooks` and `GET /api/webhooks/:id/deliveries`. A token cannot add, change, test, redeliver or delete them, or make a new secret, so that a token cannot send the organisation's data somewhere new. Do that under **Settings → Webhooks**, signed in as yourself.
 
 Instance webhooks have the same routes under `/api/instance/webhooks`, for a signed-in instance administrator. API tokens belong to an organisation, so they cannot use them.

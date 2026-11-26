@@ -73,7 +73,13 @@ export async function guestOf(request: FastifyRequest) {
 export const removeGuests = (sessionId: string) =>
   db.delete(planningGuests).where(eq(planningGuests.sessionId, sessionId));
 
-/** The session a guest link opens, if the link is on and its organisation allows it. */
+/** What someone opening a guest link that has expired is told, with a 410. */
+export const LINK_EXPIRED = 'This guest link has expired. Ask whoever sent it for a new one.';
+
+/**
+ * The session a guest link opens, if the link is on and its organisation
+ * allows it. Refuses a link that has expired, so that the page can say so.
+ */
 async function findLinkedSession(link: string) {
   const [found] = await db
     .select({
@@ -81,6 +87,7 @@ async function findLinkedSession(link: string) {
       name: planningSessions.name,
       organizationId: planningSessions.organizationId,
       organisationName: organisations.name,
+      expiresAt: planningSessions.guestLinkExpiresAt,
     })
     .from(planningSessions)
     .innerJoin(organisations, eq(organisations.id, planningSessions.organizationId))
@@ -92,6 +99,7 @@ async function findLinkedSession(link: string) {
         isNull(planningSessions.archivedAt),
       ),
     );
+  if (found?.expiresAt && found.expiresAt <= new Date()) fail(410, LINK_EXPIRED);
   return found;
 }
 
@@ -134,19 +142,20 @@ export const guestRoutes: FastifyPluginAsync = async (app) => {
     await enforce(app.limits.guestsPerAddress, `${found.id}\n${address}`);
 
     const secret = newSecret();
+    // A guest's time is up after GUEST_HOURS, or when the link expires, if that is sooner.
+    const now = Date.now();
+    const expiresAt = new Date(Math.min(now + GUEST_HOURS * 60 * 60 * 1000, found.expiresAt?.getTime() ?? Infinity));
     await db.insert(planningGuests).values({
       organizationId: found.organizationId,
       sessionId: found.id,
       name: body.data.name,
       tokenHash: hash(secret),
-      expiresAt: new Date(Date.now() + GUEST_HOURS * 60 * 60 * 1000),
+      expiresAt,
     });
     const secure = config.PUBLIC_URL.startsWith('https://') ? '; Secure' : '';
+    const maxAge = Math.ceil((expiresAt.getTime() - now) / 1000);
     return reply
-      .header(
-        'set-cookie',
-        `${GUEST_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${GUEST_HOURS * 3600}${secure}`,
-      )
+      .header('set-cookie', `${GUEST_COOKIE}=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure}`)
       .send({ sessionId: found.id });
   });
 };

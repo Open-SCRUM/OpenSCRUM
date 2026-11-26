@@ -16,8 +16,13 @@
 # or send forms anywhere but back to the same site.
 (security_headers) {
 	header {
-		# Browsers use only HTTPS for this address for the next year.
-		Strict-Transport-Security "max-age=31536000"
+		# Browsers use only HTTPS for this address, and every address under it,
+		# for the next year. (Not "preload": that is a promise to browser makers
+		# for the whole domain, which a self-hosted install cannot make for its owner.)
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		# A page of another site that opens one of these pages in a new window
+		# gets no hold on it, and these pages none on the windows they open.
+		Cross-Origin-Opener-Policy same-origin
 		# Files are only ever used as the type they are sent as.
 		X-Content-Type-Options nosniff
 		# Other sites see where a visitor came from, but not the page.

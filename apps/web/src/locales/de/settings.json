@@ -217,6 +217,7 @@
     "nameHint": "Wofür es gedacht ist, zum Beispiel „CI“.",
     "whatItCanDo": "Was es darf",
     "expiresLabel": "Läuft ab",
+    "expiresHint": "Ein Token mit Ablaufdatum funktioniert von selbst nicht mehr, wenn es vergessen wird oder in falsche Hände gerät. Wählen Sie die kürzeste Zeit, die für seinen Zweck reicht.",
     "create": "Token erstellen"
   },
   "signIn": {

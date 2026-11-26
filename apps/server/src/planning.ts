@@ -12,6 +12,7 @@ import {
   facilitatedSchema,
   facilitatorSchema,
   facilitatorVotesSchema,
+  guestLinkSchema,
   guestLinksAllowedSchema,
   importStoriesSchema,
   meetingTeamSchema,
@@ -416,6 +417,8 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       canManageGuests,
       guestLinksAllowed: organisation?.guestLinksAllowed ?? true,
       guestLink: canManageGuests ? session.guestLink : null,
+      guestLinkExpiresAt:
+        canManageGuests && session.guestLink ? (session.guestLinkExpiresAt?.toISOString() ?? null) : null,
       cards: session.cards,
       facilitated: session.facilitated,
       facilitatorId: session.facilitatorId,
@@ -1420,13 +1423,15 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   // The guest link. Whoever started the session, an owner or an admin can turn
   // it on, replace it or turn it off. Replacing or turning it off removes the
   // guests who joined by it, and the change tells their connections to close.
+  // Turning it on or replacing it may give it a number of days to work for;
+  // when they are over, nobody can join by it and its guests are out too.
   const requireGuestManager = (session: Session, userId: string, role: string) => {
     if (!canDelete(session, userId, role)) {
       fail(403, 'Only whoever started the session, an owner or an admin can do that.');
     }
   };
 
-  action('POST', '/guest-link', nothing, async ({ session, userId, role }) => {
+  action('POST', '/guest-link', guestLinkSchema, async ({ session, body, userId, role }) => {
     requireGuestManager(session, userId, role);
     if (isAsyncOpen(session)) fail(409, 'Guests cannot join while a session is async.');
     const [organisation] = await db
@@ -1435,9 +1440,13 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       .where(eq(organisations.id, session.organizationId));
     if (!organisation?.allowed) fail(409, 'Guest links are turned off for this organisation.');
     await removeGuests(session.id);
+    const { expiresInDays } = body;
     await db
       .update(planningSessions)
-      .set({ guestLink: newSecret() })
+      .set({
+        guestLink: newSecret(),
+        guestLinkExpiresAt: expiresInDays ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000) : null,
+      })
       .where(eq(planningSessions.id, session.id));
   });
 
@@ -1449,7 +1458,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       requireGuestManager(session, userId, role);
       await db
         .update(planningSessions)
-        .set({ guestLink: null })
+        .set({ guestLink: null, guestLinkExpiresAt: null })
         .where(eq(planningSessions.id, session.id));
       await removeGuests(session.id);
     },
@@ -1478,7 +1487,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     if (!body.data.allowed) {
       const linked = await db
         .update(planningSessions)
-        .set({ guestLink: null })
+        .set({ guestLink: null, guestLinkExpiresAt: null })
         .where(
           and(eq(planningSessions.organizationId, organizationId), isNotNull(planningSessions.guestLink)),
         )

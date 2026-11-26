@@ -17,13 +17,13 @@ export function Guest() {
   const { t } = useTranslation('auth');
   const link = useParams().link!;
   const navigate = useNavigate();
-  // undefined while loading, null if the link does not work.
-  const [info, setInfo] = useState<GuestLinkInfo | null>();
+  // undefined while loading, null if the link does not work, 'expired' if its time is over.
+  const [info, setInfo] = useState<GuestLinkInfo | null | 'expired'>();
 
   useEffect(() => {
     api<GuestLinkInfo>('GET', `/api/guest/links/${encodeURIComponent(link)}`).then(
       setInfo,
-      () => setInfo(null),
+      (error: { status?: number }) => setInfo(error.status === 410 ? 'expired' : null),
     );
   }, [link]);
 
@@ -35,9 +35,13 @@ export function Guest() {
     );
   }
 
-  if (info === null) {
+  if (info === null || info === 'expired') {
+    const expired = info === 'expired';
     return (
-      <AuthPage title={t('guest.invalidTitle')} description={t('guest.invalidDescription')}>
+      <AuthPage
+        title={expired ? t('guest.expiredTitle') : t('guest.invalidTitle')}
+        description={expired ? t('guest.expiredDescription') : t('guest.invalidDescription')}
+      >
         <Link className="text-brand-text underline underline-offset-4" to="/">
           {t('goToApp')}
         </Link>
