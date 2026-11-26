@@ -897,6 +897,40 @@ describe('guests in a health check', () => {
     guestSocket.close();
   });
 
+  test('a guest’s secret votes count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInHealthCheck();
+    const speed = DEFAULT_HEALTH_AREAS[0]!.name;
+    await vote(guest, id, { [speed]: ['red'] });
+
+    // Their time runs out mid-vote, and they come back by the same link: a
+    // guest anew, with no votes of their own, so the old one goes.
+    await db.execute(sql`update health_check_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.equal((await guestViewOf(guest, id)).areas.find((area) => area.name === speed)!.myRating, null);
+    await vote(guest, id, { [speed]: ['amber'] });
+    await vote(member, id, { [speed]: ['green'] });
+    assert.equal((await stateFor(owner, id)).voters, 2);
+
+    // Someone else joins and votes, then the link is replaced: both guests are
+    // out, with their votes, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link);
+    await vote(other, id, { [speed]: ['red'] });
+    assert.equal((await stateFor(owner, id)).voters, 3);
+    await act(owner, id, 'guest-link');
+    assert.equal((await stateFor(owner, id)).voters, 1);
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await vote(guest, id, { [speed]: ['amber'] });
+    assert.equal((await stateFor(owner, id)).voters, 2);
+
+    // Revealed: the member's vote and the guest's last one, and no one's name on either.
+    await act(owner, id, 'reveal');
+    const area = (await stateFor(owner, id)).areas.find((entry) => entry.name === speed)!;
+    assert.deepEqual(area.result!.ratings, { green: 1, amber: 1, red: 0 });
+    assert.equal(area.result!.votes, 2);
+  });
+
   test('a guest writes the notes, and does nothing the host does', async () => {
     const { owner, guest, id } = await guestInHealthCheck();
     const other = await start(owner, 'Secret health check');

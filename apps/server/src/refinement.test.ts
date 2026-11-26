@@ -840,6 +840,39 @@ describe('guests in a refinement meeting', () => {
     assert.deepEqual(after.criteria, []);
   });
 
+  test('a guest’s answers count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInRefinement();
+    await act(guest, id, 'understanding', { value: 'down' });
+
+    // Their time runs out, and they come back by the same link: a guest anew,
+    // with no answer of their own, so the old one goes.
+    await db.execute(sql`update refinement_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.deepEqual((await guestViewOf(guest, id)).understanding, []);
+    await act(guest, id, 'understanding', { value: 'up' });
+    await act(member, id, 'understanding', { value: 'sideways' });
+
+    // Someone else joins and answers, then the link is replaced: both guests
+    // are out, with their answers, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link, 'Otto');
+    await act(other, id, 'understanding', { value: 'down' });
+    await act(owner, id, 'guest-link');
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await act(guest, id, 'understanding', { value: 'up' });
+
+    await act(owner, id, 'reveal');
+    const answers = (await guestViewOf(owner, id)).understanding;
+    assert.deepEqual(
+      answers.map(({ name, value }) => [name, value]),
+      [
+        ['Gwen', 'up'],
+        ['member', 'sideways'],
+      ],
+    );
+  });
+
   test('guests are marked as guests among the people here, and hear every change', async () => {
     const { owner, guest, id } = await guestInRefinement();
     const ownerSocket = await owner.connect<GuestView>(`/ws/refinements/${id}`);

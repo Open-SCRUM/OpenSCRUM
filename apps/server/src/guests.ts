@@ -7,6 +7,7 @@ import {
   type MeetingGuestState,
 } from '@openscrum/shared';
 import { and, eq, gt, inArray, isNotNull, isNull, lt, ne } from 'drizzle-orm';
+import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from './config.ts';
@@ -263,17 +264,19 @@ export async function guestReaches(kind: MeetingKind, viewer: Viewer, meetingId:
 }
 
 /**
- * Takes away the votes of a meeting's guests (or of every meeting of an
- * organisation) while the votes are still secret: a retrospective's until it
- * is time to discuss, a health check's until they are revealed. Done whenever
- * guests are removed, as planning poker's guests' votes go with them, so that
- * someone removed mid-vote cannot join again and vote twice.
- * Once the votes are shown they are part of the result, and stay, with no
- * one's name on them. A refinement meeting's answers always go with the guest.
+ * Takes away guests' votes while the votes are still secret: a
+ * retrospective's until it is time to discuss, a health check's until they are
+ * revealed. Done whenever guests are removed, as planning poker's guests'
+ * votes go with them, so that someone removed mid-vote cannot join again and
+ * vote twice: the guests of one meeting, those of every meeting of an
+ * organisation, or those whose time ran out before `expiredBefore`, in any
+ * meeting of the kind, before they are tidied away. Once the votes are shown
+ * they are part of the result, and stay, with no one's name on them. A
+ * refinement meeting's answers always go with the guest.
  */
 async function dropSecretGuestVotes(
   kind: MeetingKind,
-  of: { meetingId: string } | { organizationId: string },
+  of: { meetingId: string } | { organizationId: string } | { expiredBefore: Date },
 ) {
   const still = (table: typeof retrospectives | typeof healthChecks) =>
     db
@@ -281,16 +284,25 @@ async function dropSecretGuestVotes(
       .from(table)
       .where(
         and(
-          'meetingId' in of ? eq(table.id, of.meetingId) : eq(table.organizationId, of.organizationId),
+          'meetingId' in of
+            ? eq(table.id, of.meetingId)
+            : 'organizationId' in of
+              ? eq(table.organizationId, of.organizationId)
+              : undefined,
           ne(table.phase, 'discuss'),
         ),
       );
+  /** The votes of the guests in question: every guest's, or only those whose time has run out. */
+  const whose = (column: AnyPgColumn, guests: typeof retrospectiveGuests | typeof healthCheckGuests) =>
+    'expiredBefore' in of
+      ? inArray(column, db.select({ id: guests.id }).from(guests).where(lt(guests.expiresAt, of.expiredBefore)))
+      : isNotNull(column);
   if (kind === 'retrospective') {
     await db
       .delete(retrospectiveVotes)
       .where(
         and(
-          isNotNull(retrospectiveVotes.guestId),
+          whose(retrospectiveVotes.guestId, retrospectiveGuests),
           inArray(retrospectiveVotes.retrospectiveId, still(retrospectives)),
         ),
       );
@@ -298,7 +310,10 @@ async function dropSecretGuestVotes(
     await db
       .delete(healthCheckVotes)
       .where(
-        and(isNotNull(healthCheckVotes.guestId), inArray(healthCheckVotes.healthCheckId, still(healthChecks))),
+        and(
+          whose(healthCheckVotes.guestId, healthCheckGuests),
+          inArray(healthCheckVotes.healthCheckId, still(healthChecks)),
+        ),
       );
   }
 }
@@ -492,8 +507,12 @@ export const guestRoutes: FastifyPluginAsync = async (app) => {
       return { sessionId: found.id, kind };
     }
 
-    // Guests that have expired are of no use to anyone, so tidy up as we go.
-    await db.delete(guests).where(lt(guests.expiresAt, new Date()));
+    // Guests that have expired are of no use to anyone, so tidy up as we go,
+    // with their votes while those are secret: one coming back after their
+    // time ran out joins again as someone new.
+    const expired = new Date();
+    if (kind !== 'planning') await dropSecretGuestVotes(kind, { expiredBefore: expired });
+    await db.delete(guests).where(lt(guests.expiresAt, expired));
     if ((await db.$count(guests, eq(meetingOf, found.id))) >= MAX_GUESTS) {
       fail(409, `This ${kind === 'planning' ? 'session' : 'meeting'} has as many guests as it can take.`);
     }

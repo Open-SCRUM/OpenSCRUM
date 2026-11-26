@@ -308,9 +308,15 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
       };
       keepAlive(socket);
       const unsubscribe = pubsub.subscribe(channel, send);
+      // A guest's time is up when their identity expires, even if nothing is sent.
+      const until = (request.guest ?? request.meetingGuest)?.expiresAt;
+      const expiry = until ? setTimeout(() => socket.terminate(), until.getTime() - Date.now()) : undefined;
       // The timer as it is now, which is also what a reconnecting page needs.
       send();
-      socket.on('close', unsubscribe);
+      socket.on('close', () => {
+        clearTimeout(expiry);
+        unsubscribe();
+      });
     },
   );
 };

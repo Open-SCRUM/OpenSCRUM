@@ -1329,6 +1329,39 @@ describe('guests in a retrospective', () => {
     assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 4 });
   });
 
+  test('a guest’s secret votes count once, however they leave and come back', async () => {
+    const { owner, member, guest, id, link } = await guestInRetrospective();
+    await write(guest, id, 'A card');
+    await moveTo(owner, id, 'vote');
+    const [card] = (await stateFor(owner, id)).cards;
+    assert.equal((await act(guest, id, 'vote', { targetId: card!.id, count: 3 })).statusCode, 204);
+
+    // Their time runs out mid-vote, and they come back by the same link:
+    // a guest anew, with a fresh set of votes, so the old ones go.
+    await db.execute(sql`update retrospective_guests set expires_at = now() - interval '1 second'`);
+    assert.equal((await guest('GET', `${base}/${id}`)).statusCode, 401);
+    assert.equal((await joinLink(guest, link)).statusCode, 200);
+    assert.equal((await stateFor(guest, id)).votesLeft, 3);
+    await act(guest, id, 'vote', { targetId: card!.id, count: 2 });
+    await act(member, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Someone else joins and votes, then the link is replaced: both guests are
+    // out, with their votes, and the first comes back by the new link.
+    const other = visitor(selfHosted);
+    await joinLink(other, link);
+    await act(other, id, 'vote', { targetId: card!.id, count: 3 });
+    await act(owner, id, 'guest-link');
+    await joinLink(guest, (await guestViewOf(owner, id)).guestLink!);
+    await act(guest, id, 'vote', { targetId: card!.id, count: 1 });
+
+    // Revealed: the member's vote and the guest's last one.
+    await moveTo(owner, id, 'discuss');
+    assert.deepEqual((await stateFor(owner, id)).totals, { [card!.id]: 2 });
+    // Nothing says who cast which.
+    const rows = await db.execute(sql`select count(*)::int as count from retrospective_votes where guest_id is null and user_id is null`);
+    assert.equal(rows[0]!.count, 0);
+  });
+
   test('replacing the link removes the guests, and the new link works', async () => {
     const { owner, guest, id, link } = await guestInRetrospective();
     const socket = await guest.connect<GuestView>(`/ws/retrospectives/${id}`);
