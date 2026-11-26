@@ -10,6 +10,7 @@ process.env.JIRA_CLIENT_SECRET = 'jira-client-secret';
 const { createOrganisation, db, hosted, organisationWithMember, selfHosted, signUp, sql, visitor } =
   await import('./testing.ts');
 const { config } = await import('./config.ts');
+const { CONFLUENCE_SCOPES, hasConfluenceScopes } = await import('./trackers/oauth.ts');
 
 const TEAM = '00000000-0000-4000-8000-000000000001';
 const SITE_A = { id: 'cloud-a', name: 'acme', url: 'https://acme.atlassian.net', scopes: [], avatarUrl: '' };
@@ -448,5 +449,37 @@ describe('what the instance offers', () => {
     pretendTrackers();
     const { owner } = await organisationWithMember(selfHosted);
     assert.deepEqual((await owner('GET', '/api/trackers/options')).json().oauth, ['jira', 'linear']);
+  });
+});
+
+describe('the Confluence scopes', () => {
+  test('are asked of Atlassian with write access, and not for reading only', async () => {
+    pretendTrackers();
+    const { owner } = await organisationWithMember(selfHosted);
+    const scopes = async (body?: object) =>
+      new URL((await owner('POST', '/api/trackers/jira/oauth', body)).json().url).searchParams.get('scope')!.split(' ');
+    const write = await scopes({ write: true });
+    for (const scope of CONFLUENCE_SCOPES) assert.ok(write.includes(scope), scope);
+    assert.ok(!(await scopes()).some((scope) => scope.endsWith(':confluence')));
+  });
+
+  test('count only when the site was given every one of them', () => {
+    const all = { id: 'cloud-a', scopes: ['read:jira-work', ...CONFLUENCE_SCOPES] };
+    assert.ok(hasConfluenceScopes([all], 'cloud-a'));
+    // Connected before they were asked for: Jira's scopes only.
+    assert.ok(!hasConfluenceScopes([{ id: 'cloud-a', scopes: ['read:jira-work', 'write:jira-work'] }], 'cloud-a'));
+    assert.ok(!hasConfluenceScopes([{ id: 'cloud-a', scopes: CONFLUENCE_SCOPES.slice(1) }], 'cloud-a'));
+    // Another site's are not this one's.
+    assert.ok(!hasConfluenceScopes([{ ...all, id: 'cloud-b' }], 'cloud-a'));
+    // Atlassian may list a site once for Jira and once for Confluence.
+    assert.ok(
+      hasConfluenceScopes(
+        [
+          { id: 'cloud-a', scopes: ['read:jira-work'] },
+          { id: 'cloud-a', scopes: CONFLUENCE_SCOPES },
+        ],
+        'cloud-a',
+      ),
+    );
   });
 });

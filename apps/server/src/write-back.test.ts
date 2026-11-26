@@ -801,6 +801,9 @@ describe('connections made with OAuth', () => {
       'offline_access',
       'write:jira-work',
       'read:jira-user',
+      'read:space:confluence',
+      'read:page:confluence',
+      'write:page:confluence',
     ]);
     const jiraRead = await owner('POST', '/api/trackers/jira/oauth');
     assert.ok(!new URL(jiraRead.json().url).searchParams.get('scope')!.includes('write'));
