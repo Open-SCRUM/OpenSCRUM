@@ -2,7 +2,7 @@
   "azure": {
     "usesMicrosoft": "Azure DevOps meldet sich mit der Microsoft-App unter „Anmeldeanbieter“ an und braucht hier daher keine eigenen Angaben. Fügen Sie dieser App diese Weiterleitungsadresse hinzu und geben Sie ihr die Azure-DevOps-Berechtigung user_impersonation.",
     "guide": "So erhält die Microsoft-App Zugriff auf Azure DevOps (öffnet die Dokumentation)",
-    "ready": "Die Microsoft-App ist eingerichtet. „Mit Azure DevOps verbinden“ wird angeboten, sobald ihr die Weiterleitungsadresse und die Berechtigung hinzugefügt wurden.",
+    "ready": "Die Microsoft-App ist eingerichtet, daher wird „Mit Azure DevOps verbinden“ angeboten. Es funktioniert, sobald der App die Weiterleitungsadresse und die Berechtigung hinzugefügt wurden.",
     "needsMicrosoft": "Richten Sie zuerst die Microsoft-App ein. Bis dahin lässt sich Azure DevOps nur mit einem Personal Access Token verbinden."
   },
   "resetLinks": {

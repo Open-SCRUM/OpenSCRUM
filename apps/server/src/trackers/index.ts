@@ -692,13 +692,14 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         ),
       );
     // The GitHub project estimates went to belongs to the account connected
-    // before, and the Azure DevOps field to the organisation, so connecting
-    // another account or organisation asks for it to be chosen again.
+    // before, and the Azure DevOps field and the project action items went
+    // to belong to the organisation, so connecting another account or
+    // organisation asks for them to be chosen again.
     const values =
       previous && connecting.provider === 'github' && previous.label !== connecting.label
         ? { ...connecting, estimateField: null }
         : previous && connecting.provider === 'azure' && previous.siteUrl !== connecting.siteUrl
-          ? { ...connecting, azureEstimateField: null }
+          ? { ...connecting, azureEstimateField: null, actionDestination: null }
           : connecting;
     await db
       .insert(trackerConnections)

@@ -97,7 +97,7 @@ const LOCATIONS: Record<string, [string, string, string][]> = {
   ],
   core: [
     ['603fe2ac-9723-48b9-88ad-09305aa6c6e1', 'projects', '_apis/{resource}/{*projectId}'],
-    ['d30a3dd1-f8ba-442a-b86a-bd0c0c383e59', 'teams', '_apis/projects/{projectId}/{resource}/{*teamId}'],
+    ['7a4d9ee9-3433-4347-b47a-7a80f1cf307e', 'teams', '_apis/{resource}'],
   ],
   work: [
     ['c9175577-28a1-4b06-9197-8636af9f64ad', 'iterations', '{project}/{team}/_apis/{area}/teamsettings/{resource}/{id}'],
@@ -388,8 +388,12 @@ function pretendAzure(port: number) {
         ...(url.searchParams.get('includeCapabilities') === 'true' && { capabilities: { processTemplate: found.process } }),
       });
     }
-    const projectTeams = /^_apis\/projects\/([^/]+)\/teams$/.exec(path);
-    if (projectTeams) return collection((teams[projectTeams[1]!] ?? []).map(({ id, name }) => ({ id, name })));
+    // Every team, in every project the person can see.
+    if (path === '_apis/teams') {
+      return collection(
+        projects.flatMap((project) => (teams[project.id] ?? []).map(({ id, name }) => ({ id, name, projectId: project.id, projectName: project.name }))),
+      );
+    }
     const process = /^_apis\/work\/processes\/(.+)$/.exec(path);
     if (process) {
       return process[1] === TAILSPIN_PROCESS
@@ -744,6 +748,8 @@ describe('connecting Azure DevOps with a personal access token', () => {
       { id: TAILSPIN, name: 'Tailspin' },
       { id: `${TAILSPIN}/${TAILSPIN_TEAM}`, name: 'Tailspin / Tailspin Team' },
     ]);
+    // The teams of every project are asked for at once, not project by project.
+    assert.equal(requests.filter((request) => request.method === 'GET' && request.path.endsWith('/teams')).length, 1);
   });
 
   test('a Project Administrator connects only their own project, and the connection reaches nothing else', async () => {
@@ -1070,9 +1076,13 @@ describe('estimates sent to Azure DevOps', () => {
     // The same organisation keeps the field; connecting only a project of it is the same organisation too.
     await connect(owner);
     assert.equal((await owner('GET', '/api/trackers/write-back')).json()[0].azureEstimateField.name, 'Points');
-    await db.execute(sql`update tracker_connections set site_url = 'https://dev.azure.com/northwind' where provider = 'azure'`);
+    // The field, and where action items went, belonged to the organisation connected before.
+    await db.execute(
+      sql`update tracker_connections set site_url = 'https://dev.azure.com/northwind', action_destination = ${JSON.stringify({ projectId: FABRIKAM, projectName: 'Fabrikam' })}::jsonb where provider = 'azure'`,
+    );
     await connect(owner);
     assert.equal((await owner('GET', '/api/trackers/write-back')).json()[0].azureEstimateField, null);
+    assert.equal((await stored()).action_destination, null);
   });
 });
 

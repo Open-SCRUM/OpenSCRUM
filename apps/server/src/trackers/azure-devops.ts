@@ -158,9 +158,21 @@ const PROCESS_FIELDS: Record<string, AzureEstimateField> = {
   'b8a3a935-7e91-48b8-a94c-606d37c3e9f2': { referenceName: 'Microsoft.VSTS.Scheduling.Effort', name: 'Effort' },
 };
 
-/** The most projects read for one question, and the most asked about at once for a stand-up across all of them. */
+/** The most projects and teams read for one question, and the most projects asked about for a stand-up across all of them. */
 const MAX_PROJECTS = 1000;
+const MAX_TEAMS = 1000;
 const MAX_STANDUP_PROJECTS = 20;
+
+/** The organisation's projects that the token's owner can see, by name, up to a thousand. */
+async function allProjects(core: CoreApi): Promise<TrackerProject[]> {
+  const found: TrackerProject[] = [];
+  for (let skip = 0; skip < MAX_PROJECTS; skip += 100) {
+    const page = await core.getProjects('wellFormed', 100, skip);
+    for (const each of page ?? []) if (each.id && each.name) found.push({ id: each.id.toLowerCase(), name: each.name });
+    if ((page ?? []).length < 100) break;
+  }
+  return found.sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /** The fields read for a work item that is shown or imported. */
 const DETAIL_FIELDS = [
@@ -296,13 +308,7 @@ export function azureDevOpsTracker({
       const found = await core.getProject(scope.id);
       return found?.id && found.name ? [{ id: found.id.toLowerCase(), name: found.name }] : [];
     }
-    const found: TrackerProject[] = [];
-    for (let skip = 0; skip < MAX_PROJECTS; skip += 100) {
-      const page = await core.getProjects('wellFormed', 100, skip);
-      for (const each of page) if (each.id && each.name) found.push({ id: each.id.toLowerCase(), name: each.name });
-      if (page.length < 100) break;
-    }
-    return found.sort((a, b) => a.name.localeCompare(b.name));
+    return allProjects(core);
   });
 
   /** A project the connection can see, by id or name, or an error saying it is not there. */
@@ -313,13 +319,20 @@ export function azureDevOpsTracker({
     return found;
   }
 
-  /** A project's teams, by name. */
-  const teamsOf = remembered(async (projectId: string): Promise<TrackerProject[]> => {
-    const found = await core.getTeams(projectId, false, 1000);
-    return (found ?? [])
-      .flatMap((team) => (team.id && team.name ? [{ id: team.id.toLowerCase(), name: team.name }] : []))
-      .sort((a, b) => a.name.localeCompare(b.name));
+  /** Every team the connection can see, by project and then by name, asked for once rather than project by project. */
+  const allTeams = remembered(async () => {
+    const byProject = new Map<string, TrackerProject[]>();
+    for (const team of (await core.getAllTeams(false, MAX_TEAMS)) ?? []) {
+      if (!team.id || !team.name || !team.projectId) continue;
+      const projectId = team.projectId.toLowerCase();
+      byProject.set(projectId, [...(byProject.get(projectId) ?? []), { id: team.id.toLowerCase(), name: team.name }]);
+    }
+    for (const teams of byProject.values()) teams.sort((a, b) => a.name.localeCompare(b.name));
+    return byProject;
   });
+
+  /** A project's teams, by name. */
+  const teamsOf = async (projectId: string) => (await allTeams('')).get(projectId) ?? [];
 
   /** A team of a project, or an error saying it is not there. */
   async function teamOf(projectId: string, teamId: string) {
@@ -997,8 +1010,7 @@ export async function azureAdministered(details: {
       return response.result?.value ?? [];
     };
     const [all] = await allowed(COLLECTION_NAMESPACE, ['NAMESPACE']);
-    const tracker = azureDevOpsTracker({ organizationUrl, token, oauth });
-    const projects = (await tracker.listProjects()).filter((place) => !place.id.includes('/'));
+    const projects = await allProjects(new CoreApi(organizationUrl, [handlerFor(token, oauth)], REQUEST_OPTIONS));
     const administered: TrackerProject[] = [];
     for (let start = 0; start < projects.length; start += 50) {
       const page = projects.slice(start, start + 50);

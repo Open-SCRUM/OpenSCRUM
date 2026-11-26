@@ -1,18 +1,18 @@
-# Jira, Linear and GitHub
+# Jira, Linear, GitHub and Azure DevOps
 
-OpenSCRUM can connect to Jira (Cloud or Data Center), Linear and GitHub Issues so that you can import issues into a [planning poker](./planning-poker) session or a [refinement](./refinement) meeting as stories, instead of typing them in.
+OpenSCRUM can connect to Jira (Cloud or Data Center), Linear, GitHub Issues and [Azure DevOps Services](#azure-devops) so that you can import issues into a [planning poker](./planning-poker) session or a [refinement](./refinement) meeting as stories, instead of typing them in.
 
 OpenSCRUM reads issues from your tracker. It writes to them only when someone asks it to:
 
 - If an owner or admin turns it on, the [agreed estimate](#sending-agreed-estimates) is written onto the issue a story was imported from. Sending estimates is off until it is turned on.
-- A story's title, description and labels, and in refinement its acceptance criteria and notes, are [sent to its issue](#sending-story-changes) when someone chooses **Send to Jira** (or **Linear**, or **GitHub**) on that story.
+- A story's title, description and labels, and in refinement its acceptance criteria and notes, are [sent to its issue](#sending-story-changes) when someone chooses **Send to Jira** (or **Linear**, **GitHub** or **Azure DevOps**) on that story.
 - Issues are created only when someone chooses to, from a [typed-in story or a Split](#creating-issues), or from a [retrospective action item](#sending-action-items).
 
 It does not change anything else on issues.
 
 ## Connecting a tracker
 
-An organisation has one connection to each of Jira, Linear and GitHub. An **owner** or **admin** sets each up once, in **Settings** under **Issue trackers**, and everyone in the organisation can then import through it.
+An organisation has one connection to each of Jira, Linear, GitHub and Azure DevOps. An **owner** or **admin** sets each up once, in **Settings** under **Issue trackers**, and everyone in the organisation can then import through it.
 
 Other members only see a tracker in **Settings** once it is connected. Until then there is nothing there for them to do, so it is not shown.
 
@@ -124,13 +124,69 @@ A classic token works too, but it reaches every repository its user can see.
 
 In [stand-ups](./standups), a person's **issues in progress** are their open GitHub issues assigned to them. An issue on a project board counts only while its **Status** there is **In Progress**. One on no board counts while it is open. Without access to projects, every open issue assigned to them counts.
 
-[Capacity planning](./capacity) does not read sprints from GitHub: milestones have no start date, and GitHub has no points of its own. A team that works in GitHub types its velocity and the sprint's dates into its capacity plan, as a team without a tracker does. The **GitHub** box in **Settings** says so too.
+In [capacity planning](./capacity#github-milestones), a team whose [default](#team-defaults) is a GitHub repository plans its milestones: the open one due soonest is the current sprint, and velocity is the points of the issues closed as done in the last three closed milestones, read from wherever [estimates are sent](#github-estimates). A milestone has a due date but no start, so the plan's dates are typed in. The **GitHub** box in **Settings** says so too.
+
+### Azure DevOps {#azure-devops}
+
+OpenSCRUM works with **Azure DevOps Services**, at `dev.azure.com` (or an older `yourorganisation.visualstudio.com` address). **Azure DevOps Server**, which runs on your own servers, is not supported yet: an address elsewhere is refused.
+
+A connection is to one Azure DevOps **organisation**, either all of it or one **project** in it. Only someone who administers what they connect can connect it, and Azure DevOps is asked with their own sign-in or token:
+
+- **All of the organisation** takes a **Project Collection Administrator** (who has "Edit instance-level information").
+- **One project** takes one of that project's **Project Administrators** (who have "Edit project-level information"). The connection then reaches nothing outside that project: other projects' work items are not listed, imported or changed through it, even where the account could see them.
+
+That check is made again each time someone connects, so someone who is only a contributor cannot hook the organisation up to OpenSCRUM for everyone.
+
+Where OpenSCRUM asks for a "project" (to import from, to send action items to, as a [team default](#team-defaults)), Azure DevOps offers each **project**, and each of its **teams** after it, such as **Fabrikam / Web**. Choosing a team narrows things to that team's area paths, reads sprints from its iterations, and puts new work items in its default area path.
+
+#### Connect with Azure DevOps (Microsoft Entra ID) {#connect-with-azure-devops}
+
+Where the person who runs OpenSCRUM has [given the Microsoft sign-in app access to Azure DevOps](/self-hosting/configuration#connect-with-azure-devops), the **Azure DevOps** box has a **Connect with Azure DevOps** button.
+
+1. Choose **Connect with Azure DevOps**. You sign in with your Microsoft work or school account, and agree to OpenSCRUM using Azure DevOps as you.
+2. Back in **Settings**, choose the **Azure DevOps organisation** (the ones your account is a member of are listed), then **What to connect**: **Every project**, if you are a Project Collection Administrator, or one of the projects you are a Project Administrator of. Nothing else is offered.
+3. Choose **Connect Azure DevOps**.
+
+The connection acts as you, with what you can do in Azure DevOps, so it can always [send estimates](#sending-agreed-estimates): there is no separate write access to agree to. OpenSCRUM renews its access with Microsoft before it runs out. If Microsoft stops accepting it (your consent was taken back, an administrator revoked your sessions, or it has not been used for 90 days), OpenSCRUM asks for Azure DevOps to be connected again: disconnect it and connect again. Connecting another organisation than before also clears the [estimate field](#azure-devops-estimates) and the place action items go, which belonged to the old one.
+
+Your account needs to be in the Microsoft Entra tenant the organisation is connected to. A guest from another tenant cannot connect this way yet: use a personal access token.
+
+#### Connect with a personal access token {#azure-devops-token}
+
+1. In Azure DevOps, open **User settings**, **Personal access tokens**, and choose **New Token**. Choose the organisation, and give it the scopes **Work Items: Read & write**, **Project and Team: Read**, and **Security: Manage**. Security is only used to check that you administer what you connect: OpenSCRUM never changes any permission. Read-only work items are enough to import, but not to send estimates or changes.
+2. In OpenSCRUM, in the **Azure DevOps** box, enter the **Organisation** (its name, such as `yourcompany`, or its address), the token, and, to connect only one project, its name under **Project**. Leave **Project** empty to connect every project.
+3. Choose **Connect Azure DevOps**.
+
+A token expires, at the latest a year after it was made. Then OpenSCRUM asks for Azure DevOps to be connected again, with a new token.
+
+#### What maps to what {#azure-devops-mapping}
+
+| In OpenSCRUM | In Azure DevOps |
+|---|---|
+| Project or team | A project, or a team of a project (its area paths and iterations). |
+| A story's key | The work item's number, such as `#123`, linking to the work item. |
+| Stories you can import | Backlog items (User Story, Product Backlog Item, Requirement or Issue, by the process) and bugs that are not in a Completed or Removed state. With WIQL, any kind. |
+| Description | The work item's **Description**, which Azure DevOps keeps as HTML: it is read as Markdown, and sent back as HTML. |
+| Status | The work item's **State**. |
+| Labels | The work item's **Tags**. Tags are free text: a new one is made the first time it is used. |
+| Assignee | **Assigned To**. |
+| Issue type | The work item type, such as **User Story** or **Bug**. |
+| Sprint | An **iteration** of the team, from its sprint settings. |
+| Estimate | **Story Points** (Agile), **Effort** (Scrum and Basic) or **Size** (CMMI), or a field you choose. See [Azure DevOps estimates](#azure-devops-estimates). |
+| Notes (refinement) | A comment on the work item. |
+| A new story | A work item of the process's backlog type: a **User Story** (Agile), **Product Backlog Item** (Scrum), **Requirement** (CMMI) or **Issue** (Basic). |
+| An action item | A **Task**. |
+| A person | The Azure DevOps user with the same email address. |
+
+In [stand-ups](./standups), a person's **issues in progress** are the work items assigned to them whose state is in the **In Progress** category of their process, such as **Active**, **Committed** or **Doing**. Tasks count too. A team's [default](#team-defaults) limits them to its project, or to its team's area paths; without one, the first 20 projects the connection can see are asked about.
+
+In [capacity planning](./capacity#azure-devops-iterations), a team plans its Azure DevOps team's iterations, and velocity comes from the last three past iterations.
 
 ### What happens when you connect
 
 OpenSCRUM checks the details with the tracker straight away. If the tracker does not accept them you see a message and nothing is saved.
 
-Once connected, the box is marked **Connected** and shows what it is connected to: your Jira site's address, your Linear workspace's name, or your GitHub account's.
+Once connected, the box is marked **Connected** and shows what it is connected to: your Jira site's address, your Linear workspace's name, your GitHub account's, or your Azure DevOps organisation's (and the project's, for a connection to one project).
 
 The token is encrypted before it is stored in OpenSCRUM's database, and it is never shown again or sent to anyone's browser.
 
@@ -138,7 +194,7 @@ The token is encrypted before it is stored in OpenSCRUM's database, and it is ne
 
 An owner or admin can choose **Disconnect** in a tracker's box and confirm. Stories that were already imported stay in their sessions, with their links.
 
-When a connection was made with OAuth, disconnecting also revokes OpenSCRUM's access at Linear, and the installation's current token at GitHub. Atlassian does not let an app revoke its own access, so for Jira the connection is removed from OpenSCRUM and the access itself is removed in your Atlassian account, under **Connected apps**.
+When a connection was made with OAuth, disconnecting also revokes OpenSCRUM's access at Linear, and the installation's current token at GitHub. Atlassian does not let an app revoke its own access, so for Jira the connection is removed from OpenSCRUM and the access itself is removed in your Atlassian account, under **Connected apps**. Microsoft does not either: for Azure DevOps, remove OpenSCRUM's access under **Apps** in your Microsoft account (myapps.microsoft.com), or have a tenant administrator remove it.
 
 To use a different account or token, disconnect and connect again.
 
@@ -146,9 +202,9 @@ If a tracker stops accepting the saved token — for example because the token w
 
 ## Importing stories
 
-In a planning poker session, under **Stories**, choose **Import from Jira**, **Import from Linear** or **Import from GitHub**. Only connected trackers are offered.
+In a planning poker session, under **Stories**, choose **Import from Jira**, **Import from Linear**, **Import from GitHub** or **Import from Azure DevOps**. Only connected trackers are offered.
 
-1. Choose the Jira **project**, Linear **team** or GitHub **repository** to import from.
+1. Choose the Jira **project**, Linear **team**, GitHub **repository**, or Azure DevOps **project or team** to import from.
 2. Narrow the list down with the [filters](#filtering-the-list) if you need to, then tick the issues you want. Issues you have already ticked stay ticked while you search and filter.
 3. Choose **Import**.
 
@@ -167,6 +223,9 @@ The filters sit in a row under the project or team, and they combine: an issue i
 - **Label** (GitHub): one of the repository's labels.
 - **State** (GitHub): **Open**, as at first, or **Closed**, to import closed issues too.
 - **JQL** (Jira only): any JQL, to narrow the list further, such as `labels = checkout` or `assignee = currentUser()`. It is added to the picker's own query in brackets, so it only ever narrows the issues of the chosen project, and runs with the connected account's access. Any `ORDER BY` is left out, as the list is always most recently updated first. If Jira will not run the JQL, its own message is shown where the list would be.
+- **Iteration** (Azure DevOps): the team's current iteration, its next one, or **Backlog (no iteration)**, the team's backlog iteration itself. For a project with several teams, the iterations of its first teams are offered; choose a team, rather than the project, for its own.
+- **Area path** (Azure DevOps): one of the project's area paths, with the paths under it.
+- **WIQL** (Azure DevOps only): the conditions of a WIQL query, such as `[System.Tags] CONTAINS 'checkout'` or `[System.AssignedTo] = @Me`, or a whole query pasted from Azure DevOps, of which its conditions are used. They are added to the picker's own in brackets, and what comes back is checked to be in the chosen project. With WIQL, work items of any kind are listed, such as tasks, not only backlog items and bugs. If Azure DevOps will not run it, its own message is shown where the list would be.
 
 ### What is copied
 
@@ -187,19 +246,20 @@ Refreshing updates the stories for everyone in the session. It never changes an 
 
 Things to know:
 
-- **Which issues are listed:** up to 50 unfinished issues, most recently updated first. In Jira, unfinished means any status that is not in the "Done" category; in Linear, anything that is not completed, cancelled or a duplicate; in GitHub, open issues (pull requests are left out). Use the search or the filters to find issues beyond the first 50.
-- **Which projects and teams are listed:** the first 100 that the connected account can see, or for GitHub up to 1,000 repositories.
+- **Which issues are listed:** up to 50 unfinished issues, most recently updated first. In Jira, unfinished means any status that is not in the "Done" category; in Linear, anything that is not completed, cancelled or a duplicate; in GitHub, open issues (pull requests are left out); in Azure DevOps, backlog items and bugs in a state that is not in the Completed or Removed category. Use the search or the filters to find issues beyond the first 50.
+- **Which projects and teams are listed:** the first 100 that the connected account can see, for GitHub up to 1,000 repositories, and for Azure DevOps up to 1,000 projects, each with its teams.
 - **Importing twice:** an issue that is already in the session is skipped, so it is safe to import overlapping selections.
 - **No automatic syncing:** changes in your tracker reach a story when someone [refreshes](#refreshing-stories) it.
 - **Changes stay here until sent:** an imported story's title, description and labels can be changed in the meeting, and reach the tracker only when someone [sends them](#sending-story-changes).
 
 ## Sending agreed estimates {#sending-agreed-estimates}
 
-After the team agrees an estimate on a story that was imported from Jira, Linear or GitHub, OpenSCRUM can write it onto the issue, so nobody has to copy it across by hand.
+After the team agrees an estimate on a story that was imported from Jira, Linear, GitHub or Azure DevOps, OpenSCRUM can write it onto the issue, so nobody has to copy it across by hand.
 
 - **Linear:** the issue's **Estimate**.
 - **Jira Cloud and Jira Data Center:** the issue's story points. The story points field has a different name and id on every site: **Story point estimate** in team-managed projects, often a custom **Story Points** field in company-managed ones. OpenSCRUM finds it in the issue's own field list, so nothing needs configuring. If the issue's project has no story points field on its edit screen, the story says so.
 - **GitHub:** a number field of a GitHub project, or an `estimate: N` label. See [GitHub estimates](#github-estimates).
+- **Azure DevOps:** the field the project's process keeps estimates in, or one you choose. See [Azure DevOps estimates](#azure-devops-estimates).
 
 Only the estimate is changed. A story typed into OpenSCRUM has no issue to send its estimate to until it is [created in the tracker](#creating-issues).
 
@@ -220,6 +280,7 @@ Turning sending on never makes it automatic: choose **Send when someone chooses*
 - **A token** (a Jira API token or personal access token, or a Linear API key) needs to belong to an account that can edit issues. A read-only token imports fine, but every send fails and says so on the story.
 - **A connection made with OAuth** asks for read access only, so it cannot send estimates until you connect again. For a connection that has not been given write access, the choice above is replaced by a **Connect again to send estimates** button. It takes you back to Linear or Atlassian to agree to OpenSCRUM changing issues (Linear's `write` scope, Jira's `write:jira-work` and `read:jira-user` scopes), and then the choice appears. Connecting again without write access turns sending off.
 - **The GitHub App** can always be told to send: what it may change is the permissions it was registered with.
+- **Azure DevOps** connected with Microsoft can always be told to send: it acts as whoever connected it, so it can change what they can. An Azure DevOps token needs **Work Items: Read & write**.
 
 ### Which values are sent
 
@@ -228,6 +289,7 @@ Values the tracker would refuse are not sent. The story shows why instead, and k
 - **Linear** only stores values on the team's estimate scale. OpenSCRUM reads the issue's team settings first. A card that is not on the scale, such as 21 on a team that estimates 0 to 8, or a T-shirt size on a team that uses numbers, is not sent. On a team that estimates in T-shirt sizes, the sizes XS, S, M, L and XL (and XXL and XXXL if the team uses extended sizes) are sent as the numbers Linear stores them as. A team that has estimates turned off cannot receive them.
 - **Jira** story points are numbers, so a card such as M or ? is not sent. ½ is sent as 0.5.
 - **GitHub** takes any card as a label. A project's number field takes numbers only, as Jira's story points do.
+- **Azure DevOps** fields are numbers, so a card such as M or ? is not sent. ½ is sent as 0.5.
 
 ### GitHub estimates {#github-estimates}
 
@@ -235,6 +297,21 @@ GitHub issues have no estimate of their own, so an owner or admin chooses where 
 
 - **An "estimate: N" label on the issue**, as at first. The issue gets a label such as `estimate: 5`, in place of any `estimate:` label it had. The label is made in the repository the first time a value needs it. These labels belong to the estimate: they are not shown among a story's labels, and editing the labels never removes them.
 - **A project and its number field**, such as **Roadmap: Points**. OpenSCRUM lists the number fields of the open projects (Projects) of the accounts that own the connected repositories. The estimate is written to that field, and the issue is added to the project if it is not in it yet. This needs the connection to have read and write access to projects, and only an organisation's projects can be used: GitHub does not let the app or a fine-grained token reach a personal account's.
+
+### Azure DevOps estimates {#azure-devops-estimates}
+
+Where a work item keeps its estimate depends on its project's **process**, which OpenSCRUM reads from the project:
+
+| Process | Field |
+|---|---|
+| Agile | **Story Points** (`Microsoft.VSTS.Scheduling.StoryPoints`) |
+| Scrum | **Effort** (`Microsoft.VSTS.Scheduling.Effort`) |
+| CMMI | **Size** (`Microsoft.VSTS.Scheduling.Size`) |
+| Basic | **Effort** (`Microsoft.VSTS.Scheduling.Effort`) |
+
+A process inherited from one of those keeps the estimate where its parent does. If your process keeps it somewhere else, such as a custom field, an owner or admin chooses that field under **Where estimates go in Azure DevOps** in the **Azure DevOps** box (shown once sending is on). The organisation's number fields are offered, and the one chosen is used for every project. Connecting another organisation goes back to the process's own field.
+
+A work item whose type has no such field, such as a **Task** in an Agile project, is not sent to: the story says so.
 
 ### Seeing what was sent
 
@@ -246,6 +323,8 @@ In a session's list of stories, an imported story with an estimate shows **Estim
 | WEB-12 no longer exists in Jira, or this connection cannot see it. | The issue was deleted or moved out of the connection's reach. |
 | WEB-12 has no story points field that can be edited. | Add the story points field to the project's edit screen in Jira. |
 | The Linear team … accepts 0, 1, 2, 3, 5, 8 as an estimate, so 21 cannot be stored. | Choose a card the team's scale accepts, or change the team's estimate settings in Linear, then send again. |
+| #123 is a Task, which has no Story Points in Azure DevOps. | Estimate the work item's story or backlog item instead, or [choose a field](#azure-devops-estimates) the type has. |
+| OpenSCRUM cannot tell which field holds estimates in the process of … | The project's process is not one of Azure DevOps' own, or made from one. [Choose the field](#azure-devops-estimates). |
 
 Choose **Send to Jira** (or **Linear**) again after fixing the cause. The button is shown while any estimate has not been sent, failed ones included, and only sends those. Saving a new estimate for a story clears its status, and it is sent again.
 
@@ -264,8 +343,8 @@ Only what changed since the story was imported, refreshed or last sent. Sending 
 | In OpenSCRUM | In the tracker |
 |---|---|
 | Title | The issue's title (Jira's summary). |
-| Description | The issue's description. Jira Cloud gets Atlassian's rich text, Jira Data Center wiki markup, and Linear and GitHub Markdown. Parts of the description that nobody changed are sent back exactly as they were, so Jira attachments, mentions and images in them are kept. |
-| Labels | Labels added in the meeting are added to the issue, and those taken off are removed. In Jira any label can be typed, with the site's labels suggested. In Linear only the labels the issue's team can use are offered, and in GitHub only the repository's: OpenSCRUM never creates Linear or GitHub labels. |
+| Description | The issue's description. Jira Cloud gets Atlassian's rich text, Jira Data Center wiki markup, Linear and GitHub Markdown, and Azure DevOps HTML. Parts of the description that nobody changed are sent back exactly as they were, so Jira attachments, and mentions, images and colours in an Azure DevOps description, are kept. Azure DevOps has no checklist, so acceptance criteria are written as ☐ and ☑ items, which are read back as a checklist. |
+| Labels | Labels added in the meeting are added to the issue, and those taken off are removed. In Jira any label can be typed, with the site's labels suggested, and in Azure DevOps any tag, with the project's tags suggested. In Linear only the labels the issue's team can use are offered, and in GitHub only the repository's: OpenSCRUM never creates Linear or GitHub labels. |
 | Acceptance criteria (refinement only) | A section of the description: an **Acceptance criteria** heading and a checklist, with settled criteria ticked. Sending again replaces that section and leaves the rest of the description alone. A meeting with no criteria leaves a section another meeting wrote as it is. |
 | Notes and decisions (refinement only) | A comment on the issue, starting **Refinement notes:** and the meeting's name. Each meeting has one comment per story, which is updated in place when the notes are sent again. If someone deleted it in the tracker, a new one is posted. |
 
@@ -296,7 +375,9 @@ The story shows what went wrong under its details, and keeps your changes. Commo
 
 ## Creating issues from stories {#creating-issues}
 
-A story typed into planning poker or refinement can be created as an issue. Choose **⋯** on the story, then **Create in Jira** (or **Linear**, or **GitHub**), and choose where it goes: a **Jira project and issue type**, a **Linear team**, or a **GitHub repository**. If more than one tracker is connected with write access, choose the tracker first. The choice starts at the [meeting's team's default](#team-defaults), or else the organisation's place for action items.
+A story typed into planning poker or refinement can be created as an issue. Choose **⋯** on the story, then **Create in Jira** (or **Linear**, **GitHub** or **Azure DevOps**), and choose where it goes: a **Jira project and issue type**, a **Linear team**, a **GitHub repository**, or an **Azure DevOps project or team**. If more than one tracker is connected with write access, choose the tracker first. The choice starts at the [meeting's team's default](#team-defaults), or else the organisation's place for action items.
+
+In Azure DevOps the work item is of the process's backlog type: a **User Story** (Agile), **Product Backlog Item** (Scrum), **Requirement** (CMMI) or **Issue** (Basic). Created in a team, it goes in the team's default area path.
 
 - The issue gets the story's title, description and labels. In refinement it also gets the acceptance criteria, as a checklist section of the description, and the notes, as a comment.
 - The story is then linked to the new issue, as if it had been imported: it shows the issue's key and link, can be refreshed, and its estimate can be [sent](#sending-agreed-estimates).
@@ -317,7 +398,8 @@ On a connection that can create issues, each [retrospective](./retrospectives#se
 - The issue's **title** is the action item's text.
 - Its **description** says it came from the retrospective, with a link back to it (your server's [`PUBLIC_URL`](/self-hosting/configuration#public-url)).
 - It is **assigned** to the action item's owner if they have an account in the tracker with the same email address as in OpenSCRUM. OpenSCRUM looks the person up in the tracker; if there is no match, or the tracker hides the address, the issue is left unassigned and nothing is reported. GitHub only finds an address its owner has made public, and only assigns someone who can be given issues in the repository.
-- **Where it goes** is chosen the first time anyone sends, and kept for the organisation, per tracker: a **Linear team**, a **GitHub repository**, or a **Jira project and issue type** (sub-task types are not offered). Anyone in the organisation can change it from the retrospective. Jira Cloud, Jira Data Center, Linear and GitHub all work this way.
+- **Where it goes** is chosen the first time anyone sends, and kept for the organisation, per tracker: a **Linear team**, a **GitHub repository**, an **Azure DevOps project or team**, or a **Jira project and issue type** (sub-task types are not offered). Anyone in the organisation can change it from the retrospective. Jira Cloud, Jira Data Center, Linear, GitHub and Azure DevOps all work this way.
+- In Azure DevOps it is a **Task**, in the team's default area path when it goes to a team.
 
 ### Sent once
 
@@ -341,6 +423,7 @@ The action item shows what the tracker said. Common reasons are:
 | Linear does not let this connection create issues. | The API key is read-only, or the connection was made without write access. |
 | GitHub does not let this connection create issues in acme/web. | The token, or the app, has no write access to that repository's issues. |
 | acme/web has no label "…". | Only the repository's own labels can be given. Add the label in GitHub, or take it off the story. |
+| Azure DevOps does not let this connection create work items there. | The account it was connected with cannot edit work items in that project, or the token has no Work Items (Read & write) scope. |
 
 ## Team defaults {#team-defaults}
 
@@ -348,22 +431,24 @@ A [team](./accounts-and-organisations#team-settings) can choose its own place in
 
 - **Linear:** which Linear team.
 - **Jira:** which project, and the issue type for action items (offered when the connection can create issues).
+- **GitHub:** which repository.
+- **Azure DevOps:** which project, or which team of a project. A team narrows everything to its area paths and its iterations.
 
-A team cannot choose a GitHub repository yet: GitHub always uses the organisation's choice, and a stand-up asks about every repository the connection can see.
-
-It is used in three places:
+It is used in five places:
 
 - The **import picker** opens on it, in planning poker and refinement meetings that belong to the team.
 - **Retrospective action items** of the team's retrospectives are sent there. For Jira the team needs to have chosen an issue type too; without one, action items go to the organisation's destination.
 - **Creating issues** from the team's planning and refinement stories, and from a Split's new stories, [starts there](#creating-issues), with the same rule for Jira's issue type.
+- The team's **[stand-ups](./standups)** only show the issues in progress there: in its Linear team, Jira project, GitHub repository, or Azure DevOps project or team.
+- The team's **[capacity plans](./capacity)** read their sprints from there.
 
-A team that has not chosen uses what the organisation has: the import picker opens on the first project, and action items go to [the place chosen for the organisation](#sending-action-items). Choosing **Use the organisation's default** takes a team's choice back.
+A team that has not chosen uses what the organisation has: the import picker opens on the first project, action items go to [the place chosen for the organisation](#sending-action-items), a stand-up asks about everything the connection can see, and a capacity plan's dates and velocity are typed in. Choosing **Use the organisation's default** takes a team's choice back.
 
-If the Linear team or Jira project a team chose is later deleted, or the connection can no longer see it, nothing breaks. The import picker says so and opens on the first one, sending action items uses the organisation's destination, and the team's settings say that the choice no longer exists, until someone chooses another.
+If the Linear team, Jira project, GitHub repository or Azure DevOps project or team a team chose is later deleted, or the connection can no longer see it, nothing breaks. The import picker says so and opens on the first one, sending action items uses the organisation's destination, and the team's settings say that the choice no longer exists, until someone chooses another.
 
 ## Requirements for self-hosting
 
-The OpenSCRUM server contacts the trackers directly, so it needs outbound HTTPS access to your Jira site (`*.atlassian.net`, or your own Jira Data Center server), to `api.linear.app` and to `api.github.com`. Connecting with OAuth also uses `linear.app`, `auth.atlassian.com`, `api.atlassian.com` and `github.com`, and needs an [OAuth app registered with each tracker](/self-hosting/configuration#connect-with-linear-and-jira), or for GitHub a [GitHub App](/self-hosting/configuration#connect-with-github). A Jira Data Center server whose certificate comes from a private certificate authority also needs that authority added: see [Network access and private certificate authorities](/self-hosting/configuration#network-access).
+The OpenSCRUM server contacts the trackers directly, so it needs outbound HTTPS access to your Jira site (`*.atlassian.net`, or your own Jira Data Center server), to `api.linear.app`, to `api.github.com`, and to `dev.azure.com`. Connecting with OAuth also uses `linear.app`, `auth.atlassian.com`, `api.atlassian.com`, `github.com`, and for Azure DevOps `login.microsoftonline.com` and `app.vssps.visualstudio.com`, and needs an [OAuth app registered with each tracker](/self-hosting/configuration#connect-with-linear-and-jira), for GitHub a [GitHub App](/self-hosting/configuration#connect-with-github), and for Azure DevOps the [Microsoft sign-in app given access to it](/self-hosting/configuration#connect-with-azure-devops). A Jira Data Center server whose certificate comes from a private certificate authority also needs that authority added: see [Network access and private certificate authorities](/self-hosting/configuration#network-access).
 
 Stored tokens are encrypted with a key derived from [`AUTH_SECRET`](/self-hosting/configuration#auth-secret). If you change `AUTH_SECRET`, the stored tokens (pasted or from OAuth) can no longer be read and each tracker must be connected again.
 
@@ -373,6 +458,9 @@ Stored tokens are encrypted with a key derived from [`AUTH_SECRET`](/self-hostin
 - Sending a story's changes as they are made: they are only ever sent on request, one story at a time.
 - Creating Linear labels: only the labels a Linear team already has can be given to its issues.
 - A personal connection for each person, so that imports follow their own access.
-- A team's own GitHub repository, and capacity planning from GitHub milestones.
 - GitHub Enterprise Server: only github.com is supported.
-- Trackers other than Jira, Linear and GitHub.
+- Azure DevOps Server (on your own servers): only Azure DevOps Services is supported.
+- A team's own field for Azure DevOps estimates: the field chosen is the organisation's, for every project.
+- Azure DevOps' own team capacity (each person's capacity and days off): a plan's days away are entered in OpenSCRUM.
+- Connecting Azure DevOps with Microsoft as a guest from another Entra tenant: use a personal access token.
+- Trackers other than Jira, Linear, GitHub and Azure DevOps.

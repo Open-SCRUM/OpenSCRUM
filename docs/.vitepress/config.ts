@@ -30,6 +30,7 @@ export default defineConfig({
           { text: 'Capacity planning', link: '/features/capacity' },
           { text: 'Jira and Linear', link: '/features/issue-trackers' },
           { text: 'GitHub Issues', link: '/features/issue-trackers#github' },
+          { text: 'Azure DevOps', link: '/features/issue-trackers#azure-devops' },
           { text: 'Accounts and organisations', link: '/features/accounts-and-organisations' },
           { text: 'Appearance', link: '/features/appearance' },
           { text: 'Data retention', link: '/features/data-retention' },

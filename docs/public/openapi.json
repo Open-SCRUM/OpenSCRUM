@@ -916,7 +916,8 @@
                     "enum": [
                       "jira",
                       "linear",
-                      "github"
+                      "github",
+                      "azure"
                     ]
                   },
                   "projectId": {
@@ -2829,7 +2830,8 @@
                     "enum": [
                       "jira",
                       "linear",
-                      "github"
+                      "github",
+                      "azure"
                     ]
                   },
                   "projectId": {
@@ -2918,7 +2920,8 @@
                     "enum": [
                       "jira",
                       "linear",
-                      "github"
+                      "github",
+                      "azure"
                     ]
                   },
                   "projectId": {

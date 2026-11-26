@@ -2,7 +2,7 @@
   "azure": {
     "usesMicrosoft": "Azure DevOps signs in with the Microsoft app under Sign-in providers, so it has nothing of its own to enter here. Add this redirect address to that app, and give the app the Azure DevOps permission user_impersonation.",
     "guide": "How to give the Microsoft app access to Azure DevOps (opens the documentation)",
-    "ready": "The Microsoft app is set, so Connect with Azure DevOps is offered once the redirect address and the permission are added to it.",
+    "ready": "The Microsoft app is set, so Connect with Azure DevOps is offered. It works once the redirect address and the permission are added to the app.",
     "needsMicrosoft": "Set up the Microsoft app first. Until then, Azure DevOps can only be connected with a personal access token."
   },
   "resetLinks": {
