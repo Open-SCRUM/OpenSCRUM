@@ -190,6 +190,17 @@ const permits = (found: { operations?: { operation?: string; targetType?: string
 const canAddPages = async (client: Client, spaceId: string) =>
   permits(await getSpaceOperations(client, { id: Number(spaceId) }, timeout()), 'create');
 
+/** A page as Confluence has it now, or undefined if it was deleted, trashed or archived since. */
+async function currentPage(client: Client, pageId: string) {
+  try {
+    const page = await getPageById(client, { id: Number(pageId) }, timeout());
+    return page.status === 'current' ? page : undefined;
+  } catch (error) {
+    if (isNotFoundError(error)) return undefined;
+    return confluence(() => Promise.reject(error));
+  }
+}
+
 /** The address of a page, from its link in Confluence's answer. */
 const pageUrl = (access: ConfluenceAccess, page: { id?: string; _links?: { webui?: string } | null }) => {
   const path = page._links?.webui;
@@ -331,15 +342,7 @@ async function publish(
       );
 
     // Publishing again updates the page, where it now is, unless it was deleted.
-    let existing: Awaited<ReturnType<typeof getPageById>> | undefined;
-    if (stored) {
-      try {
-        existing = await getPageById(client, { id: Number(stored.pageId) }, timeout());
-      } catch (error) {
-        if (!isNotFoundError(error)) await confluence(() => Promise.reject(error));
-      }
-      if (existing && existing.status !== 'current') existing = undefined;
-    }
+    const existing = stored ? await currentPage(client, stored.pageId) : undefined;
 
     let page: Awaited<ReturnType<typeof createPage>>;
     if (existing) {
@@ -364,27 +367,42 @@ async function publish(
         );
       }, 'That page is no longer in Confluence.');
     } else {
-      const spaceId = target.spaceId ?? fail(400, 'Choose a Confluence space.');
-      const parentId = target.parentId ?? null;
+      // A page deleted in Confluence since it was published, with no place chosen
+      // (it was offered as one to update): made again in its space, under the
+      // team's page if the team publishes to that space.
+      let spaceId = target.spaceId;
+      let parentId = target.parentId ?? null;
+      if (!spaceId && stored) {
+        spaceId = stored.spaceId;
+        const [remembered] = summary.teamId
+          ? await tx
+              .select({ spaceId: confluenceTeamTargets.spaceId, parentId: confluenceTeamTargets.parentId })
+              .from(confluenceTeamTargets)
+              .where(eq(confluenceTeamTargets.teamId, summary.teamId))
+          : [];
+        parentId = remembered?.spaceId === spaceId ? remembered.parentId : null;
+      }
+      const space = spaceId ?? fail(400, 'Choose a Confluence space.');
+      const under = parentId;
       page = await confluence(async () => {
-        if (!(await canAddPages(client, spaceId))) {
+        if (!(await canAddPages(client, space))) {
           fail(403, 'The account Jira was connected with may not add pages to that space.');
         }
-        if (parentId) {
+        if (under) {
           const parent = await confluence(
-            () => getPageById(client, { id: Number(parentId) }, timeout()),
+            () => getPageById(client, { id: Number(under) }, timeout()),
             'That parent page is not in Confluence.',
           );
-          if (parent.spaceId !== spaceId) fail(400, 'That parent page is not in the space.');
+          if (parent.spaceId !== space) fail(400, 'That parent page is not in the space.');
         }
         return createPage(
           client,
           {
             body: {
-              spaceId,
+              spaceId: space,
               status: 'current',
               title,
-              ...(parentId && { parentId }),
+              ...(under && { parentId: under }),
               body: { representation: 'storage', value },
             },
           },
@@ -393,7 +411,7 @@ async function publish(
       }, 'That space is not in Confluence.');
       // Offered first the next time the team publishes.
       if (summary.teamId) {
-        const remembered = { site: access.site, spaceId, parentId, updatedAt: new Date() };
+        const remembered = { site: access.site, spaceId: space, parentId: under, updatedAt: new Date() };
         await tx
           .insert(confluenceTeamTargets)
           .values({ teamId: summary.teamId, organizationId: where.organizationId, ...remembered })
@@ -501,8 +519,8 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
           const state = found.state === 'reconnect' && isAdmin(role) ? 'reconnect' : 'unavailable';
           return { state, page: null, target: null };
         }
-        const [page] = await db
-          .select({ url: confluencePages.url })
+        const [stored] = await db
+          .select({ url: confluencePages.url, pageId: confluencePages.pageId, spaceId: confluencePages.spaceId })
           .from(confluencePages)
           .where(
             and(
@@ -521,7 +539,11 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
                 and(eq(confluenceTeamTargets.teamId, summary.teamId), eq(confluenceTeamTargets.site, found.access.site)),
               )
           : [];
-        return { state: 'ready', page: page ?? null, target: target ?? null };
+        // A page deleted in Confluence is not one to update: the summary is
+        // published afresh, offered in the space its page was in.
+        const page = stored && (await currentPage(clientFor(found.access), stored.pageId)) ? { url: stored.url } : null;
+        const offered = target ?? (stored && !page ? { spaceId: stored.spaceId, parentId: null } : null);
+        return { state: 'ready', page, target: offered };
       },
     );
 

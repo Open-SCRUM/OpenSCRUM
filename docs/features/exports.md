@@ -57,7 +57,7 @@ If your organisation has [Jira Cloud connected](./issue-trackers#confluence), **
 
 The page is titled with the summary's title and the meeting's date, for example "Sprint 12 – retrospective (26 November 2026)", because a space cannot have two pages with the same title. A stand-up's title has its day already. It starts with the team, the date and how many took part, then the summary, with headings, lists and links.
 
-**Publishing again updates the same page**. Once a summary has a page, the menu says **Update in Confluence**, and publishing replaces what the page says with the summary as it is now, as a new version of the page. Confluence keeps the earlier versions in the page's history. The page stays where it is, even if someone moved it. If it was deleted in Confluence, publishing again makes a new one.
+**Publishing again updates the same page**. Once a summary has a page, the menu says **Update in Confluence**, and publishing replaces what the page says with the summary as it is now, as a new version of the page. Confluence keeps the earlier versions in the page's history. The page stays where it is, even if someone moved it. If it was deleted in Confluence, publishing again makes a new one, offered in the same space (under the team's page, if the team publishes there).
 
 Each stand-up day has a page of its own.
 

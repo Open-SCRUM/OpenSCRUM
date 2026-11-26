@@ -231,11 +231,40 @@ describe('publishing a summary to Confluence', () => {
     const atlassian = pretendAtlassian();
     const { owner, teamId } = await connected();
     const base = await session(owner, teamId);
-    const first = await post(owner, `${base}/confluence`, { spaceId: '1' });
-    for (const page of atlassian.pages.values()) if (Number(page.id) >= 1000) page.status = 'trashed';
-    const again = await post(owner, `${base}/confluence`, { spaceId: '1', parentId: null });
+    const first = await post(owner, `${base}/confluence`, { spaceId: '1', parentId: '100' });
+    const trash = () => {
+      for (const page of atlassian.pages.values()) if (Number(page.id) >= 1000) page.status = 'trashed';
+    };
+    const made = () => [...atlassian.pages.values()].filter((page) => page.status === 'current' && Number(page.id) >= 1000);
+
+    // The summary page is told there is no page to update, and offered where it was.
+    trash();
+    assert.deepEqual(await stateOf(owner, base), { state: 'ready', page: null, target: { spaceId: '1', parentId: '100' } });
+    const again = await post(owner, `${base}/confluence`, { spaceId: '1', parentId: '100' });
     assert.equal(again.updated, false);
     assert.notEqual(again.url, first.url);
+    assert.deepEqual(await stateOf(owner, base), { state: 'ready', page: { url: again.url }, target: { spaceId: '1', parentId: '100' } });
+
+    // Deleted after the summary page was opened, which then offers to update it
+    // and sends no space: made again where it was, under the team's page.
+    trash();
+    const after = await post(owner, `${base}/confluence`, {});
+    assert.equal(after.updated, false);
+    assert.deepEqual(made().map((page) => [page.spaceId, page.parentId]), [['1', '100']]);
+    assert.equal(after.url, `${SITE}/wiki/spaces/TEAM/pages/${made()[0]!.id}`);
+  });
+
+  test('a page deleted in Confluence of a meeting with no team is made again at the top of its space', async () => {
+    const atlassian = pretendAtlassian();
+    const { owner } = await connected();
+    const { id } = await post(owner, '/api/planning/sessions', { name: 'No team' });
+    const base = `/api/planning/sessions/${id}`;
+    await post(owner, `${base}/confluence`, { spaceId: '1', parentId: '100' });
+    for (const page of atlassian.pages.values()) if (Number(page.id) >= 1000) page.status = 'trashed';
+    assert.deepEqual(await stateOf(owner, base), { state: 'ready', page: null, target: { spaceId: '1', parentId: null } });
+    assert.equal((await post(owner, `${base}/confluence`, {})).updated, false);
+    const made = [...atlassian.pages.values()].filter((page) => page.status === 'current' && Number(page.id) >= 1000);
+    assert.deepEqual(made.map((page) => [page.spaceId, page.parentId]), [['1', null]]);
   });
 
   test('only into a space the account may add pages to, under a page in that space', async () => {

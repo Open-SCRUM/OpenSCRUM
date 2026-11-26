@@ -209,16 +209,24 @@ function PublishDialog({
   }, [choosing]);
 
   useEffect(() => {
-    if (!choosing || !spaceId) return;
+    // Once the spaces are known, so that a remembered space that is gone is never asked for.
+    if (!choosing || !spaceId || !spaces) return;
+    // A slower answer for the space chosen before must not replace this one's.
+    let current = true;
     setPages(undefined);
+    setError(undefined);
     api<Page[]>('GET', `/api/confluence/spaces/${encodeURIComponent(spaceId)}/pages`).then(
       (found) => {
+        if (!current) return;
         setPages(found);
-        setParentId((current) => (found.some((page) => page.id === current) ? current : ''));
+        setParentId((chosen) => (found.some((page) => page.id === chosen) ? chosen : ''));
       },
-      (failure: Error) => setError(failure.message),
+      (failure: Error) => current && setError(failure.message),
     );
-  }, [choosing, spaceId]);
+    return () => {
+      current = false;
+    };
+  }, [choosing, spaceId, spaces]);
 
   const publish = async () => {
     setPending(true);
