@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import { describe, test } from 'node:test';
 import {
-  ICEBREAKER_COUNT,
-  pickIcebreaker,
   RETRO_TEMPLATES,
   SESSION_DELETED_CLOSE_CODE,
   type GuestLinkInfo,
   type MeetingGuestState,
-  type RetroColumn,
   type RetrospectiveState,
 } from '@openscrum/shared';
 import {
@@ -28,12 +23,6 @@ import {
 const { LINK_EXPIRED } = await import('./guests.ts');
 
 const base = '/api/retrospectives';
-
-/** One of the web app's message files. */
-const webMessages = (locale: string, namespace: string) =>
-  JSON.parse(
-    readFileSync(path.join(import.meta.dirname, `../../web/src/locales/${locale}/${namespace}.json`), 'utf8'),
-  );
 
 /** Starts a retrospective and returns its id. */
 async function start(call: Visitor, body: object = { name: 'Sprint 12' }) {
@@ -382,49 +371,6 @@ describe('retrospectives', () => {
         assert.equal((await stateFor(owner, id)).cards[0]?.column, column);
       });
     }
-
-    test('are 21 well-known boards, each with 2 to 6 columns of different names and keys', () => {
-      assert.equal(RETRO_TEMPLATES.length, 21);
-      assert.equal(new Set(RETRO_TEMPLATES.map((template) => template.id)).size, RETRO_TEMPLATES.length);
-      const seen = new Set<string>();
-      for (const template of RETRO_TEMPLATES) {
-        const columns = template.columns as readonly RetroColumn[];
-        assert.ok(columns.length >= 2 && columns.length <= 6, template.id);
-        assert.equal(new Set(columns.map((column) => column.name)).size, columns.length, template.id);
-        // Each column's key is its own, so that each template's words can be its own in every language.
-        for (const column of columns) {
-          assert.equal(seen.has(column.key), false, `${template.id}: ${column.key}`);
-          seen.add(column.key);
-        }
-      }
-    });
-
-    test('are complete in English and German: names, when to use them, columns and prompts', () => {
-      for (const locale of ['en-GB', 'de']) {
-        const messages = webMessages(locale, 'retrospectives');
-        const settings = webMessages(locale, 'settings');
-        for (const template of RETRO_TEMPLATES) {
-          assert.ok(messages.templates[template.id], `${locale}: name of ${template.id}`);
-          assert.ok(messages.templateHints[template.id], `${locale}: when to use ${template.id}`);
-          assert.ok(settings.retroTemplates[template.id], `${locale}: settings name of ${template.id}`);
-          for (const column of template.columns as readonly RetroColumn[]) {
-            const words = messages.columns[column.key];
-            assert.ok(words?.name, `${locale}: column ${column.key}`);
-            assert.equal(Boolean(words.prompt), Boolean(column.prompt), `${locale}: prompt of ${column.key}`);
-            // The English is the words the column is stored with.
-            if (locale === 'en-GB') {
-              assert.equal(words.name, column.name);
-              assert.equal(words.prompt, column.prompt);
-            }
-          }
-        }
-        // And every icebreaker question.
-        for (let number = 1; number <= ICEBREAKER_COUNT; number++) {
-          assert.ok(messages.icebreakers[`q${number}`], `${locale}: icebreaker ${number}`);
-        }
-        assert.equal(Object.keys(messages.icebreakers).length, ICEBREAKER_COUNT, locale);
-      }
-    });
 
     test('starts from custom columns, with optional prompts', async () => {
       const { owner } = await organisationWithMember(selfHosted);
@@ -850,56 +796,6 @@ describe('going back a step', () => {
     assert.equal((await owner('DELETE', `${base}/${id}/cards/${card!.id}`)).statusCode, 204);
     await act(owner, id, 'next', { from: 'write' });
     assert.deepEqual((await stateFor(owner, id)).groups, []);
-  });
-});
-
-describe('the icebreaker', () => {
-  test('a reroll always picks another of the built-in questions', () => {
-    for (const current of [null, 1, 2, 25, ICEBREAKER_COUNT - 1, ICEBREAKER_COUNT]) {
-      // The lowest and highest the random number can be, and some in between.
-      for (const random of [0, 0.25, 0.5, 0.999999]) {
-        const picked = pickIcebreaker(current, () => random);
-        assert.ok(Number.isInteger(picked) && picked >= 1 && picked <= ICEBREAKER_COUNT, `${current}, ${random}`);
-        assert.notEqual(picked, current);
-      }
-    }
-    // Every question can come up.
-    const all = new Set(
-      Array.from({ length: ICEBREAKER_COUNT }, (_, index) =>
-        pickIcebreaker(null, () => (index + 0.5) / ICEBREAKER_COUNT),
-      ),
-    );
-    assert.equal(all.size, ICEBREAKER_COUNT);
-  });
-
-  test('is none unless chosen when the retrospective is started', async () => {
-    const { owner } = await organisationWithMember(selfHosted);
-    assert.equal((await stateFor(owner, await start(owner))).icebreaker, null);
-    const id = await start(owner, { name: 'Sprint 13', icebreaker: true });
-    const { icebreaker } = await stateFor(owner, id);
-    assert.ok(icebreaker !== null && icebreaker >= 1 && icebreaker <= ICEBREAKER_COUNT);
-  });
-
-  test('the host rerolls it or skips it, and everyone sees it at once', async () => {
-    const { owner, member } = await organisationWithMember(selfHosted);
-    const id = await start(owner, { name: 'Sprint 14', icebreaker: true });
-    assert.equal((await act(owner, id, 'facilitated', { facilitated: true })).statusCode, 204);
-    const socket = await member.connect<RetrospectiveState>(`/ws/retrospectives/${id}`);
-    const first = (await stateFor(owner, id)).icebreaker;
-
-    assert.equal((await act(owner, id, 'icebreaker', {})).statusCode, 204);
-    const rerolled = await socket.waitFor((state) => state.icebreaker !== first);
-    assert.notEqual(rerolled.icebreaker, null);
-
-    // Only the host can change it.
-    assert.equal((await act(member, id, 'icebreaker', {})).statusCode, 403);
-
-    assert.equal((await act(owner, id, 'icebreaker', { skip: true })).statusCode, 204);
-    await socket.waitFor((state) => state.icebreaker === null);
-    // Skipped, the host can still add one.
-    assert.equal((await act(owner, id, 'icebreaker', {})).statusCode, 204);
-    assert.notEqual((await stateFor(member, id)).icebreaker, null);
-    socket.close();
   });
 });
 

@@ -28,7 +28,6 @@ import { addRateLimits } from './rate-limits.ts';
 import { healthCheckRoutes } from './health-checks.ts';
 import { standupRoutes } from './standups.ts';
 import { refinementRoutes } from './refinement.ts';
-import { recurringRoutes } from './recurring-meetings.ts';
 import { retentionRoutes } from './retention.ts';
 import { retrospectiveRoutes } from './retrospectives.ts';
 import { setupRoutes } from './setup.ts';
@@ -229,8 +228,6 @@ export async function buildApp(
   await app.register(teamRoutes);
 
   await app.register(retentionRoutes);
-  // Scheduled retrospectives and health checks, and their calendar invites.
-  await app.register(recurringRoutes, { pubsub: realtime.pubsub });
 
   await app.register(trackerRoutes);
 

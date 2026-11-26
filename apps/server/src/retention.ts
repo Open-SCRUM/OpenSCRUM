@@ -319,15 +319,6 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
     if (todo.capacityPlans.length > 0) {
       await tx.execute(sql`delete from capacity_plans where id in (${idList(todo.capacityPlans)})`);
     }
-
-    // Scheduled meetings (recurring-meetings.ts). A series still to come, or
-    // paused, is a setting like a stand-up, so it is never old. One that is
-    // over, a meeting scheduled once that has been created, goes once its
-    // date is older than the cut-off, in both modes; its meetings stay, as
-    // the rules above have them.
-    await tx.execute(sql`delete from recurring_meetings
-      where organization_id = ${org} and next_at is null
-        and starts_at < ${new Date(Date.now() - days * DAY_MS).toISOString()}::timestamptz`);
   });
 }
 

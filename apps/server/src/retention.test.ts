@@ -231,45 +231,6 @@ describe('deleting old meetings', () => {
   });
 });
 
-describe('scheduled meetings', () => {
-  for (const keepSkeleton of [false, true]) {
-    test(`one that is over goes after the period, one still to come or paused stays${keepSkeleton ? ', keeping a skeleton' : ''}`, async () => {
-      const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');
-      const series = async (name: string, next: string | null, paused: boolean) =>
-        (
-          await db.execute<{ id: string }>(sql`insert into recurring_meetings
-            (organization_id, kind, name, settings, starts_at, next_at, time_zone, repeat_weeks, paused_at)
-            values (${organizationId}, 'retrospective', ${name},
-              ${JSON.stringify({ kind: 'retrospective', columns: [], votesPerPerson: 3, facilitated: false, icebreaker: false })}::jsonb,
-              now() - interval '100 days', ${next}::timestamptz, 'UTC', ${next ? 2 : null},
-              ${paused ? sql`now()` : null})
-            returning id`)
-        )[0]!.id;
-      const over = await series('Once, long ago', null, false);
-      const coming = await series('Every two weeks', new Date(Date.now() + 86_400_000).toISOString(), false);
-      const paused = await series('Paused', new Date(Date.now() - 86_400_000).toISOString(), true);
-      // One that is over, but recently: within the period.
-      const recent = (
-        await db.execute<{ id: string }>(sql`insert into recurring_meetings
-          (organization_id, kind, name, settings, starts_at, time_zone)
-          values (${organizationId}, 'retrospective', 'Once, last week',
-            ${JSON.stringify({ kind: 'retrospective', columns: [], votesPerPerson: 3, facilitated: false, icebreaker: false })}::jsonb,
-            now() - interval '7 days', 'UTC')
-          returning id`)
-      )[0]!.id;
-      await turnOn(owner, 90, keepSkeleton);
-
-      await runRetention();
-
-      const left = (await db.execute<{ id: string }>(
-        sql`select id::text as id from recurring_meetings where organization_id = ${organizationId}`,
-      )).map((row) => row.id);
-      assert.deepEqual(left.sort(), [coming, paused, recent].sort());
-      assert.equal(left.includes(over), false);
-    });
-  }
-});
-
 describe('keeping a skeleton', () => {
   test("keeps each meeting's name and date, and the agreed estimates, and nothing else", async () => {
     const { owner, organizationId } = await organisationWithMeetings('owner@example.com', 'Acme');

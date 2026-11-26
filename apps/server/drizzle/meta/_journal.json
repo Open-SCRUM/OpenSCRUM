@@ -337,13 +337,6 @@
       "when": 1795711996814,
       "tag": "0047_team_action_list",
       "breakpoints": true
-    },
-    {
-      "idx": 48,
-      "version": "7",
-      "when": 1795715607815,
-      "tag": "0048_recurring_meetings",
-      "breakpoints": true
     }
   ]
 }
