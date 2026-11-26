@@ -193,6 +193,11 @@ export const estimateSchema = voteSchema;
 export const facilitatedSchema = z.object({ facilitated: z.boolean() });
 export const facilitatorSchema = z.object({ userId: z.uuid() });
 export const facilitatorVotesSchema = z.object({ votes: z.boolean() });
+/** Whether someone in a planning session votes, or only watches. Everyone votes until they choose otherwise. */
+export const PLANNING_ROLES = ['voter', 'observer'] as const;
+export type PlanningRole = (typeof PLANNING_ROLES)[number];
+/** Sets your own role, or with `personId` (a member's user id or a guest's id) someone else's, which only the host can. */
+export const planningRoleSchema = z.object({ role: z.enum(PLANNING_ROLES), personId: z.uuid().optional() });
 
 export const joinAsGuestSchema = z.object({ name: z.string().trim().min(1).max(40) });
 export const guestLinksAllowedSchema = z.object({ allowed: z.boolean() });
@@ -291,6 +296,12 @@ export type PlanningState = {
   canTakeOver: boolean;
   /** People who have the session open right now. `guest` marks those who joined by the guest link. */
   participants: { userId: string; name: string; guest: boolean }[];
+  /**
+   * Those who watch without voting, by the ids used in `participants`, whether
+   * they are here now or not: they are not waited for and cannot vote. A host
+   * who chose not to vote is among them while the session is facilitated.
+   */
+  observers: string[];
   /** The viewer's id, as it appears in `participants` and `votes`. A guest's is not a user id. */
   viewerId: string;
   /** Whether the viewer joined by the guest link rather than being a member. */

@@ -113,6 +113,20 @@ Under the title are the people who have the session open, each on a tile with th
 
 The cards are the [session's cards](#cards), plus **?** ("I'm not sure") and a coffee cup ("I need a break").
 
+### Watching without voting {#observers}
+
+A product owner, a stakeholder or a manager can sit in on a session without voting. Everyone votes until they choose otherwise.
+
+- **Watch without voting**, under the count of votes, makes you an observer. Your cards go, and a vote you had already cast on the current story is taken back. **Vote instead** makes you a voter again. Guests can do this too.
+- Observers are not on the voters' tiles. They are listed apart, under the count, such as "Watching: Priya and Sam".
+- Nobody waits for them: "2 of 2 voted" counts only voters, so the votes are ready to reveal once every voter has voted. Their cards are never in the verdict or the spread, and the server refuses a vote from an observer.
+- The host can set anyone's role in **Who votes**, next to it: ticked people vote, and the rest watch. Unless the session is [hosted](#facilitating-a-session), anyone in it can do that, as they can everything else.
+- Your role is kept for the session, so leaving and coming back keeps it. It does not carry over to other sessions.
+
+A [host who unticks **I vote too**](#facilitating-a-session) is an observer in the same way, and is listed as one. Choosing **Vote instead** ticks **I vote too** again.
+
+In an [async session](#async-sessions), **Watch without voting** is under the story, and observers are left out of **Who has finished**.
+
 ### With the keyboard {#keyboard}
 
 On a computer you can vote without the mouse:
@@ -209,7 +223,7 @@ While a session is async, **Reveal votes**, **Vote again** and **Save estimate**
 
 The host, owners and admins can open **Who has finished** in the banner. It lists each person with how many stories they have voted on, such as "7 of 12 voted", and **Finished** for those who have voted on all of them. It never shows what anyone voted. Everyone else sees only their own progress.
 
-The people it waits for are the members of the session's team, or everyone in the organisation if it has none, and anyone else who has voted. A [host who has chosen not to vote](#facilitating-a-session) is left out.
+The people it waits for are the members of the session's team, or everyone in the organisation if it has none, and anyone else who has voted. A [host who has chosen not to vote](#facilitating-a-session) and anyone [watching without voting](#observers) are left out.
 
 ### At the end time
 
@@ -240,7 +254,7 @@ While a session is hosted:
 - Only the host can reveal the votes, choose **Vote again**, save an estimate, send estimates to Jira or Linear, send a story's changes or create it in Jira or Linear, choose the story to estimate, move on with **Next story**, edit a story's title, change the order of the stories, and remove stories. Everyone else does not see those buttons. The server refuses these from anyone else too.
 - Everyone can still vote, add stories (one at a time or several) and import stories.
 - The host is marked **Host** beside their name in the list of people.
-- The host can untick **I vote too** if they would rather not vote. Their card is then left out of the votes, and a vote they had already cast on the current story is taken back.
+- The host can untick **I vote too** if they would rather not vote. Their card is then left out of the votes, and a vote they had already cast on the current story is taken back. They are then an [observer](#observers), like anyone else who watches without voting.
 
 Everyone sees changes as they happen. Unticking **Only the host moves the meeting on** puts the session back as it was, with everyone able to do everything.
 
@@ -273,6 +287,7 @@ A guest's page has the same meeting bar, with the session's name, the timer, "Yo
 Guests are marked **Guest** in the list of people. They can:
 
 - vote, and see the votes once they are revealed;
+- [watch without voting](#observers) instead, and switch back;
 - see the session's stories, and the details shown with them, including the description, status, labels and assignee copied from Jira or Linear. Anyone with the link can read these, so turn the link off for a session whose stories should not be shared.
 
 They cannot do anything else. They cannot add, import or remove stories, reveal votes, save estimates, change the cards, rename, archive or delete the session, or see the summary. They cannot see any other session, the team, the settings or the trackers, and they are never the [host](#facilitating-a-session) and cannot be handed the role. A guest is not a member of your organisation and does not appear on the Team page.
@@ -295,9 +310,11 @@ Anyone in your organisation can open any of its sessions. Unless a session is [h
 | Switch hosting on or off | No | Yes | Yes |
 | Hand the host role to someone else | No | Yes | Yes, which is also how they take it over |
 | Choose whether the host votes | No | Yes | No |
+| [Watch without voting](#observers), or vote again | Yes, for themselves, guests too | Yes | Yes |
+| Choose who else votes and who watches | Only if the session is not hosted | Yes | Only if the session is not hosted, or after taking over |
 | Delete the session | Whoever started it | Whoever started it | Yes |
 | Turn the [guest link](#guests) on, replace it or turn it off | Whoever started the session | Whoever started the session | Yes |
 
 Deleting a session is the one thing that does not depend on hosting: only whoever started it, an owner or an admin can do that.
 
-People in other organisations cannot see or open your sessions. [Guests](#guests) can open only the one session whose link they used, and can only vote in it.
+People in other organisations cannot see or open your sessions. [Guests](#guests) can open only the one session whose link they used, and can only vote in it, or watch it without voting.

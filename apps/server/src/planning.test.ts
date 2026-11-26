@@ -1128,3 +1128,158 @@ describe('suggesting an estimate', () => {
     assert.equal(suggestEstimate(['1', '2', 'Many'], ['1', '2', 'Many']), '2');
   });
 });
+
+describe('observers', () => {
+  const role = (call: Visitor, id: string, body: { role: 'voter' | 'observer'; personId?: string }) =>
+    act(call, id, 'role', body);
+  const idOf = async (call: Visitor, id: string) => (await stateFor(call, id)).viewerId;
+
+  /** Turns the session's guest link on and has a guest join by it. */
+  async function guestOf(owner: Visitor, id: string) {
+    await act(owner, id, 'guest-link');
+    const link = (await stateFor(owner, id)).guestLink!;
+    const guest = visitor(selfHosted);
+    const joined = await guest('POST', `/api/guest/links/${link}/join`, { name: 'Gwen' });
+    assert.equal(joined.statusCode, 200);
+    return guest;
+  }
+
+  test('a session with observers reveals when every voter has voted', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    const guest = await guestOf(owner, id);
+    assert.equal((await role(member, id, { role: 'observer' })).statusCode, 204);
+
+    const sockets = await Promise.all(
+      [owner, member, guest].map((call) => call.connect<PlanningState>(`/ws/planning/${id}`)),
+    );
+    const everyone = await sockets[0]!.waitFor((state) => state.participants.length === 3);
+    const voters = everyone.participants.filter((person) => !everyone.observers.includes(person.userId));
+    assert.deepEqual(everyone.observers, [await idOf(member, id)]);
+    assert.deepEqual(voters.map((person) => person.name).sort(), ['Gwen', 'owner']);
+
+    // Every voter has voted once the two of them have; the observer is not waited for.
+    await act(owner, id, 'vote', { value: '3' });
+    await act(guest, id, 'vote', { value: '5' });
+    const voted = await sockets[0]!.waitFor((state) => state.votes.length === 2);
+    assert.deepEqual(
+      voted.votes.map((vote) => vote.userId).sort(),
+      voters.map((person) => person.userId).sort(),
+    );
+
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 204);
+    const revealed = await sockets[1]!.waitFor((state) => state.revealed);
+    assert.deepEqual(Object.fromEntries(revealed.votes.map((vote) => [vote.name, vote.value])), {
+      Gwen: '5',
+      owner: '3',
+    });
+    for (const socket of sockets) socket.close();
+  });
+
+  test('observers cannot vote, watching takes back their vote, and the role is kept', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    await act(member, id, 'vote', { value: '5' });
+
+    assert.equal((await role(member, id, { role: 'observer' })).statusCode, 204);
+    assert.deepEqual((await stateFor(owner, id)).votes, []);
+    assert.equal((await act(member, id, 'vote', { value: '8' })).statusCode, 409);
+
+    // Coming back to the session later, they are still watching.
+    const socket = await member.connect<PlanningState>(`/ws/planning/${id}`);
+    assert.deepEqual((await socket.waitFor(() => true)).observers, [await idOf(member, id)]);
+    socket.close();
+    assert.equal((await act(member, id, 'vote', { value: '8' })).statusCode, 409);
+
+    // They can go back to voting.
+    assert.equal((await role(member, id, { role: 'voter' })).statusCode, 204);
+    assert.deepEqual((await stateFor(owner, id)).observers, []);
+    assert.equal((await act(member, id, 'vote', { value: '8' })).statusCode, 204);
+  });
+
+  test('the host can change anyone’s role, and nobody else can change someone else’s', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    await act(owner, id, 'facilitated', { facilitated: true });
+    const guest = await guestOf(owner, id);
+    const [ownerId, memberId, guestId] = await Promise.all(
+      [owner, member, guest].map((call) => idOf(call, id)),
+    );
+
+    assert.equal((await role(member, id, { role: 'observer', personId: ownerId })).statusCode, 403);
+    assert.equal((await role(guest, id, { role: 'observer', personId: memberId })).statusCode, 403);
+    assert.deepEqual((await stateFor(owner, id)).observers, []);
+
+    assert.equal((await role(owner, id, { role: 'observer', personId: memberId })).statusCode, 204);
+    assert.equal((await role(owner, id, { role: 'observer', personId: guestId })).statusCode, 204);
+    assert.deepEqual((await stateFor(owner, id)).observers.sort(), [memberId, guestId].sort());
+    assert.equal((await act(member, id, 'vote', { value: '3' })).statusCode, 409);
+    assert.equal((await act(guest, id, 'vote', { value: '3' })).statusCode, 409);
+
+    assert.equal((await role(owner, id, { role: 'voter', personId: memberId })).statusCode, 204);
+    assert.equal((await act(member, id, 'vote', { value: '3' })).statusCode, 204);
+
+    // Only people in the session can be given a role.
+    const elsewhere = await sessionWith(owner, 'Elsewhere');
+    const otherGuest = await idOf(await guestOf(owner, elsewhere), elsewhere);
+    assert.equal((await role(owner, id, { role: 'observer', personId: otherGuest })).statusCode, 404);
+    assert.equal(
+      (await role(owner, id, { role: 'observer', personId: crypto.randomUUID() })).statusCode,
+      404,
+    );
+  });
+
+  test('a guest can be an observer', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    const guest = await guestOf(owner, id);
+    const guestId = await idOf(guest, id);
+
+    assert.equal((await role(guest, id, { role: 'observer' })).statusCode, 204);
+    assert.deepEqual((await stateFor(owner, id)).observers, [guestId]);
+    assert.deepEqual((await stateFor(guest, id)).observers, [guestId]);
+    assert.equal((await act(guest, id, 'vote', { value: '3' })).statusCode, 409);
+
+    assert.equal((await role(guest, id, { role: 'voter' })).statusCode, 204);
+    assert.equal((await act(guest, id, 'vote', { value: '3' })).statusCode, 204);
+  });
+
+  test('a host who does not vote is an observer, and either way back to voting works', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    await act(owner, id, 'facilitated', { facilitated: true });
+    const ownerId = await idOf(owner, id);
+
+    await act(owner, id, 'facilitator-votes', { votes: false });
+    assert.deepEqual((await stateFor(owner, id)).observers, [ownerId]);
+    assert.equal((await role(owner, id, { role: 'voter' })).statusCode, 204);
+    let state = await stateFor(owner, id);
+    assert.deepEqual([state.observers, state.facilitatorVotes], [[], true]);
+
+    // Watching by role reads as not voting to the host's own switch, and that switch ends it.
+    await role(owner, id, { role: 'observer' });
+    state = await stateFor(owner, id);
+    assert.deepEqual([state.observers, state.facilitatorVotes], [[ownerId], false]);
+    assert.equal((await act(owner, id, 'vote', { value: '3' })).statusCode, 409);
+    await act(owner, id, 'facilitator-votes', { votes: true });
+    assert.deepEqual((await stateFor(owner, id)).observers, []);
+    assert.equal((await act(owner, id, 'vote', { value: '3' })).statusCode, 204);
+  });
+
+  test('observers are not waited for in an async session', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const { id } = (await owner('POST', sessions, { name: 'Sprint 12', async: {} })).json();
+    await act(owner, id, 'stories', { title: 'Login page' });
+    const storyId = (await stateFor(owner, id)).stories[0]!.id;
+    await act(member, id, 'async/vote', { storyId, value: '5' });
+
+    await role(member, id, { role: 'observer' });
+    assert.equal((await act(member, id, 'async/vote', { storyId, value: '5' })).statusCode, 409);
+    const state = await stateFor(owner, id);
+    assert.deepEqual(
+      state.async!.people!.map((person) => person.name),
+      ['owner'],
+    );
+    assert.equal((await stateFor(member, id)).async!.mine, null);
+  });
+});

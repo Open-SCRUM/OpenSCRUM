@@ -1,4 +1,12 @@
 {
+  "observers": {
+    "watching": "Watching: {{names}}",
+    "youWatch": "You are watching without voting.",
+    "watch": "Watch without voting",
+    "vote": "Vote instead",
+    "whoVotes": "Who votes",
+    "whoVotesHint": "Ticked people vote. The others watch, and nobody waits for them."
+  },
   "reveal": {
     "revealed": "Votes revealed.",
     "agreed": "Agreed",

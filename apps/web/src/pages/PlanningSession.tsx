@@ -51,6 +51,7 @@ import { useFormat } from '../i18n';
 import { api, errorMessage } from '../api.ts';
 import { ConfirmButton, ErrorMessage, InlineForm } from '../ui.tsx';
 import { ImportStories } from './ImportStories.tsx';
+import { Observers } from './planning/Observers.tsx';
 import { BackToMeeting, MeetingLoading } from './meeting/MeetingHeader.tsx';
 import { usePresenting } from './meeting/presenting.ts';
 import { useReveal, useSettled } from './meeting/reveal.ts';
@@ -446,17 +447,20 @@ function CardPicker({
  * The presenter's own vote, on the shared screen, where their deck is not
  * shown: the deck's keys still pick a card (see cardKey), and this small chip
  * says only whether they have voted, never which card, so that the room sees
- * it at the reveal with everyone else's. A host who chose not to vote is told
- * so instead (`voting` false), and the keys do nothing.
+ * it at the reveal with everyone else's. A host who chose not to vote, or an
+ * observer, is told so instead (`voting` false), and the keys do nothing.
  */
 function PresenterVote({
   cards,
   voting,
+  hosting,
   voted,
   onPick,
 }: {
   cards: string[];
   voting: boolean;
+  /** Whether the presenter hosts the session, which is what not voting is told as for them. */
+  hosting: boolean;
   voted: boolean;
   onPick: (value: string) => void;
 }) {
@@ -471,7 +475,13 @@ function PresenterVote({
       )}
     >
       {voting && voted && <Check aria-hidden className="size-4 text-success-text" />}
-      {!voting ? t('async.hostingNoVote') : voted ? t('vote.presenterVoted') : t('vote.presenterNotVoted')}
+      {!voting
+        ? hosting
+          ? t('async.hostingNoVote')
+          : t('observers.youWatch')
+        : voted
+          ? t('vote.presenterVoted')
+          : t('vote.presenterNotVoted')}
     </p>
   );
 }
@@ -589,7 +599,11 @@ function AsyncVoting({
         </>
       ) : (
         <p className="mt-3 text-sm text-muted-foreground">
-          {state.viewerIsGuest ? t('async.guestsLook') : t('async.hostingNoVote')}
+          {state.viewerIsGuest
+            ? t('async.guestsLook')
+            : state.facilitated && state.facilitatorId === state.viewerId
+              ? t('async.hostingNoVote')
+              : t('observers.youWatch')}
         </p>
       )}
       <div className="mt-8 flex flex-wrap items-center gap-2">
@@ -859,16 +873,18 @@ export function PlanningSession({
   const userId = state.viewerId;
   const voteOf = (id: string) => state.votes.find((vote) => vote.userId === id);
   const myVote = voteOf(userId)?.value;
-  // A facilitator who has chosen not to vote is left out of the votes.
-  const facilitatorSitsOut = state.facilitated && !state.facilitatorVotes;
-  const votesHere = !(facilitatorSitsOut && state.facilitatorId === userId);
-  // Everyone here now, plus anyone who voted and then left.
+  // Observers, a facilitator who chose not to vote among them, are left out
+  // of the votes: nobody waits for them and the spread does not count them.
+  const observing = (id: string) => state.observers.includes(id);
+  const votesHere = !observing(userId);
+  const voterVotes = state.votes.filter((vote) => !observing(vote.userId));
+  // Everyone here now who votes, plus anyone who voted and then left.
   const people = [
     ...state.participants,
-    ...state.votes.filter(
+    ...voterVotes.filter(
       (vote) => !state.participants.some((person) => person.userId === vote.userId),
     ),
-  ].filter((person) => !(facilitatorSitsOut && person.userId === state.facilitatorId));
+  ].filter((person) => !observing(person.userId));
   // Guests are marked as such, whoever else is in the session.
   const guestMark = (person: { guest: boolean }) =>
     person.guest ? (
@@ -937,13 +953,26 @@ export function PlanningSession({
   /** What the revealed votes on the current story come to, with the card they point to. Only a suggestion. */
   const verdict = state.revealed
     ? verdictOf(
-        state.votes.flatMap((vote) => vote.value ?? []),
+        voterVotes.flatMap((vote) => vote.value ?? []),
         state.cards,
       )
     : null;
   /** Whether there is another story without an estimate to move on to. */
   const hasNext = state.stories.some((story) => story.estimate === null && story.id !== current?.id);
-  const voters = Math.max(people.length, state.votes.length);
+  const voters = Math.max(people.length, voterVotes.length);
+  /** Who is watching, apart from the voters, with the switches between voting and watching. */
+  const observersRow = (className?: string) => (
+    <Observers
+      people={state.participants}
+      observers={state.observers}
+      you={userId}
+      canChooseOwn={!readOnly}
+      canChooseAny={facilitating}
+      presenting={presenting}
+      onChange={(role, personId) => send('POST', 'role', { role, personId })}
+      className={className}
+    />
+  );
   /** Where a story is in the list, such as "Story 3 of 12". */
   const storyOf = (story: PlanningState['stories'][number]) =>
     t('session.storyOf', { current: state.stories.indexOf(story) + 1, total: state.stories.length });
@@ -1442,6 +1471,7 @@ export function PlanningSession({
               {announceVerdict && verdict ? spokenVerdict(verdict, t) : ''}
             </p>
             {asyncOpen && viewed ? (
+              <>
               <AsyncVoting
                 sessionId={id}
                 state={state}
@@ -1453,6 +1483,8 @@ export function PlanningSession({
                 queue={queueButton}
                 presenting={presenting}
               />
+              {!guest && observersRow('mt-6')}
+              </>
             ) : !current ? (
               <div className="space-y-4">
                 {queueButton?.(t('session.stories'))}
@@ -1544,7 +1576,8 @@ export function PlanningSession({
                           marks: personMarks(person),
                         }))}
                     />
-                    <VoteSpread votes={state.votes} cards={state.cards} folded />
+                    <VoteSpread votes={voterVotes} cards={state.cards} folded />
+                    {observersRow(presenting ? 'mt-8' : 'mt-4')}
                   </div>
                 ) : (
                   <>
@@ -1564,7 +1597,7 @@ export function PlanningSession({
                       className={presenting ? 'mt-10 justify-center' : 'mt-5 lg:mt-8 lg:justify-center'}
                     />
                     <StageProgress
-                      done={state.votes.length}
+                      done={voterVotes.length}
                       total={voters}
                       presenting={presenting}
                       className={presenting ? 'mx-auto mt-8 w-full max-w-2xl' : 'mt-4 lg:mx-auto lg:mt-6 lg:w-full lg:max-w-xl'}
@@ -1572,16 +1605,17 @@ export function PlanningSession({
                       <Trans
                         t={t}
                         i18nKey="session.votedOf"
-                        count={state.votes.length}
+                        count={voterVotes.length}
                         values={{ total: voters }}
                         components={{ count: progressCount }}
                       />
                     </StageProgress>
+                    {observersRow(presenting ? 'mt-6' : 'mt-3 lg:justify-center')}
                     {facilitating && (
                       <div className={cn(presenting ? 'mt-10 text-center' : 'mt-5 lg:mt-8 lg:text-center')}>
                         <RevealButton
                           presenting={presenting}
-                          disabled={state.votes.length === 0}
+                          disabled={voterVotes.length === 0}
                           onReveal={() => send('POST', 'reveal')}
                         />
                       </div>
@@ -1591,6 +1625,7 @@ export function PlanningSession({
                       <PresenterVote
                         cards={cards}
                         voting={votesHere}
+                        hosting={state.facilitated && state.facilitatorId === userId}
                         voted={Boolean(voteOf(userId))}
                         onPick={(value) => send('POST', 'vote', { value })}
                       />

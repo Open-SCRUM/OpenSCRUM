@@ -18,6 +18,7 @@ import {
   meetingTeamSchema,
   MAX_BULK_STORIES,
   moveStorySchema,
+  planningRoleSchema,
   renameSessionSchema,
   renameStorySchema,
   selectStorySchema,
@@ -75,6 +76,7 @@ import {
   members,
   organisations,
   planningGuests,
+  planningObservers,
   planningSessions,
   planningStories,
   planningVotes,
@@ -253,6 +255,67 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       .where(eq(planningStories.sessionId, sessionId))
       .orderBy(asc(planningStories.position), asc(planningStories.createdAt), asc(planningStories.id));
 
+  /** Whether the facilitator of a facilitated session chose not to vote, the way it was done before observers. */
+  const facilitatorSitsOut = (session: Session) => session.facilitated && !session.facilitatorVotes;
+
+  /**
+   * Who in the session watches without voting, by member or guest id: those
+   * who chose to, and a host who chose not to vote. Everyone else votes.
+   */
+  async function observersOf(session: Session) {
+    const rows = await db
+      .select({ userId: planningObservers.userId, guestId: planningObservers.guestId })
+      .from(planningObservers)
+      .where(eq(planningObservers.sessionId, session.id));
+    const ids = new Set(rows.flatMap((row) => row.userId ?? row.guestId ?? []));
+    if (facilitatorSitsOut(session) && session.facilitatorId) ids.add(session.facilitatorId);
+    return ids;
+  }
+
+  /** Who `personId` is in the session: a member of its organisation or one of its guests. */
+  async function personIn(
+    session: Session,
+    personId: string,
+  ): Promise<{ userId: string } | { guestId: string }> {
+    const [guest] = await db
+      .select({ id: planningGuests.id })
+      .from(planningGuests)
+      .where(and(eq(planningGuests.id, personId), eq(planningGuests.sessionId, session.id)));
+    if (guest) return { guestId: guest.id };
+    const [member] = await db
+      .select({ userId: members.userId })
+      .from(members)
+      .where(and(eq(members.organizationId, session.organizationId), eq(members.userId, personId)));
+    return member ? { userId: member.userId } : fail(404, 'That person is not in this session.');
+  }
+
+  /**
+   * Takes back the votes someone has cast who no longer votes: in an async
+   * session every one of theirs, as they vote on all its stories, else theirs
+   * on the current story.
+   */
+  async function takeBackVotes(session: Session, person: { userId: string } | { guestId: string }) {
+    const theirs =
+      'userId' in person
+        ? eq(planningVotes.userId, person.userId)
+        : eq(planningVotes.guestId, person.guestId);
+    if (isAsyncOpen(session)) {
+      await db.delete(planningVotes).where(
+        and(
+          theirs,
+          inArray(
+            planningVotes.storyId,
+            db.select({ id: planningStories.id }).from(planningStories).where(eq(planningStories.sessionId, session.id)),
+          ),
+        ),
+      );
+    } else if (session.currentStoryId) {
+      await db
+        .delete(planningVotes)
+        .where(and(eq(planningVotes.storyId, session.currentStoryId), theirs));
+    }
+  }
+
   /**
    * What the viewer may see of a session that was started as async, or null for
    * a live one. While it is open that is their own votes and progress, and for
@@ -264,6 +327,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     session: Session,
     role: string,
     stories: Story[],
+    observers: Set<string>,
   ): Promise<PlanningAsyncState | null> {
     if (!session.asyncEndsAt) return null;
     const open = isAsyncOpen(session);
@@ -295,7 +359,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       state.myVotes = Object.fromEntries(mine.map((vote) => [vote.storyId, vote.value]));
       state.nextStoryId = stories.find((story) => !(story.id in state.myVotes))?.id ?? null;
       if (!guest) {
-        const progress = await planningProgress(session);
+        // Those who only watch are not waited for.
+        const progress = (await planningProgress(session)).filter(
+          (person) => !observers.has(person.userId),
+        );
         const own = progress.find((person) => person.userId === viewer.id);
         state.mine = own ? { done: own.done, total: own.total, finished: own.finished } : null;
         if (session.facilitatorId === viewer.id || isAdmin(role)) {
@@ -367,6 +434,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       .where(eq(organisations.id, organizationId));
 
     const stories = await storiesOf(session.id);
+    const observers = await observersOf(session);
     const writeBack = await estimateWriteBackModes(organizationId);
     const current = stories.find((story) => story.id === session.currentStoryId);
     const revealed = Boolean(current?.revealedAt);
@@ -410,7 +478,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       id: session.id,
       name: session.name,
       archived: session.archivedAt !== null,
-      async: await asyncStateOf(viewer, session, role, stories),
+      async: await asyncStateOf(viewer, session, role, stories, observers),
       viewerId,
       viewerIsGuest: guest,
       canDelete: !guest && canDelete(session, viewerId, role),
@@ -422,10 +490,12 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       cards: session.cards,
       facilitated: session.facilitated,
       facilitatorId: session.facilitatorId,
-      facilitatorVotes: session.facilitatorVotes,
+      // A facilitator who chose to watch does not vote either way.
+      facilitatorVotes: session.facilitatorVotes && !(session.facilitatorId && observers.has(session.facilitatorId)),
       canFacilitate: !guest && canFacilitate(session, viewerId),
       canTakeOver: isAdmin(role) && session.facilitatorId !== viewerId,
       participants: here.map((person) => ({ ...person, guest: guestIds.has(person.userId) })),
+      observers: [...observers],
       estimateWriteBack: Object.fromEntries(
         TRACKERS.flatMap((provider) => {
           const mode = writeBack[provider];
@@ -784,35 +854,68 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   });
 
   // Whether the facilitator votes too. Choosing not to takes back a vote
-  // they have already cast on the current story.
+  // they have already cast on the current story. It is the host's own way to
+  // be an observer, so choosing to vote also ends watching by role.
   action(
     'POST',
     '/facilitator-votes',
     facilitatorVotesSchema,
     async ({ session, body, userId }) => {
       if (session.facilitatorId !== userId) fail(403, 'Only the host can do that.');
-      const storyId = session.currentStoryId;
       await db
         .update(planningSessions)
         .set({ facilitatorVotes: body.votes })
         .where(eq(planningSessions.id, session.id));
-      if (!body.votes && isAsyncOpen(session)) {
-        // Every vote they have cast in the session, as they vote on all its stories.
-        await db.delete(planningVotes).where(
-          and(
-            eq(planningVotes.userId, userId),
-            inArray(
-              planningVotes.storyId,
-              db.select({ id: planningStories.id }).from(planningStories).where(eq(planningStories.sessionId, session.id)),
-            ),
-          ),
-        );
-      } else if (!body.votes && storyId) {
+      if (body.votes) {
         await db
-          .delete(planningVotes)
-          .where(and(eq(planningVotes.storyId, storyId), eq(planningVotes.userId, userId)));
+          .delete(planningObservers)
+          .where(and(eq(planningObservers.sessionId, session.id), eq(planningObservers.userId, userId)));
+      } else {
+        await takeBackVotes(session, { userId });
       }
     },
+  );
+
+  // Whether someone votes or only watches. Anyone in the session, guests too,
+  // chooses for themselves; whoever runs the session can choose for anyone in
+  // it. Watching takes back the votes they have cast, as the host's not voting does.
+  action(
+    'POST',
+    '/role',
+    planningRoleSchema,
+    async ({ session, body, userId, guest }) => {
+      const personId = body.personId ?? userId;
+      if (personId !== userId && (guest || !canFacilitate(session, userId))) {
+        fail(403, 'Only the host can do that.');
+      }
+      const person = await personIn(session, personId);
+      if (body.role === 'observer') {
+        await db
+          .insert(planningObservers)
+          .values({ organizationId: session.organizationId, sessionId: session.id, ...person })
+          .onConflictDoNothing();
+        await takeBackVotes(session, person);
+        return;
+      }
+      await db
+        .delete(planningObservers)
+        .where(
+          and(
+            eq(planningObservers.sessionId, session.id),
+            'userId' in person
+              ? eq(planningObservers.userId, person.userId)
+              : eq(planningObservers.guestId, person.guestId),
+          ),
+        );
+      // A host who chose not to vote votes again too: there is one way to be an observer.
+      if ('userId' in person && session.facilitatorId === person.userId && !session.facilitatorVotes) {
+        await db
+          .update(planningSessions)
+          .set({ facilitatorVotes: true })
+          .where(eq(planningSessions.id, session.id));
+      }
+    },
+    { guestsAllowed: true },
   );
 
   action('POST', '/archive', nothing, async ({ session }) => {
@@ -1380,6 +1483,21 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     }
   };
 
+  /** Refuses a vote from someone who watches the session without voting. */
+  async function refuseObserver(session: Session, personId: string) {
+    if (session.facilitated && session.facilitatorId === personId && !session.facilitatorVotes) {
+      fail(409, 'You are facilitating without voting.');
+    }
+    const watching = await db.$count(
+      planningObservers,
+      and(
+        eq(planningObservers.sessionId, session.id),
+        or(eq(planningObservers.userId, personId), eq(planningObservers.guestId, personId)),
+      ),
+    );
+    if (watching > 0) fail(409, 'You are watching without voting.');
+  }
+
   /** Refuses a card the session does not have. */
   const requireCard = (cards: readonly string[], value: string) => {
     if (!cards.includes(value)) fail(400, 'This session does not have that card.');
@@ -1393,9 +1511,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     async ({ session, body, userId, guest }) => {
     requireLive(session);
     requireCard([...session.cards, ...EXTRA_CARDS], body.value);
-    if (session.facilitated && session.facilitatorId === userId && !session.facilitatorVotes) {
-      fail(409, 'You are facilitating without voting.');
-    }
+    await refuseObserver(session, userId);
     const storyId = currentStoryId(session);
     const [story] = await db
       .select({ revealedAt: planningStories.revealedAt })
@@ -1585,9 +1701,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     if (!isAsyncOpen(session)) fail(409, 'This session is not taking votes this way.');
     if (session.asyncEndsAt!.getTime() <= Date.now()) fail(409, 'Voting on this session has ended.');
     requireCard([...session.cards, ...EXTRA_CARDS], body.value);
-    if (session.facilitated && session.facilitatorId === userId && !session.facilitatorVotes) {
-      fail(409, 'You are facilitating without voting.');
-    }
+    await refuseObserver(session, userId);
     const story = await storyIn(session, body.storyId);
     await db
       .insert(planningVotes)
