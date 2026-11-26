@@ -1,4 +1,10 @@
 {
+  "azure": {
+    "usesMicrosoft": "Azure DevOps signs in with the Microsoft app under Sign-in providers, so it has nothing of its own to enter here. Add this redirect address to that app, and give the app the Azure DevOps permission user_impersonation.",
+    "guide": "How to give the Microsoft app access to Azure DevOps (opens the documentation)",
+    "ready": "The Microsoft app is set, so Connect with Azure DevOps is offered once the redirect address and the permission are added to it.",
+    "needsMicrosoft": "Set up the Microsoft app first. Until then, Azure DevOps can only be connected with a personal access token."
+  },
   "resetLinks": {
     "title": "Password reset links",
     "description": "For someone who has forgotten their password, when email cannot reach them. Make a link for their account and pass it on yourself. It works once, for one hour, and stops their earlier links from working.",
@@ -23,6 +29,7 @@
       "description": "Let people sign in with their Microsoft or Google work account. Register an app with the provider, add its redirect addresses, and enter its client ID and secret here."
     },
     "trackers": {
+      "descriptionAll": "Show a Connect button for Linear, Jira, GitHub or Azure DevOps, so people do not have to paste a token. Register an OAuth app with Linear or Jira, or a GitHub App, give it the address shown, and enter what it gives you here. Azure DevOps uses the Microsoft sign-in app.",
       "title": "Tracker apps",
       "descriptionAny": "Show a Connect button for Linear, Jira or GitHub, so people do not have to paste a token. Register an OAuth app with Linear or Jira, or a GitHub App, give it the address shown, and enter what it gives you here.",
       "description": "Show a Connect button for Linear or Jira, so people do not have to paste a token. Register an OAuth app with the tracker, add its redirect address, and enter its client ID and secret here."

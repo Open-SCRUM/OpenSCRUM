@@ -252,7 +252,7 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
   }
 
   const providerOf = (value: string | undefined) =>
-    TRACKERS.find((provider) => provider === value) ?? fail(400, 'Choose Jira or Linear.');
+    TRACKERS.find((provider) => provider === value) ?? fail(400, 'Choose a tracker.');
 
   // The trackers the team's sprints can come from. None for the whole
   // organisation, which has no tracker default, and for a team with none.
@@ -319,7 +319,10 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       if (!teamId || !(await trackersOf(organizationId, teamId)).some((entry) => entry.provider === sprint.provider)) {
         fail(400, `This team has no ${trackerNames[sprint.provider]} default to read sprints from.`);
       }
-      if (sprint.provider === 'linear' && sprint.boardId) fail(400, 'Linear has no boards.');
+      // Jira sprints are a board's, and Azure DevOps iterations a team's; Linear and GitHub have neither.
+      if ((sprint.provider === 'linear' || sprint.provider === 'github') && sprint.boardId) {
+        fail(400, `${trackerNames[sprint.provider]} has no boards.`);
+      }
     }
 
     const details =

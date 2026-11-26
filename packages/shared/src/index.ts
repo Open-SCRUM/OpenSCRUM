@@ -409,10 +409,10 @@ export type RefreshResult = {
 // ── Issue trackers ──────────────────────────────────────────────────────────
 
 /** The issue trackers stories can be imported from. */
-export const TRACKERS = ['jira', 'linear', 'github'] as const;
+export const TRACKERS = ['jira', 'linear', 'github', 'azure'] as const;
 export type TrackerProvider = (typeof TRACKERS)[number];
 
-export const trackerNames: Record<TrackerProvider, string> = { jira: 'Jira', linear: 'Linear', github: 'GitHub' };
+export const trackerNames: Record<TrackerProvider, string> = { jira: 'Jira', linear: 'Linear', github: 'GitHub', azure: 'Azure DevOps' };
 
 /** The two kinds of Jira: Atlassian's hosted one, and one a company runs itself. */
 export const JIRA_DEPLOYMENTS = ['cloud', 'datacenter'] as const;
@@ -442,6 +442,36 @@ export const connectLinearSchema = z.object({
 export const connectGitHubSchema = z.object({
   token: z.string().trim().min(1).max(500),
 });
+
+/**
+ * Azure DevOps Services with a personal access token, the way to connect when
+ * the operator has not set up the Microsoft app. `organization` is its name
+ * or address (dev.azure.com/acme or acme.visualstudio.com). Without
+ * `project`, the whole organisation is connected, which takes a Project
+ * Collection Administrator; with one, only that project, which takes one of
+ * its Project Administrators.
+ */
+export const connectAzureDevOpsSchema = z.object({
+  organization: z.string().trim().min(1).max(200),
+  project: z.string().trim().max(200).optional(),
+  token: z.string().trim().min(1).max(500),
+});
+
+/** What an Azure DevOps sign-in can connect in one organisation: all of it (`all`), or these projects. */
+export type AzureDevOpsChoices = { all: boolean; projects: TrackerProject[] };
+
+/** Finishes connecting Azure DevOps after signing in: the organisation, and a project or (null) all of them. */
+export const chooseAzureDevOpsSchema = z.object({
+  pending: z.string().min(1).max(100),
+  organization: z.string().min(1).max(100),
+  projectId: z.string().min(1).max(100).nullable(),
+});
+
+/** A number field of an Azure DevOps organisation's work items, which agreed estimates can be written to. */
+export type AzureEstimateField = { referenceName: string; name: string };
+
+/** Chooses the field estimates go to in Azure DevOps, or (null) the one each project's process has. */
+export const azureEstimateFieldSchema = z.object({ field: z.string().trim().min(1).max(200).nullable() });
 
 export const importStoriesSchema = z.object({
   provider: z.enum(TRACKERS),
@@ -477,6 +507,8 @@ export type TrackerWriteBack = {
   canWrite: boolean;
   /** GitHub only: the Projects number field estimates go to; null while they go to an `estimate: N` label. */
   estimateField?: GitHubEstimateField | null;
+  /** Azure DevOps only: the field estimates go to; null while it is the one each project's process has. */
+  azureEstimateField?: AzureEstimateField | null;
 };
 
 /** A number field of a GitHub project (Projects), which agreed estimates can be written to. */
@@ -545,6 +577,10 @@ export type TrackerIssueFilter = {
   label?: string;
   /** GitHub only: closed issues instead of open ones. */
   state?: 'open' | 'closed';
+  /** Azure DevOps only: an area path the work items must be in or under. */
+  area?: string;
+  /** Azure DevOps only: more WIQL that the work items must match, within the project. */
+  wiql?: string;
 };
 
 /** A status issues can be in, as the tracker names it. */
@@ -562,6 +598,8 @@ export type TrackerIssueFilterOptions = {
   /** GitHub only: the repository's open milestones, by number, and its labels. */
   milestones?: { id: string; name: string }[];
   labels?: string[];
+  /** Azure DevOps only: the project's area paths. */
+  areas?: string[];
 };
 
 /** An issue with everything a story copies from it. */
@@ -755,6 +793,8 @@ export type InstanceSettingsView = {
     jira: string[];
     /** The GitHub App's callback URL, which is its setup URL too. */
     github: string[];
+    /** Azure DevOps signs in with the Microsoft app, which needs this redirect URL as well. */
+    azure: string[];
   };
 };
 

@@ -70,6 +70,10 @@
     "create": "Team erstellen"
   },
   "settings": {
+    "trackerPlace_repository": "{{name}}-Repository",
+    "trackerPlace_azure": "{{name}}-Projekt oder -Team",
+    "trackerGone_repository": "Das Repository, das dieses Team gewählt hat, existiert in {{name}} nicht mehr, daher gilt der Standard der Organisation. Wählen Sie ein anderes oder belassen Sie es beim Standard der Organisation.",
+    "trackerGone_azure": "Das Projekt oder Team, das dieses Team gewählt hat, existiert in {{name}} nicht mehr, daher gilt der Standard der Organisation. Wählen Sie ein anderes oder belassen Sie es beim Standard der Organisation.",
     "issueTypesFailed": "Die Vorgangstypen konnten nicht geladen werden.",
     "title": "Einstellungen von {{name}}",
     "description": "Alles, was auf dem Standard der Organisation bleibt, folgt diesem, wenn er sich ändert. Eine Änderung hier betrifft nie bereits bestehende Meetings.",
@@ -92,6 +96,7 @@
       "label": "Stimmen pro Person für das Team"
     },
     "trackers": {
+      "descriptionAll": "Woher das Team Stories importiert und wohin es Aktionspunkte aus Retrospektiven sendet, und woher seine Stand-ups und Kapazitätspläne Issues und Sprints lesen. Es nutzt die Verbindung der Organisation; nur der Ort darin ist die eigene Wahl des Teams. In Azure DevOps beschränkt die Wahl eines Teams auf dessen Bereichspfade und Iterationen.",
       "title": "Issue-Tracker",
       "description": "Woher das Team Stories importiert und wohin es Aktionspunkte aus Retrospektiven sendet. Es nutzt die Verbindung der Organisation; nur der Ort darin ist die eigene Wahl des Teams."
     },

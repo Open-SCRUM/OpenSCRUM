@@ -23,9 +23,8 @@ export const GitHubOctokit = Octokit.defaults({
 });
 type GitHubClient = InstanceType<typeof GitHubOctokit>;
 
-/** What capacity planning is told: GitHub has milestones, not sprints with points, so velocity is typed in. */
-export const GITHUB_HAS_NO_SPRINTS =
-  "Capacity planning does not read sprints from GitHub. Type in the team's velocity and the sprint's dates instead.";
+/** The most pages of a milestone's issues read for its points: 500 issues. */
+const MAX_MILESTONE_PAGES = 5;
 
 /** The most pages of repositories or labels read for one question, so a huge account cannot keep the server busy. */
 const MAX_PAGES = 10;
@@ -245,6 +244,58 @@ const inProgressQuery = `
   }
 `;
 
+const milestonesQuery = `
+  query milestones($owner: String!, $name: String!, $states: [MilestoneState!], $first: Int!, $direction: OrderDirection!) {
+    repository(owner: $owner, name: $name) {
+      milestones(states: $states, first: $first, orderBy: { field: DUE_DATE, direction: $direction }) {
+        nodes { id title dueOn }
+      }
+    }
+  }
+`;
+
+/**
+ * A milestone's issues, with what their points are read from: their labels,
+ * and (when estimates go to a project's number field) their project items.
+ */
+const milestoneIssuesQuery = (withProjects: boolean) => `
+  query milestoneIssues($id: ID!, $after: String) {
+    node(id: $id) {
+      ... on Milestone {
+        id
+        repository { nameWithOwner }
+        issues(first: 100, after: $after) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id
+            state
+            stateReason
+            labels(first: 50) { nodes { name } }
+            ${
+              withProjects
+                ? `projectItems(first: 20) {
+              nodes {
+                project { id }
+                fieldValues(first: 50) {
+                  nodes { ... on ProjectV2ItemFieldNumberValue { number field { ... on ProjectV2Field { id } } } }
+                }
+              }
+            }`
+                : ''
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const setMilestoneMutation = `
+  mutation setMilestone($issue: ID!, $milestone: ID!) {
+    updateIssue(input: { id: $issue, milestoneId: $milestone }) { issue { id } }
+  }
+`;
+
 const projectFieldsQuery = `
   query projectFields($login: String!) {
     repositoryOwner(login: $login) {
@@ -413,6 +464,79 @@ export function githubTracker({
   });
 
   const quoted = (text: string) => `"${text.replace(/"/g, '')}"`;
+
+  /** A repository's milestones, open or closed, by due date (soonest first, or with `latest` the latest first). */
+  async function milestones(projectId: string, state: 'OPEN' | 'CLOSED', first: number, latest = false) {
+    const { owner, repo } = repositoryOf(projectId);
+    const { repository } = await octokit.graphql<{
+      repository: { milestones: { nodes: ({ id: string; title: string; dueOn: string | null } | null)[] } } | null;
+    }>(milestonesQuery, { owner, name: repo, states: [state], first, direction: latest ? 'DESC' : 'ASC' });
+    if (!repository) throw new TrackerError('invalid', `GitHub could not find ${projectId}, or this connection cannot see it.`);
+    return repository.milestones.nodes.filter((node): node is NonNullable<typeof node> => Boolean(node?.id));
+  }
+
+  /** An issue of a milestone, as `milestoneIssuesQuery` reads it. */
+  type MilestoneIssue = {
+    id: string;
+    state: 'OPEN' | 'CLOSED';
+    stateReason: string | null;
+    labels: { nodes: { name: string }[] } | null;
+    projectItems?: {
+      nodes: ({ project: { id: string } | null; fieldValues: { nodes: ({ number?: number; field?: { id?: string } } | null)[] } } | null)[];
+    } | null;
+  };
+
+  /**
+   * The points of an issue: its project item's number field, when estimates
+   * go to one, otherwise its `estimate: N` label. Null if it has none, or
+   * one that is not a number (a T-shirt size).
+   */
+  const pointsOf = (issue: MilestoneIssue): number | null => {
+    if (estimateField) {
+      for (const item of issue.projectItems?.nodes ?? []) {
+        if (item?.project?.id !== estimateField.projectId) continue;
+        const value = item.fieldValues.nodes.find((each) => each?.field?.id === estimateField.fieldId)?.number;
+        if (typeof value === 'number') return value;
+      }
+      return null;
+    }
+    const label = (issue.labels?.nodes ?? []).find((each) => isEstimateLabel(each.name));
+    return label ? cardNumber(label.name.replace(/^estimate:\s*/i, '')) : null;
+  };
+
+  /** A milestone's issues, up to 500, with their points, and the repository it is in. */
+  async function milestoneIssues(id: string) {
+    if (!isNodeId(id)) throw new TrackerError('invalid', 'Unknown GitHub milestone.');
+    const issues: { id: string; closed: boolean; points: number | null }[] = [];
+    let repository = '';
+    let after: string | null = null;
+    for (let page = 0; page < MAX_MILESTONE_PAGES; page++) {
+      const { node }: {
+        node: {
+          id?: string;
+          repository?: { nameWithOwner: string };
+          issues?: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: (MilestoneIssue | null)[] };
+        } | null;
+      } = await octokit.graphql(milestoneIssuesQuery(Boolean(estimateField)), { id, after });
+      if (!node?.id || !node.issues || !node.repository) {
+        throw new TrackerError('invalid', 'That milestone no longer exists in GitHub, or this connection cannot see it.');
+      }
+      repository = node.repository.nameWithOwner;
+      for (const issue of node.issues.nodes) {
+        if (!issue?.id) continue;
+        // Closed as not planned or as a duplicate is not work done.
+        const done = issue.state === 'CLOSED' && (issue.stateReason === null || issue.stateReason === 'COMPLETED');
+        issues.push({ id: issue.id, closed: done, points: pointsOf(issue) });
+      }
+      if (!node.issues.pageInfo.hasNextPage) break;
+      after = node.issues.pageInfo.endCursor;
+    }
+    return { repository, issues };
+  }
+
+  const projectsWording: Wording = {
+    forbidden: `GitHub does not let this connection read the project estimates go to. Give ${grantee} read access to projects.`,
+  };
 
   return {
     verify: () =>
@@ -736,11 +860,72 @@ export function githubTracker({
       });
     },
 
-    // Milestones have no start, and GitHub no points, so capacity planning has the team type velocity in.
-    listSprints: async (): Promise<SprintListing> => ({ kind: 'none', provider: 'github', message: GITHUB_HAS_NO_SPRINTS }),
-    sprintPoints: () => Promise.reject(new TrackerError('invalid', GITHUB_HAS_NO_SPRINTS)),
-    closedSprintVelocity: () => Promise.reject(new TrackerError('invalid', GITHUB_HAS_NO_SPRINTS)),
-    addToSprint: () => Promise.reject(new TrackerError('invalid', GITHUB_HAS_NO_SPRINTS)),
+    // A repository's milestones are its sprints: the open one due soonest is
+    // the current one. A milestone has a due date but no start, so the
+    // plan's start is typed in.
+    listSprints: ({ projectId }): Promise<SprintListing> =>
+      run(async () => {
+        const open = await milestones(projectId, 'OPEN', 20);
+        // Those with no due date come last.
+        open.sort((a, b) => (a.dueOn ?? '￿').localeCompare(b.dueOn ?? '￿'));
+        return {
+          kind: 'sprints',
+          provider: 'github',
+          boardId: null,
+          sprints: open.map((milestone, index) => ({
+            id: milestone.id,
+            name: milestone.title,
+            state: index === 0 ? 'active' : 'future',
+            startDate: null,
+            endDate: milestone.dueOn ? milestone.dueOn.slice(0, 10) : null,
+          })),
+        };
+      }),
+
+    sprintPoints: (sprintId) =>
+      run(async () => {
+        const { issues } = await milestoneIssues(sprintId);
+        return {
+          points: issues.reduce((sum, issue) => sum + (issue.points ?? 0), 0),
+          issues: issues.length,
+          unestimated: issues.filter((issue) => issue.points === null).length,
+        };
+      }, projectsWording),
+
+    // The points of the issues closed as done in the latest closed milestones.
+    closedSprintVelocity: ({ projectId }, count) =>
+      run(async () => {
+        const closed = await milestones(projectId, 'CLOSED', count, true);
+        const velocity = [];
+        for (const milestone of closed) {
+          const { issues } = await milestoneIssues(milestone.id);
+          velocity.push({
+            id: milestone.id,
+            name: milestone.title,
+            points: issues.filter((issue) => issue.closed).reduce((sum, issue) => sum + (issue.points ?? 0), 0),
+          });
+        }
+        return velocity;
+      }, projectsWording),
+
+    async addToSprint(sprintId, issueIds) {
+      if (!issueIds.every(isNodeId)) throw new TrackerError('invalid', 'Unknown GitHub issue.');
+      await run(async () => {
+        const { repository, issues } = await milestoneIssues(sprintId);
+        for (const id of issueIds.filter((each) => !issues.some((issue) => issue.id === each))) {
+          const found = await locate(id);
+          if (!found) throw new TrackerError('invalid', 'An issue no longer exists in GitHub, or this connection cannot see it.');
+          // A milestone is one repository's.
+          if (`${found.owner}/${found.repo}`.toLowerCase() !== repository.toLowerCase()) {
+            throw new TrackerError('invalid', `${found.repo}#${found.number} is not in ${repository}, so it cannot go in its milestone.`);
+          }
+          await octokit.graphql(setMilestoneMutation, { issue: id, milestone: sprintId });
+        }
+      }, {
+        forbidden: `GitHub does not let this connection change issues. Give ${grantee} read and write access to issues.`,
+        refused: 'GitHub would not put the issues in the milestone',
+      });
+    },
 
     listEstimateFields: () =>
       run(async () => {

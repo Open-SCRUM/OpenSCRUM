@@ -35,10 +35,13 @@ export const teamSettings = pgTable(
     retroVotes: integer('retro_votes'),
     /**
      * Where the team imports stories from and sends action items to in the
-     * organisation's connection: a Linear team, or a Jira project and issue type.
+     * organisation's connection: a Linear team, a Jira project and issue type,
+     * a GitHub repository, or an Azure DevOps project or one of its teams.
      */
     linearDestination: jsonb('linear_destination').$type<ActionDestination>(),
     jiraDestination: jsonb('jira_destination').$type<ActionDestination>(),
+    githubDestination: jsonb('github_destination').$type<ActionDestination>(),
+    azureDestination: jsonb('azure_destination').$type<ActionDestination>(),
   },
   (table) => [index('team_settings_organization_id_idx').on(table.organizationId)],
 );

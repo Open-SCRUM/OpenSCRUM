@@ -142,6 +142,12 @@
     "add": "Add a description"
   },
   "import": {
+    "connectAll": "To import stories, connect Jira, Linear, GitHub or Azure DevOps in <a>Settings</a>.",
+    "askAdminAll": "To import stories, ask an owner or admin to connect Jira, Linear, GitHub or Azure DevOps.",
+    "area": "Area path",
+    "anyArea": "Any area path",
+    "wiql": "WIQL",
+    "wiqlPlaceholder": "[System.Tags] CONTAINS 'checkout'",
     "loadFailed": "The trackers could not be loaded.",
     "connect": "To import stories, connect Jira or Linear in <a>Settings</a>.",
     "askAdmin": "To import stories, ask an owner or admin to connect Jira or Linear.",
@@ -160,15 +166,19 @@
     "from": "Import from {{name}}",
     "description": "Up to 50 unfinished issues are shown, most recently updated first. Search to narrow them down.",
     "missingDefault": {
+      "github": "The repository this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
+      "azure": "The project or team this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
       "jira": "The project this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
       "linear": "The team this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown."
     },
     "noGroups": {
+      "azure": "The connected {{name}} account cannot see any projects.",
       "github": "The connected {{name}} account cannot see any repositories with issues.",
       "jira": "The connected {{name}} account cannot see any projects.",
       "linear": "The connected {{name}} account cannot see any teams."
     },
     "group": {
+      "azure": "Project or team",
       "github": "Repository",
       "jira": "Project",
       "linear": "Team"
@@ -176,16 +186,19 @@
     "search": "Search titles",
     "searchAny": "Title, key or number",
     "sprint": {
+      "azure": "Iteration",
       "jira": "Sprint",
       "linear": "Cycle"
     },
     "anySprint": {
+      "azure": "Any iteration",
       "jira": "Any sprint",
       "linear": "Any cycle"
     },
     "currentSprint": "Current: {{name}}",
     "nextSprint": "Next: {{name}}",
     "backlog": {
+      "azure": "Backlog (no iteration)",
       "jira": "Backlog (no sprint)",
       "linear": "No cycle"
     },

@@ -1,8 +1,10 @@
 import type {
   ActionDestination,
+  AzureEstimateField,
   EstimateWriteBack,
   GitHubEstimateField,
   JiraDeployment,
+  TrackerProject,
   TrackerProvider,
 } from '@openscrum/shared';
 import { boolean, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
@@ -17,9 +19,9 @@ export const trackerConnections = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: 'cascade' }),
     provider: text('provider').$type<TrackerProvider>().notNull(),
-    /** What it is connected to, for display: a Jira site, a Linear workspace or a GitHub account. */
+    /** What it is connected to, for display: a Jira site, a Linear workspace, a GitHub account or an Azure DevOps organisation. */
     label: text('label').notNull(),
-    /** Jira only: the site address and the account the token belongs to. */
+    /** Jira only: the site address and the account the token belongs to. Azure DevOps: the organisation's address. */
     siteUrl: text('site_url'),
     email: text('email'),
     /** Jira only: Jira Cloud, or Jira Data Center with a personal access token (no email). */
@@ -52,6 +54,14 @@ export const trackerConnections = pgTable(
     installationId: text('installation_id'),
     /** GitHub only: the Projects number field agreed estimates go to; null sends them as an `estimate: N` label. */
     estimateField: jsonb('estimate_field').$type<GitHubEstimateField>(),
+    /**
+     * Azure DevOps only: the one project the connection is limited to, when
+     * whoever connected it administers that project and not the whole
+     * organisation. Null: every project the connection can see.
+     */
+    projectScope: jsonb('project_scope').$type<TrackerProject>(),
+    /** Azure DevOps only: the field agreed estimates go to; null writes the one each project's process has. */
+    azureEstimateField: jsonb('azure_estimate_field').$type<AzureEstimateField>(),
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

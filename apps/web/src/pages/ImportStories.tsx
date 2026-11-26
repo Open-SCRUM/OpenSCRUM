@@ -80,13 +80,13 @@ export function ImportStories({ sessionId, importPath }: { sessionId?: string; i
         {canManage ? (
           <Trans
             t={t}
-            i18nKey="import.connectAny"
+            i18nKey="import.connectAll"
             components={{
               a: <Link className="text-brand-text underline underline-offset-4" to="/settings" />,
             }}
           />
         ) : (
-          t('import.askAdminAny')
+          t('import.askAdminAll')
         )}
       </p>
     );
@@ -144,6 +144,9 @@ function ImportDialog({
   // GitHub only: a label, and closed issues instead of open ones.
   const [label, setLabel] = useState('');
   const [state, setState] = useState<'' | 'closed'>('');
+  // Azure DevOps only: an area path, and WIQL.
+  const [area, setArea] = useState('');
+  const [wiql, setWiql] = useState('');
   const [filterOptions, setFilterOptions] = useState<TrackerIssueFilterOptions>();
   const [filtersError, setFiltersError] = useState<string>();
   const [issues, setIssues] = useState<TrackerIssue[]>();
@@ -201,6 +204,10 @@ function ImportDialog({
         query.set('label', label);
         query.set('state', state);
       }
+      if (provider === 'azure') {
+        query.set('area', area);
+        query.set('wiql', wiql);
+      }
       api<TrackerIssue[]>('GET', `${base}/issues?${query}`).then(
         (loaded) => {
           if (stale) return;
@@ -218,9 +225,9 @@ function ImportDialog({
       stale = true;
       clearTimeout(timer);
     };
-  }, [base, provider, projectId, search, sprint, status, jql, label, state]);
+  }, [base, provider, projectId, search, sprint, status, jql, label, state, area, wiql]);
 
-  const filtered = Boolean(search || sprint || status || jql || label || state);
+  const filtered = Boolean(search || sprint || status || jql || label || state || area || wiql);
   const clearFilters = () => {
     setSearch('');
     setSprint('');
@@ -228,6 +235,8 @@ function ImportDialog({
     setJql('');
     setLabel('');
     setState('');
+    setArea('');
+    setWiql('');
   };
 
   const toggle = (id: string) => {
@@ -285,10 +294,12 @@ function ImportDialog({
                     setProjectId(event.target.value);
                     setIssues(undefined);
                     setSelected(new Set());
-                    // Sprints and statuses belong to a project or team, milestones and labels to a repository.
+                    // Sprints and statuses belong to a project or team, milestones and labels to a repository,
+                    // and area paths to an Azure DevOps project.
                     setSprint('');
                     setStatus('');
                     setLabel('');
+                    setArea('');
                   }}
                 >
                   {projects.map((project) => (
@@ -312,6 +323,7 @@ function ImportDialog({
             {/* The filters for the list, in one row beneath the project and search. */}
             {(provider === 'jira' ||
               provider === 'github' ||
+              provider === 'azure' ||
               filterOptions?.sprints ||
               filterOptions?.statuses.length ||
               filtered) && (
@@ -407,6 +419,39 @@ function ImportDialog({
                         </NativeSelectOption>
                       ))}
                     </NativeSelect>
+                  </div>
+                )}
+                {provider === 'azure' && filterOptions?.areas && filterOptions.areas.length > 1 && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-1">
+                    <Label htmlFor={`${fieldId}-area`}>{t('import.area')}</Label>
+                    <NativeSelect
+                      id={`${fieldId}-area`}
+                      className="w-full"
+                      value={area}
+                      onChange={(event) => setArea(event.target.value)}
+                    >
+                      <NativeSelectOption value="">{t('import.anyArea')}</NativeSelectOption>
+                      {filterOptions.areas.map((path) => (
+                        <NativeSelectOption key={path} value={path}>
+                          {path}
+                        </NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </div>
+                )}
+                {provider === 'azure' && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-[2]">
+                    <Label htmlFor={`${fieldId}-wiql`}>{t('import.wiql')}</Label>
+                    <Input
+                      id={`${fieldId}-wiql`}
+                      className="font-mono"
+                      spellCheck={false}
+                      autoComplete="off"
+                      placeholder={t('import.wiqlPlaceholder')}
+                      aria-invalid={Boolean(listError && wiql) || undefined}
+                      value={wiql}
+                      onChange={(event) => setWiql(event.target.value)}
+                    />
                   </div>
                 )}
                 {provider === 'jira' && (

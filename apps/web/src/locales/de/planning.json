@@ -142,6 +142,12 @@
     "add": "Beschreibung hinzufügen"
   },
   "import": {
+    "connectAll": "Um Stories zu importieren, verbinden Sie Jira, Linear, GitHub oder Azure DevOps in den <a>Einstellungen</a>.",
+    "askAdminAll": "Um Stories zu importieren, bitten Sie einen Owner oder Admin, Jira, Linear, GitHub oder Azure DevOps zu verbinden.",
+    "area": "Bereichspfad",
+    "anyArea": "Alle Bereichspfade",
+    "wiql": "WIQL",
+    "wiqlPlaceholder": "[System.Tags] CONTAINS 'checkout'",
     "loadFailed": "Die Tracker konnten nicht geladen werden.",
     "connect": "Um Stories zu importieren, verbinden Sie Jira oder Linear in den <a>Einstellungen</a>.",
     "askAdmin": "Um Stories zu importieren, bitten Sie eine Person mit Eigentümer- oder Administratorrechten, Jira oder Linear zu verbinden.",
@@ -160,15 +166,19 @@
     "from": "Aus {{name}} importieren",
     "description": "Es werden bis zu 50 offene Vorgänge angezeigt, die zuletzt aktualisierten zuerst. Nutzen Sie die Suche, um sie einzugrenzen.",
     "missingDefault": {
+      "github": "Das Repository, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
+      "azure": "Das Projekt oder Team, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
       "jira": "Das Projekt, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
       "linear": "Das Team, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt."
     },
     "noGroups": {
+      "azure": "Das verbundene {{name}}-Konto sieht keine Projekte.",
       "github": "Das verbundene {{name}}-Konto kann keine Repositories mit Issues sehen.",
       "jira": "Das verbundene {{name}}-Konto kann keine Projekte sehen.",
       "linear": "Das verbundene {{name}}-Konto kann keine Teams sehen."
     },
     "group": {
+      "azure": "Projekt oder Team",
       "github": "Repository",
       "jira": "Projekt",
       "linear": "Team"
@@ -176,16 +186,19 @@
     "search": "Titel durchsuchen",
     "searchAny": "Titel, Schlüssel oder Nummer",
     "sprint": {
+      "azure": "Iteration",
       "jira": "Sprint",
       "linear": "Zyklus"
     },
     "anySprint": {
+      "azure": "Alle Iterationen",
       "jira": "Alle Sprints",
       "linear": "Alle Zyklen"
     },
     "currentSprint": "Aktuell: {{name}}",
     "nextSprint": "Nächster: {{name}}",
     "backlog": {
+      "azure": "Backlog (keine Iteration)",
       "jira": "Backlog (kein Sprint)",
       "linear": "Kein Zyklus"
     },

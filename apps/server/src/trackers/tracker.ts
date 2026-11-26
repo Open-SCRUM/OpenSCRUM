@@ -1,5 +1,6 @@
 import type {
   ActionIssueType,
+  AzureEstimateField,
   ClosedSprint,
   GitHubEstimateField,
   SprintListing,
@@ -19,7 +20,10 @@ import type {
 export interface Tracker {
   /** Checks the credentials and resolves with a name for what they connect to. */
   verify(): Promise<string>;
-  /** The places issues live: Jira projects, Linear teams or GitHub repositories (as owner/name). */
+  /**
+   * The places issues live: Jira projects, Linear teams, GitHub repositories
+   * (as owner/name), or Azure DevOps projects and their teams (as projectId/teamId).
+   */
   listProjects(): Promise<TrackerProject[]>;
   /**
    * Up to 50 unfinished issues, most recently updated first, narrowed down by
@@ -107,6 +111,10 @@ export interface Tracker {
   listMilestones?(projectId: string): Promise<{ id: string; name: string }[]>;
   /** GitHub only: the number fields of the projects (Projects) that agreed estimates can be written to. */
   listEstimateFields?(): Promise<GitHubEstimateField[]>;
+  /** Azure DevOps only: a project's area paths, to filter its work items by. */
+  listAreas?(projectId: string): Promise<string[]>;
+  /** Azure DevOps only: the organisation's number fields, which agreed estimates can be written to instead of the process's own. */
+  listNumberFields?(): Promise<AzureEstimateField[]>;
 }
 
 /** Where a team's sprints are: a Linear team or Jira project, and for Jira the scrum board if one was chosen. */

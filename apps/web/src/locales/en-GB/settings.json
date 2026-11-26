@@ -102,6 +102,22 @@
     "confirmEmptyDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone."
   },
   "trackers": {
+    "descriptionManageAll": "Connect Jira, Linear, GitHub or Azure DevOps to import issues into planning poker as stories.",
+    "githubMilestones": "Capacity planning reads a repository's milestones as its sprints: the open one due soonest is the current one, and the points of the issues closed in the last three closed milestones are the velocity. A milestone has no start date, so a plan's start is typed in.",
+    "azureConnectNote": "Connect with Azure DevOps signs you in with Microsoft. You can connect an organisation you are a Project Collection Administrator of, or a project you are a Project Administrator of.",
+    "azureOrganization": "Organisation",
+    "azureOrganizationHint": "Its name or its address, such as dev.azure.com/yourcompany. Azure DevOps Server, on your own servers, is not supported yet.",
+    "azureProject": "Project (optional)",
+    "azureProjectHint": "Leave it empty to connect every project, which takes a Project Collection Administrator. A Project Administrator can connect their own project.",
+    "azureTokenHint": "Create one in Azure DevOps under User settings, Personal access tokens, with Work Items (Read & write), Project and Team (Read) and Security (Manage). Security is only used to check that you administer what you connect. Everyone in your organisation will be able to import the work items this account can see.",
+    "azureChooseOrganization": "Azure DevOps organisation",
+    "azureChooseProject": "What to connect",
+    "azureChooseProjectHint": "Only what you administer in Azure DevOps is offered: the whole organisation for a Project Collection Administrator, and each project you are a Project Administrator of.",
+    "azureAllProjects": "Every project",
+    "signInExpiredAzure": "That sign-in has run out. Connect Azure DevOps again.",
+    "azureEstimateTo": "Where estimates go in Azure DevOps",
+    "azureEstimateProcess": "The process's own field: Story Points, Effort or Size",
+    "azureEstimateNote": "Each project's process keeps a backlog item's estimate in its own field: Story Points (Agile), Effort (Scrum and Basic) or Size (CMMI). If yours keeps it elsewhere, choose that field instead.",
     "loadFailed": "The trackers could not be loaded.",
     "title": "Issue trackers",
     "descriptionManage": "Connect Jira or Linear to import issues into planning poker as stories.",
@@ -127,6 +143,10 @@
       "automatic": "Send as soon as an estimate is saved"
     },
     "sendingNote": {
+      "azure": {
+        "oauth": "OpenSCRUM only changes the estimate of the work item, in the field chosen below, and only for stories imported from {{name}}. It acts as whoever connected it, so they need to be able to edit the work items.",
+        "token": "Needs a token that can edit work items in {{name}}. OpenSCRUM only changes the estimate of the work item, in the field chosen below, and only for stories imported from {{name}}."
+      },
       "github": {
         "oauth": "OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}.",
         "token": "Needs a token that can edit issues in {{name}}, and projects for a number field. OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}."
@@ -143,6 +163,7 @@
     "connectAgainNote": "To send agreed estimates to {{name}}, connect again and agree to OpenSCRUM changing issues.",
     "connectAgain": "Connect again to send estimates",
     "outcome": {
+      "noAzureOrganization": "That Microsoft account is not a member of any Azure DevOps organisation. Sign in with one that is.",
       "connected": "{{name}} is connected.",
       "installRequested": "Your GitHub organisation's owners have been asked to install the app. Connect GitHub again once they have.",
       "noInstallation": "The app is not installed on any GitHub account you can reach. Install it on your organisation, or your own account, then connect again.",

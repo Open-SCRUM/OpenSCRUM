@@ -31,7 +31,8 @@ export type ChosenDestination = {
 
 /**
  * Asks where in a tracker new issues go: a Linear team, a GitHub repository,
- * or a Jira project and the type of issue to create. It starts at each tracker's default
+ * an Azure DevOps project or one of its teams (whose area path new work items
+ * get), or a Jira project and the type of issue to create. It starts at each tracker's default
  * (`destination`), and offers a choice of tracker when there is more than one.
  * Retrospective action items and stories created from a meeting both use it.
  */
@@ -152,7 +153,9 @@ export function ChooseDestination({
                 ? t('destination.team')
                 : provider === 'github'
                   ? t('destination.repository')
-                  : t('destination.project')}
+                  : provider === 'azure'
+                    ? t('destination.projectOrTeam')
+                    : t('destination.project')}
             </Label>
             <NativeSelect
               id="send-project"

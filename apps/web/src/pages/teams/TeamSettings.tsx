@@ -3,6 +3,7 @@ import {
   MAX_RETRO_VOTES,
   RETRO_TEMPLATES,
   trackerNames,
+  TRACKERS,
   type ActionDestination,
   type ActionIssueType,
   type TeamSettings as Settings,
@@ -58,6 +59,17 @@ function Choice({
   );
 }
 
+/** The order the trackers' defaults are shown in: Linear and Jira first, as before the others could be chosen. */
+const TRACKER_ORDER: TrackerProvider[] = ['linear', 'jira', 'github', 'azure'];
+
+/** What a team's place in each tracker is, as the words for it are chosen. */
+const PLACE_NOUNS: Record<TrackerProvider, string> = {
+  jira: 'project',
+  linear: 'team',
+  github: 'repository',
+  azure: 'azure',
+};
+
 /** Where a team imports from and sends action items to in one tracker. */
 function TrackerDefault({
   provider,
@@ -72,7 +84,7 @@ function TrackerDefault({
 }) {
   const { t } = useTranslation('team');
   const name = trackerNames[provider];
-  const noun = provider === 'jira' ? 'project' : 'team';
+  const noun = PLACE_NOUNS[provider];
   const [projects, setProjects] = useState<TrackerProject[]>();
   const [issueTypes, setIssueTypes] = useState<ActionIssueType[]>([]);
   // Set when the issue types could not be loaded, so it is not mistaken for there being none.
@@ -206,8 +218,13 @@ function SettingsForm({
   const [template, setTemplate] = useState(loaded.retroTemplate);
   const [votes, setVotes] = useState(loaded.retroVotes);
   // A tracker default that is gone starts on the organisation's.
-  const [linear, setLinear] = useState(loaded.gone.linear ? null : loaded.linear);
-  const [jira, setJira] = useState(loaded.gone.jira ? null : loaded.jira);
+  const [defaults, setDefaults] = useState(
+    () =>
+      Object.fromEntries(TRACKERS.map((provider) => [provider, loaded.gone[provider] ? null : loaded[provider]])) as Record<
+        TrackerProvider,
+        ActionDestination | null
+      >,
+  );
   const [error, setError] = useState<string>();
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -224,8 +241,7 @@ function SettingsForm({
         cards,
         retroTemplate: template,
         retroVotes: votes,
-        linear,
-        jira,
+        ...defaults,
       }),
     );
     setSaving(false);
@@ -306,25 +322,21 @@ function SettingsForm({
         {connected.length > 0 && (
           <Section
             title={t('settings.trackers.title')}
-            description={t('settings.trackers.description')}
+            description={t('settings.trackers.descriptionAll')}
           >
             <div className="space-y-6">
-              {connected.includes('linear') && (
+              {TRACKER_ORDER.filter((provider) => connected.includes(provider)).map((provider) => (
                 <TrackerDefault
-                  provider="linear"
-                  value={linear}
-                  gone={loaded.gone.linear}
-                  onChange={(next) => setLinear(changed(next))}
+                  key={provider}
+                  provider={provider}
+                  value={defaults[provider]}
+                  gone={loaded.gone[provider]}
+                  onChange={(next) => {
+                    const value = changed(next);
+                    setDefaults((current) => ({ ...current, [provider]: value }));
+                  }}
                 />
-              )}
-              {connected.includes('jira') && (
-                <TrackerDefault
-                  provider="jira"
-                  value={jira}
-                  gone={loaded.gone.jira}
-                  onChange={(next) => setJira(changed(next))}
-                />
-              )}
+              ))}
             </div>
           </Section>
         )}
