@@ -1,8 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import {
   type ActionDestination,
+  type AzureDevOpsChoices,
+  type AzureEstimateField,
+  azureEstimateFieldSchema,
   type RetroSendTarget,
+  chooseAzureDevOpsSchema,
   chooseJiraSiteSchema,
+  connectAzureDevOpsSchema,
   connectGitHubSchema,
   connectJiraSchema,
   connectLinearSchema,
@@ -19,6 +24,7 @@ import {
   type TrackerIssueFilterOptions,
   type TrackerOAuthOutcome,
   type TrackerOptions,
+  type TrackerProject,
   type TrackerProvider,
   type TrackerWriteBack,
 } from '@openscrum/shared';
@@ -38,6 +44,13 @@ import {
   normaliseJiraDataCenterUrl,
   normaliseJiraSite,
 } from './jira.ts';
+import {
+  azureAdministered,
+  azureDevOpsTracker,
+  azureOrganizations,
+  normaliseAzureOrganization,
+} from './azure-devops.ts';
+import { azureAuthorizeUrl, azureExchangeCode, azureProofKey } from './azure-devops-oauth.ts';
 import { githubTracker } from './github.ts';
 import { githubInstallations, githubInstallUrl, githubSignInUrl, installationToken } from './github-app.ts';
 import { linearTracker } from './linear.ts';
@@ -48,6 +61,7 @@ import {
   refreshTokens,
   revokeGrant,
   trackerOAuthApp,
+  trackerRedirectUri,
   type OAuthTokens,
 } from './oauth.ts';
 import { TrackerError, type Tracker } from './tracker.ts';
@@ -172,6 +186,14 @@ export async function connectedTracker(
       token,
       installation: connection.installationId !== null,
       estimateField: connection.estimateField,
+    });
+  } else if (provider === 'azure') {
+    tracker = azureDevOpsTracker({
+      organizationUrl: connection.siteUrl!,
+      token,
+      oauth,
+      project: connection.projectScope,
+      estimateField: connection.azureEstimateField,
     });
   } else if (provider === 'linear') tracker = linearTracker({ token, oauth });
   else if (oauth) {
@@ -322,6 +344,37 @@ export async function actionTracker(
  */
 const jiraDataCenterAllowed = () => !config.MULTI_TENANT;
 
+/** What is said to someone who enters an address that is not Azure DevOps Services. */
+const AZURE_SERVICES_ONLY =
+  'Enter an Azure DevOps Services organisation, such as dev.azure.com/yourcompany. Azure DevOps Server, on your own servers, is not supported yet.';
+
+/**
+ * What of an organisation someone may connect, from what Azure DevOps says
+ * they administer there: all of it (null) when no project is chosen, which
+ * takes a Project Collection Administrator, or the project chosen (by id or
+ * name), which takes one of its Project Administrators.
+ */
+function azureScopeFor(
+  organization: string,
+  administered: AzureDevOpsChoices,
+  choice: string | null | undefined,
+): TrackerProject | null {
+  if (!administered.all && administered.projects.length === 0) {
+    fail(403, `You do not administer ${organization} or any of its projects in Azure DevOps, so you cannot connect it.`);
+  }
+  if (!choice?.trim()) {
+    if (!administered.all) {
+      fail(403, `Only a Project Collection Administrator can connect all of ${organization}. Choose a project you administer instead.`);
+    }
+    return null;
+  }
+  const wanted = choice.trim().toLowerCase();
+  return (
+    administered.projects.find((project) => project.id === wanted || project.name.toLowerCase() === wanted) ??
+    fail(403, `You do not administer a project called ${choice.trim()} in ${organization}, so you cannot connect it.`)
+  );
+}
+
 /** How long someone has to finish at the tracker's consent screen, or to pick a site afterwards. */
 const CONSENT_MINUTES = 10;
 
@@ -336,17 +389,20 @@ type PendingConsent = {
   installationId?: string;
   /** GitHub only: the admin was sent to install the app, so is not sent there again. */
   installing?: boolean;
+  /** Azure DevOps only: the proof key's verifier, which Microsoft wants with the code. */
+  codeVerifier?: string;
 };
 
 /**
  * What is remembered between agreeing at Atlassian and choosing which site,
- * or for GitHub between signing in and choosing which installation (each a
- * "site", by the account it is on). Jira's tokens are kept meanwhile; GitHub
- * makes an installation's tokens when it is chosen. Left out, it is Jira, as
- * before GitHub could be connected.
+ * for GitHub between signing in and choosing which installation (each a
+ * "site", by the account it is on), or for Azure DevOps between signing in
+ * and choosing which organisation (and project). Jira's and Azure DevOps'
+ * tokens are kept meanwhile; GitHub makes an installation's tokens when it
+ * is chosen. Left out, it is Jira, as before GitHub could be connected.
  */
 type PendingSite = Omit<PendingConsent, 'provider'> & {
-  provider?: 'jira' | 'github';
+  provider?: 'jira' | 'github' | 'azure';
   tokens?: string;
   sites: JiraSite[];
 };
@@ -396,7 +452,43 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       mode: row.estimateWriteBack,
       canWrite: canWrite(row),
       ...(row.provider === 'github' && { estimateField: row.estimateField }),
+      ...(row.provider === 'azure' && { azureEstimateField: row.azureEstimateField }),
     }));
+  });
+
+  // Azure DevOps only: the number fields estimates can be written to instead of the process's own.
+  app.get('/api/trackers/azure/estimate-fields', async (request): Promise<AzureEstimateField[]> => {
+    requireAdmin(request);
+    const tracker = await requireTracker(request, 'azure');
+    return usingTracker('azure', () => tracker.listNumberFields!());
+  });
+
+  // Azure DevOps only: chooses the field estimates go to, or (null) the one
+  // each project's process has. A field is checked against Azure DevOps first.
+  app.put('/api/trackers/azure/estimate-field', async (request) => {
+    requireAdmin(request);
+    const body = azureEstimateFieldSchema.safeParse(request.body);
+    if (!body.success) fail(400, 'Choose a number field, or the one each process has.');
+    let azureEstimateField: AzureEstimateField | null = null;
+    if (body.data.field) {
+      const tracker = await requireTracker(request, 'azure');
+      const fields = await usingTracker('azure', () => tracker.listNumberFields!());
+      azureEstimateField =
+        fields.find((field) => field.referenceName === body.data.field) ??
+        fail(400, 'That is not a number field of work items in this Azure DevOps organisation.');
+    }
+    const [updated] = await db
+      .update(trackerConnections)
+      .set({ azureEstimateField })
+      .where(
+        and(
+          eq(trackerConnections.organizationId, request.org!.organizationId),
+          eq(trackerConnections.provider, 'azure'),
+        ),
+      )
+      .returning({ id: trackerConnections.id });
+    if (!updated) fail(404, 'Azure DevOps is not connected.');
+    return { azureEstimateField };
   });
 
   // GitHub only: the number fields of projects that agreed estimates can be written to.
@@ -489,6 +581,8 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       deployment: JiraDeployment;
     };
     let tracker: Tracker;
+    /** Azure DevOps only: the one project connected, or null for the whole organisation. */
+    let projectScope: TrackerProject | null = null;
     if (provider === 'jira') {
       const body = connectJiraSchema.safeParse(request.body);
       if (!body.success) fail(400, 'Enter your Jira address and access token.');
@@ -516,6 +610,24 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       if (!body.success) fail(400, 'Enter a GitHub personal access token.');
       details = { siteUrl: null, email: null, token: body.data.token, deployment: 'cloud' };
       tracker = githubTracker({ token: body.data.token });
+    } else if (provider === 'azure') {
+      const body = connectAzureDevOpsSchema.safeParse(request.body);
+      if (!body.success) fail(400, 'Enter your Azure DevOps organisation and a personal access token.');
+      const { token } = body.data;
+      const organization = normaliseAzureOrganization(body.data.organization) ?? fail(400, AZURE_SERVICES_ONLY);
+      // Only what the token's owner administers, as Azure DevOps tells them,
+      // which takes several requests, so it counts towards the limit.
+      await enforce(app.limits.trackerRequests, user.id);
+      let administered: AzureDevOpsChoices;
+      try {
+        administered = await azureAdministered({ organizationUrl: organization.url, token, oauth: false });
+      } catch (error) {
+        if (!(error instanceof TrackerError)) throw error;
+        fail(error.kind === 'unavailable' ? 502 : 400, error.message);
+      }
+      projectScope = azureScopeFor(organization.name, administered, body.data.project);
+      details = { siteUrl: organization.url, email: null, token, deployment: 'cloud' };
+      tracker = azureDevOpsTracker({ organizationUrl: organization.url, token, project: projectScope });
     } else {
       const body = connectLinearSchema.safeParse(request.body);
       if (!body.success) fail(400, 'Enter your Linear API key.');
@@ -544,6 +656,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       expiresAt: null,
       cloudId: null,
       installationId: null,
+      projectScope,
       oauthWrite: false,
       createdBy: user.id,
     });
@@ -581,11 +694,23 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         ),
       );
     // The GitHub project estimates went to belongs to the account connected
-    // before, so connecting another account asks for it to be chosen again.
+    // before, and the Azure DevOps field and the project action items went
+    // to belong to the organisation, so connecting another account or
+    // organisation asks for them to be chosen again. Connecting only one
+    // project of the same organisation asks again where action items go,
+    // as the place chosen may be outside it.
+    const narrowed =
+      connecting.provider === 'azure' &&
+      Boolean(connecting.projectScope) &&
+      previous?.projectScope?.id !== connecting.projectScope?.id;
     const values =
       previous && connecting.provider === 'github' && previous.label !== connecting.label
         ? { ...connecting, estimateField: null }
-        : connecting;
+        : previous && connecting.provider === 'azure' && previous.siteUrl !== connecting.siteUrl
+          ? { ...connecting, azureEstimateField: null, actionDestination: null }
+          : previous && narrowed
+            ? { ...connecting, actionDestination: null }
+            : connecting;
     await db
       .insert(trackerConnections)
       .values(values)
@@ -649,6 +774,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       provider,
       write: body.data.write === true,
     };
+    if (provider === 'azure') {
+      // Microsoft signs in with a proof key, whose verifier is kept with the state.
+      const { verifier, challenge } = await azureProofKey();
+      const state = await remember('tracker-oauth', { ...pending, codeVerifier: verifier } satisfies PendingConsent);
+      return { url: await azureAuthorizeUrl(state, trackerRedirectUri('azure'), challenge) };
+    }
     // The state ties the way back to this organisation and this person.
     const state = await remember('tracker-oauth', pending);
     return { url: authorizeUrl(provider, state, pending.write) };
@@ -746,6 +877,26 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
 
     if (request.query.error || !request.query.code) return back('cancelled');
 
+    if (provider === 'azure') {
+      try {
+        const tokens = await azureExchangeCode(request.query.code, pending.codeVerifier ?? '', trackerRedirectUri('azure'));
+        const sites = await azureOrganizations(tokens.accessToken);
+        if (sites.length === 0) return back('no_site');
+        // Always a choice, even of one organisation: of all of it, or which project.
+        const waiting: PendingSite = {
+          organizationId,
+          userId: user.id,
+          provider: 'azure',
+          tokens: encrypt(JSON.stringify(tokens)),
+          sites,
+        };
+        return back('choose_site', { pending: await remember('tracker-oauth-site', waiting) });
+      } catch (error) {
+        request.log.warn({ err: error, provider }, 'Could not connect Azure DevOps with a Microsoft sign-in');
+        return back('failed');
+      }
+    }
+
     try {
       const tokens = await exchangeCode(provider, request.query.code);
       if (provider === 'linear') {
@@ -786,12 +937,15 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     }
   });
 
-  /** The trackers whose sign-in can reach several places to choose between: Jira sites, GitHub installations. */
+  /**
+   * The trackers whose sign-in can reach several places to choose between:
+   * Jira sites, GitHub installations, Azure DevOps organisations.
+   */
   const choosingProvider = (value: string) =>
-    value === 'jira' || value === 'github' ? value : fail(404, 'Unknown tracker.');
+    value === 'jira' || value === 'github' || value === 'azure' ? value : fail(404, 'Unknown tracker.');
 
-  /** The sign-in the admin is choosing a Jira site or GitHub installation for, if it is theirs and has not run out. */
-  async function waitingSites(request: FastifyRequest, provider: 'jira' | 'github', pending: string | undefined) {
+  /** The sign-in the admin is choosing a Jira site, GitHub installation or Azure DevOps organisation for, if it is theirs and has not run out. */
+  async function waitingSites(request: FastifyRequest, provider: 'jira' | 'github' | 'azure', pending: string | undefined) {
     requireAdmin(request);
     const waiting = await recall<PendingSite>('tracker-oauth-site', pending, true);
     if (
@@ -812,11 +966,57 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       (await waitingSites(request, choosingProvider(request.params.provider), request.query.pending)).sites,
   );
 
+  /** The Azure DevOps sign-in waiting to be finished, the organisation chosen in it, and what its tokens are. */
+  async function waitingOrganization(request: FastifyRequest, pending: string | undefined, organization: string | undefined) {
+    const waiting = await waitingSites(request, 'azure', pending);
+    const site = waiting.sites.find((entry) => entry.id === organization) ?? fail(400, 'Choose an Azure DevOps organisation.');
+    return { waiting, site, tokens: readTokens(waiting.tokens!) };
+  }
+
+  // Azure DevOps only: what the admin may connect in the organisation chosen
+  // after signing in, as Azure DevOps says they administer it.
+  app.get<{ Querystring: { pending?: string; organization?: string } }>(
+    '/api/trackers/azure/oauth/projects',
+    async (request): Promise<AzureDevOpsChoices> => {
+      const { site, tokens } = await waitingOrganization(request, request.query.pending, request.query.organization);
+      await enforce(app.limits.trackerRequests, request.org!.user.id);
+      const administered = await usingTracker('azure', () =>
+        azureAdministered({ organizationUrl: site.url, token: tokens.accessToken, oauth: true }),
+      );
+      if (!administered.all && administered.projects.length === 0) azureScopeFor(site.name, administered, null);
+      return administered;
+    },
+  );
+
   // Finishes connecting with the site (GitHub: installation) the admin chose.
   app.post<{ Params: { provider: string } }>(
     '/api/trackers/:provider/oauth/site',
     async (request): Promise<TrackerConnection> => {
       const provider = choosingProvider(request.params.provider);
+      if (provider === 'azure') {
+        const body = chooseAzureDevOpsSchema.safeParse(request.body);
+        if (!body.success) fail(400, 'Choose an Azure DevOps organisation, and a project or all of them.');
+        const { waiting, site, tokens } = await waitingOrganization(request, body.data.pending, body.data.organization);
+        // Checked again, with the person's own sign-in: only what they administer.
+        await enforce(app.limits.trackerRequests, request.org!.user.id);
+        const administered = await usingTracker('azure', () =>
+          azureAdministered({ organizationUrl: site.url, token: tokens.accessToken, oauth: true }),
+        );
+        const projectScope = azureScopeFor(site.name, administered, body.data.projectId);
+        // A sign-in can only be finished once.
+        if (!(await recall('tracker-oauth-site', body.data.pending))) {
+          fail(404, 'That sign-in has run out. Connect Azure DevOps again.');
+        }
+        return usingTracker('azure', () =>
+          connectAzureDevOps({
+            organizationId: waiting.organizationId,
+            userId: waiting.userId,
+            organizationUrl: site.url,
+            tokens,
+            projectScope,
+          }),
+        );
+      }
       const choose = provider === 'jira' ? 'Choose a Jira site.' : 'Choose a GitHub account.';
       const body = chooseJiraSiteSchema.safeParse(request.body);
       if (!body.success) fail(400, choose);
@@ -868,6 +1068,44 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       ...storedTokens(tokens),
     });
     return { provider: 'github' as const, label: installation.name };
+  }
+
+  /**
+   * Connects an Azure DevOps organisation (or one project of it) with the
+   * tokens of a Microsoft sign-in, checked against Azure DevOps first. The
+   * sign-in acts as the person, so what it may change is what they may: it
+   * can always be told to write.
+   */
+  async function connectAzureDevOps(details: {
+    organizationId: string;
+    userId: string;
+    organizationUrl: string;
+    tokens: OAuthTokens;
+    projectScope: TrackerProject | null;
+  }): Promise<TrackerConnection> {
+    const { organizationId, userId, organizationUrl, tokens, projectScope } = details;
+    const label = await azureDevOpsTracker({
+      organizationUrl,
+      token: tokens.accessToken,
+      oauth: true,
+      project: projectScope,
+    }).verify();
+    await saveConnection({
+      organizationId,
+      provider: 'azure',
+      label,
+      siteUrl: organizationUrl,
+      email: null,
+      deployment: 'cloud',
+      method: 'oauth',
+      cloudId: null,
+      installationId: null,
+      projectScope,
+      oauthWrite: true,
+      createdBy: userId,
+      ...storedTokens(tokens),
+    });
+    return { provider: 'azure', label };
   }
 
   /** Checks tokens from a consent screen against the tracker, and saves them as the connection. */
@@ -946,15 +1184,31 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       jql?: string;
       label?: string;
       state?: string;
+      area?: string;
+      wiql?: string;
     };
   }>('/api/trackers/:provider/issues', async (request) => {
     const provider = providerOf(request.params.provider);
     const tracker = await requireTracker(request, provider);
-    const { project = '', search = '', sprint = '', status = '', jql = '', label = '', state = '' } = request.query;
-    // Only Jira has JQL, and only GitHub filters by label and open or closed here.
+    const {
+      project = '',
+      search = '',
+      sprint = '',
+      status = '',
+      jql = '',
+      label = '',
+      state = '',
+      area = '',
+      wiql = '',
+    } = request.query;
+    // Only Jira has JQL, only GitHub filters by label and open or closed here,
+    // and only Azure DevOps by area path and WIQL.
     if (provider !== 'jira' && jql.trim()) fail(400, `${trackerNames[provider]} has no JQL.`);
     if (provider !== 'github' && (label.trim() || state.trim())) {
       fail(400, `${trackerNames[provider]} issues are not filtered by label or state here.`);
+    }
+    if (provider !== 'azure' && (area.trim() || wiql.trim())) {
+      fail(400, `${trackerNames[provider]} issues are not filtered by area path or WIQL.`);
     }
     if (state.trim() && state.trim() !== 'open' && state.trim() !== 'closed') fail(400, 'GitHub issues are open or closed.');
     return usingTracker(provider, () =>
@@ -965,6 +1219,8 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         jql: jql.trim().slice(0, 2000) || undefined,
         label: label.trim().slice(0, 100) || undefined,
         state: state.trim() === 'closed' ? 'closed' : undefined,
+        area: area.trim().slice(0, 500) || undefined,
+        wiql: wiql.trim().slice(0, 2000) || undefined,
       }),
     );
   });
@@ -1006,6 +1262,8 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         return {
           sprints: current || next ? { current, next } : null,
           statuses: await tracker.listStatuses(project),
+          // Azure DevOps also has area paths.
+          ...(tracker.listAreas && { areas: await tracker.listAreas(project) }),
         };
       });
     },

@@ -143,13 +143,19 @@ export function githubAppSettings() {
   return { appId, slug, privateKey: pemOf(privateKey), clientId, clientSecret };
 }
 
-/** The OAuth app registered with an issue tracker (for GitHub, its GitHub App), or undefined if the instance has none. */
+/**
+ * The OAuth app registered with an issue tracker, or undefined if the
+ * instance has none. GitHub's is its GitHub App; Azure DevOps signs in with
+ * Microsoft Entra ID, through the app people sign in to OpenSCRUM with.
+ */
 export const trackerApp = (provider: TrackerProvider): { clientId: string; clientSecret: string } | undefined =>
   provider === 'github'
     ? githubAppSettings()
-    : provider === 'linear'
-      ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
-      : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
+    : provider === 'azure'
+      ? appFor('MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET')
+      : provider === 'linear'
+        ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
+        : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
 
 /**
  * Something built from the settings that cannot change once built, such as
@@ -292,6 +298,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
       linear: [trackerRedirectUri('linear')],
       jira: [trackerRedirectUri('jira')],
       github: [trackerRedirectUri('github')],
+      azure: [trackerRedirectUri('azure')],
     },
   };
 }

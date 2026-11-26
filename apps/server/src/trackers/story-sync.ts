@@ -305,6 +305,15 @@ export async function creationTarget(
   return { tracker, destination };
 }
 
+/** What a typed-in story's labels need chosen first, in each tracker whose labels belong to a place in it. */
+const CHOOSE_PLACE_FIRST: Record<TrackerProvider, string> = {
+  linear: 'Choose a Linear team first.',
+  github: 'Choose a GitHub repository first.',
+  azure: 'Choose an Azure DevOps project or team first.',
+  // Jira's labels are the whole site's, so nothing is chosen first.
+  jira: 'Choose a Jira project first.',
+};
+
 /**
  * The labels a story can be given. An imported story's come from its issue's
  * project or team; a typed-in one's from where it would be created: the
@@ -331,7 +340,7 @@ export async function labelChoices(
       }
     } else {
       team = query.project?.trim() || ((await actionTracker(organizationId, provider, teamId))?.destination?.projectId ?? null);
-      if (!team) fail(409, provider === 'github' ? 'Choose a GitHub repository first.' : 'Choose a Linear team first.');
+      if (!team) fail(409, CHOOSE_PLACE_FIRST[provider]);
     }
     return { provider, ...(await tracker.listLabels(team)) };
   });

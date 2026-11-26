@@ -4,6 +4,8 @@ import {
   jiraDeploymentNames,
   TRACKERS,
   trackerNames,
+  type AzureDevOpsChoices,
+  type AzureEstimateField,
   type GitHubEstimateField,
   type JiraDeployment,
   type JiraSite,
@@ -104,7 +106,7 @@ export function Trackers({ canManage }: { canManage: boolean }) {
   return (
     <Section
       title={t('trackers.title')}
-      description={canManage ? t('trackers.descriptionManageAny') : t('trackers.descriptionMember')}
+      description={canManage ? t('trackers.descriptionManageAll') : t('trackers.descriptionMember')}
     >
       <div className="space-y-4">
         <ErrorMessage>{error}</ErrorMessage>
@@ -147,6 +149,12 @@ export function Trackers({ canManage }: { canManage: boolean }) {
                           onChanged={load}
                         />
                       )}
+                      {provider === 'azure' && writeBack.find((entry) => entry.provider === 'azure' && entry.mode !== 'off') && (
+                        <AzureEstimateDestination
+                          field={writeBack.find((entry) => entry.provider === 'azure')!.azureEstimateField ?? null}
+                          onChanged={load}
+                        />
+                      )}
                       <ConfirmButton
                         tone="destructive"
                         variant="outline"
@@ -172,10 +180,10 @@ export function Trackers({ canManage }: { canManage: boolean }) {
                   )}
                 </CardContent>
               )}
-              {/* Capacity planning has no GitHub sprints to read, which everyone planning should know. */}
+              {/* GitHub's milestones are its sprints, which everyone planning should know. */}
               {provider === 'github' && (
                 <CardContent>
-                  <p className="text-sm text-muted-foreground">{t('trackers.githubCapacity')}</p>
+                  <p className="text-sm text-muted-foreground">{t('trackers.githubMilestones')}</p>
                 </CardContent>
               )}
             </Card>
@@ -304,6 +312,59 @@ function GitHubEstimateDestination({
   );
 }
 
+/**
+ * Azure DevOps only: where agreed estimates go. The field each project's
+ * process has (Story Points, Effort or Size), or a number field chosen instead.
+ */
+function AzureEstimateDestination({
+  field,
+  onChanged,
+}: {
+  field: AzureEstimateField | null;
+  onChanged: () => Promise<unknown>;
+}) {
+  const { t } = useTranslation('settings');
+  const [fields, setFields] = useState<AzureEstimateField[]>();
+  const [error, setError] = useState<string>();
+  const id = useId();
+  useEffect(() => {
+    api<AzureEstimateField[]>('GET', '/api/trackers/azure/estimate-fields').then(setFields, (failure: Error) =>
+      setError(failure.message),
+    );
+  }, []);
+
+  // The chosen field stays listed while the list loads, or if Azure DevOps no longer has it.
+  const choices = [
+    ...(field && !fields?.some((each) => each.referenceName === field.referenceName) ? [field] : []),
+    ...(fields ?? []),
+  ];
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={id}>{t('trackers.azureEstimateTo')}</Label>
+      <NativeSelect
+        id={id}
+        value={field?.referenceName ?? ''}
+        onChange={async (event) => {
+          setError(
+            await errorMessage(api('PUT', '/api/trackers/azure/estimate-field', { field: event.target.value || null })),
+          );
+          await onChanged();
+        }}
+      >
+        <NativeSelectOption value="">{t('trackers.azureEstimateProcess')}</NativeSelectOption>
+        {choices.map((each) => (
+          <NativeSelectOption key={each.referenceName} value={each.referenceName}>
+            {each.name}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+      <p className="text-sm text-muted-foreground">{t('trackers.azureEstimateNote')}</p>
+      <ErrorMessage>{error}</ErrorMessage>
+    </div>
+  );
+}
+
 /** What an admin is told when they come back from a tracker's consent screen. */
 function OAuthOutcomeMessage({
   outcome,
@@ -330,7 +391,12 @@ function OAuthOutcomeMessage({
   const reasons: Partial<Record<TrackerOAuthOutcome, string>> = {
     cancelled: t('trackers.outcome.cancelled', { name }),
     not_admin: t('trackers.outcome.notAdmin', { name }),
-    no_site: provider === 'github' ? t('trackers.outcome.noInstallation') : t('trackers.outcome.noSite'),
+    no_site:
+      provider === 'github'
+        ? t('trackers.outcome.noInstallation')
+        : provider === 'azure'
+          ? t('trackers.outcome.noAzureOrganization')
+          : t('trackers.outcome.noSite'),
     not_github_owner: t('trackers.outcome.notGitHubOwner'),
   };
   return <ErrorMessage>{reasons[outcome] ?? t('trackers.outcome.failed', { name })}</ErrorMessage>;
@@ -359,6 +425,9 @@ function ConnectForm({
   if (choosing && (provider === 'jira' || provider === 'github')) {
     return <ChooseSite provider={provider} pending={choosing} onConnected={onConnected} />;
   }
+  if (choosing && provider === 'azure') {
+    return <ChooseAzureDevOps pending={choosing} onConnected={onConnected} />;
+  }
 
   // Data Center has no OAuth: it is only for Jira Cloud.
   const withOAuth = oauth && !server;
@@ -372,6 +441,9 @@ function ConnectForm({
           <p className="text-sm text-muted-foreground">{t('trackers.githubConnectNote')}</p>
           <ConnectWithOAuth provider="github" install label={t('trackers.githubInstallElsewhere')} />
         </>
+      )}
+      {withOAuth && provider === 'azure' && (
+        <p className="text-sm text-muted-foreground">{t('trackers.azureConnectNote')}</p>
       )}
       {withOAuth && <p className="text-sm text-muted-foreground">{t('trackers.pasteInstead')}</p>}
       <Form
@@ -450,6 +522,26 @@ function ConnectForm({
                   }}
                 />
               }
+            />
+          </>
+        ) : provider === 'azure' ? (
+          <>
+            <Field
+              label={t('trackers.azureOrganization')}
+              name="organization"
+              // i18n-ignore: an example address, the same in every language
+              placeholder="dev.azure.com/yourcompany"
+              hint={t('trackers.azureOrganizationHint')}
+              required
+            />
+            <Field label={t('trackers.azureProject')} name="project" hint={t('trackers.azureProjectHint')} />
+            <Field
+              label={t('trackers.personalAccessToken')}
+              name="token"
+              type="password"
+              autoComplete="off"
+              required
+              hint={t('trackers.azureTokenHint')}
             />
           </>
         ) : provider === 'github' ? (
@@ -532,6 +624,94 @@ function ConnectWithOAuth({
         {label ?? t('trackers.connectWith', { name: trackerNames[provider] })}
       </Button>
       <ErrorMessage>{error}</ErrorMessage>
+    </div>
+  );
+}
+
+/**
+ * After signing in with Microsoft: which Azure DevOps organisation to
+ * connect, and in it every project (for a Project Collection Administrator)
+ * or one the person administers. Only what Azure DevOps says they administer
+ * is offered.
+ */
+function ChooseAzureDevOps({ pending, onConnected }: { pending: string; onConnected: () => Promise<void> }) {
+  const { t } = useTranslation('settings');
+  const [organizations, setOrganizations] = useState<JiraSite[]>();
+  const [organization, setOrganization] = useState('');
+  const [choices, setChoices] = useState<AzureDevOpsChoices>();
+  const [error, setError] = useState<string>();
+  const [expired, setExpired] = useState(false);
+  const organizationId = useId();
+  const projectId = useId();
+  useEffect(() => {
+    api<JiraSite[]>('GET', `/api/trackers/azure/oauth/sites?${new URLSearchParams({ pending })}`).then(
+      (found) => {
+        setOrganizations(found);
+        setOrganization(found[0]?.id ?? '');
+      },
+      () => setExpired(true),
+    );
+  }, [pending]);
+  useEffect(() => {
+    if (!organization) return;
+    // An answer for an organisation chosen before this one is not shown.
+    let stale = false;
+    setChoices(undefined);
+    setError(undefined);
+    api<AzureDevOpsChoices>('GET', `/api/trackers/azure/oauth/projects?${new URLSearchParams({ pending, organization })}`).then(
+      (found) => !stale && setChoices(found),
+      (failure: Error) => !stale && setError(failure.message),
+    );
+    return () => {
+      stale = true;
+    };
+  }, [pending, organization]);
+
+  if (expired) return <ErrorMessage>{t('trackers.signInExpiredAzure')}</ErrorMessage>;
+  if (!organizations) return null;
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor={organizationId}>{t('trackers.azureChooseOrganization')}</Label>
+        <NativeSelect id={organizationId} value={organization} onChange={(event) => setOrganization(event.target.value)}>
+          {organizations.map((each) => (
+            <NativeSelectOption key={each.id} value={each.id}>
+              {each.name}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </div>
+      <ErrorMessage>{error}</ErrorMessage>
+      {choices && (
+        <Form
+          key={organization}
+          submitLabel={t('trackers.connect', { name: trackerNames.azure })}
+          action={async (values) => {
+            const failure = await errorMessage(
+              api('POST', '/api/trackers/azure/oauth/site', {
+                pending,
+                organization,
+                projectId: values.projectId || null,
+              }),
+            );
+            if (!failure) await onConnected();
+            return failure;
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor={projectId}>{t('trackers.azureChooseProject')}</Label>
+            <NativeSelect id={projectId} name="projectId">
+              {choices.all && <NativeSelectOption value="">{t('trackers.azureAllProjects')}</NativeSelectOption>}
+              {choices.projects.map((project) => (
+                <NativeSelectOption key={project.id} value={project.id}>
+                  {project.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+            <p className="text-sm text-muted-foreground">{t('trackers.azureChooseProjectHint')}</p>
+          </div>
+        </Form>
+      )}
     </div>
   );
 }

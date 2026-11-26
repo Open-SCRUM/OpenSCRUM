@@ -9,6 +9,7 @@ import {
 } from 'jira.js/core';
 import { config } from '../config.ts';
 import { trackerApp } from '../instance-settings.ts';
+import { AZURE_DEVOPS_SCOPE, azureRefresh } from './azure-devops-oauth.ts';
 import { githubSignInUrl, revokeInstallationToken } from './github-app.ts';
 import { TrackerError } from './tracker.ts';
 
@@ -23,6 +24,8 @@ const SCOPES: Record<TrackerProvider, string[]> = {
   jira: ['read:jira-work', 'offline_access'],
   // A GitHub App has no scopes: its permissions are set when it is registered.
   github: [],
+  // Azure DevOps has one: acting as the person, with what they can do there.
+  azure: [AZURE_DEVOPS_SCOPE],
 };
 
 /** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`. */
@@ -31,6 +34,7 @@ const WRITE_SCOPES: Record<TrackerProvider, string[]> = {
   // Matching an action item's owner to a Jira user by email address needs to read users.
   jira: ['write:jira-work', 'read:jira-user'],
   github: [],
+  azure: [],
 };
 
 /** The scopes to ask for, with or without the access to change issues. */
@@ -153,6 +157,8 @@ export async function exchangeCode(provider: TrackerProvider, code: string): Pro
  * Linear may, so the tokens returned are the ones to keep.
  */
 export async function refreshTokens(provider: TrackerProvider, refreshToken: string): Promise<OAuthTokens> {
+  // Azure DevOps: the "refresh token" is the MSAL token cache that holds it.
+  if (provider === 'azure') return azureRefresh(refreshToken);
   if (provider === 'linear') {
     const tokens = await linearTokens({ grant_type: 'refresh_token', refresh_token: refreshToken });
     return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
@@ -181,7 +187,8 @@ export async function jiraSites(accessToken: string): Promise<JiraSite[]> {
  * Takes back the access OpenSCRUM was given, where the tracker allows it.
  * Linear does, and GitHub for an installation's token. Atlassian has no way
  * to revoke a grant from outside: it is removed by the person, under Connected
- * apps in their Atlassian account. Never throws: if the grant cannot be
+ * apps in their Atlassian account; Microsoft's, for Azure DevOps, under My
+ * apps in their Microsoft account. Never throws: if the grant cannot be
  * revoked it expires or is removed there.
  */
 export async function revokeGrant(provider: TrackerProvider, tokens: { accessToken: string; refreshToken: string | null }) {

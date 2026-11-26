@@ -15,7 +15,7 @@ Like the meetings, it updates live for everyone who has it open, and it works on
 
 Open **Capacity**, choose the **team**, or **Whole organisation**, and then the sprint:
 
-- **A sprint or cycle from the team's tracker.** If the team has [chosen a Jira project or Linear team](./accounts-and-organisations#teams) in its settings, and that tracker is [connected](./issue-trackers), the active and upcoming sprints (Jira) or cycles (Linear) are listed. Choose **Plan this sprint**. If the team has chosen both, you choose which tracker first.
+- **A sprint or cycle from the team's tracker.** If the team has [chosen a place in a tracker](./issue-trackers#team-defaults) in its settings (a Jira project, a Linear team, a GitHub repository, or an Azure DevOps project or team), and that tracker is [connected](./issue-trackers), the active and upcoming sprints (Jira), cycles (Linear), milestones (GitHub) or iterations (Azure DevOps) are listed. Choose **Plan this sprint**. If the team has chosen more than one, you choose which tracker first.
 - **Dates you type in.** Enter a start and an end date and choose **Plan these dates**. This works for every team, whether or not it has a tracker.
 
 **Working days** are Monday to Friday, counting both the first and the last date. Public holidays are not taken off: put them in as days away.
@@ -37,6 +37,14 @@ Sprints that Jira has not given dates to yet are listed too. Open one and enter 
 ### Linear cycles
 
 A Linear cycle ends at the moment the next one starts, so its last working day is the day before the day it ends on.
+
+### GitHub milestones {#github-milestones}
+
+A repository's open milestones are its sprints: the one due soonest is the current one, and the others are to come, by due date. A milestone has a due date but no start date, so a plan for one has no dates until you enter them, as for a Jira sprint not yet scheduled.
+
+### Azure DevOps iterations {#azure-devops-iterations}
+
+Iterations belong to an Azure DevOps team, chosen in its sprint settings in Azure DevOps. If the team's default is an Azure DevOps team, its current and future iterations are listed, with their dates. If it is a whole project, with one team, that team's are; with several, you choose which team, as for a Jira project's boards.
 
 ## Who is available
 
@@ -61,6 +69,8 @@ For a plan that comes from a tracker, velocity is the **average of the points co
 
 - **Jira** adds up the story points of the issues in each closed sprint that Jira says are done. The story points field is found the way [sending estimates](./issue-trackers) finds it: it is a number field called **Story point estimate** or **Story points**, whichever the site has, whatever its id is.
 - **Linear** adds up the estimates of the issues each closed cycle completed. A team that estimates in T-shirt sizes counts the numbers Linear stores for them.
+- **GitHub** adds up the points of the issues closed as done in the last three closed milestones, latest due first. Issues closed as not planned do not count. The points are read from where [estimates are sent](./issue-trackers#github-estimates): the chosen project's number field, or else the issue's `estimate: N` label, when N is a number.
+- **Azure DevOps** adds up the estimates of the team's work items in its last three past iterations whose state is in the **Completed** category, such as **Closed** or **Done**. Resolved and removed ones do not count, nor do tasks, which are part of their backlog item. The estimate is read from the field the project's process keeps it in, or the one [chosen instead](./issue-trackers#azure-devops-estimates). Azure DevOps' own team capacity, in hours, is not read: days away are entered here.
 
 Closed sprints are read each time the plan is opened. **Refresh** reads them again.
 
@@ -90,7 +100,7 @@ A few cases the page says plainly rather than guessing:
 
 ### Against what is already in the sprint
 
-For a sprint or cycle from a tracker, the page also reads the **points already in it**, from the issues' story points (Jira) or estimates (Linear), and sets them against the capacity:
+For a sprint or cycle from a tracker, the page also reads the **points already in it**, from the issues' story points (Jira), estimates (Linear and Azure DevOps) or points (GitHub, as for velocity), and sets them against the capacity:
 
 > Over by 4 points: 29.5 in the sprint against a capacity of 25.5.
 
@@ -101,10 +111,10 @@ or "Room for 6 points". Cancelled Linear issues are not counted. Issues with no 
 If the team has estimated its stories in [planning poker](./planning-poker), **Add stories from a planning session** puts them in the sprint:
 
 1. Choose one of the team's planning sessions.
-2. Tick the stories to add. Only a story that has an **agreed estimate** and is **linked to a Jira or Linear issue** of the plan's tracker is listed. Stories you typed in yourself are not issues, so they cannot go in a sprint.
+2. Tick the stories to add. Only a story that has an **agreed estimate** and is **linked to an issue** of the plan's tracker is listed. Stories you typed in yourself are not issues, so they cannot go in a sprint.
 3. Choose **Add … to the sprint**.
 
-Each story is put in the Jira sprint or the Linear cycle, and shown as **added**. Adding the same story again does nothing, so it never goes in twice.
+Each story is put in the Jira sprint, the Linear cycle, the GitHub milestone (an issue of the milestone's own repository only) or the Azure DevOps iteration (a work item of the team's project only), and shown as **added**. Adding the same story again does nothing, so it never goes in twice.
 
 Adding stories changes things in the tracker, so it needs the connection to have **write access**: a connection made with a token has it if the token allows it, and one made with **Connect with** has it if it was connected with write access. Without it, the choice of stories is not shown. Only people in the team, and owners and admins, can add stories. A plan for typed-in dates has no sprint in a tracker to add them to.
 
@@ -126,5 +136,5 @@ Each organisation only ever sees its own plans.
 - Public holidays are not calendared: enter them as days away.
 - A person's share of their time is a percentage, not hours.
 - It plans one sprint at a time. There is no forecast beyond the next sprint.
-- Velocity needs a scrum board (Jira) or cycles (Linear) with closed sprints; otherwise type it in.
-- Like the rest of the tracker support, it has been tested against simulated Jira (Cloud and Data Center) and Linear services, not real accounts.
+- Velocity needs a scrum board (Jira), cycles (Linear), closed milestones (GitHub) or past iterations (Azure DevOps); otherwise type it in.
+- Like the rest of the tracker support, it has been tested against simulated Jira (Cloud and Data Center), Linear, GitHub and Azure DevOps services, not real accounts.

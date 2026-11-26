@@ -23,7 +23,7 @@ process.env.GITHUB_CLIENT_SECRET = 'github-client-secret';
 const { createOrganisation, db, organisationWithMember, selfHosted, signUp, sql, visitor } = await import('./testing.ts');
 type Visitor = ReturnType<typeof visitor>;
 const { config } = await import('./config.ts');
-const { githubTracker, GITHUB_HAS_NO_SPRINTS } = await import('./trackers/github.ts');
+const { githubTracker } = await import('./trackers/github.ts');
 const { pemOf } = await import('./instance-settings.ts');
 const { TrackerError } = await import('./trackers/tracker.ts');
 
@@ -55,6 +55,8 @@ type PretendIssue = {
   title: string;
   body: string | null;
   state: 'open' | 'closed';
+  /** Why a closed issue was closed: done, or not planned. */
+  stateReason?: 'COMPLETED' | 'NOT_PLANNED';
   labels: string[];
   milestone: number | null;
   assignees: string[];
@@ -119,10 +121,12 @@ function pretendGitHub() {
     issue(7, 'Release notes', { assignees: ['oscar'] }),
   ];
   const labels = ['bug', 'ui', 'estimate: 3'];
-  const milestones = [
+  const milestones: { number: number; title: string; due_on: string | null; state?: 'open' | 'closed' }[] = [
     { number: 1, title: 'Sprint 12', due_on: '2026-12-01T00:00:00Z' },
     { number: 2, title: 'Sprint 13', due_on: '2026-12-15T00:00:00Z' },
   ];
+  /** A milestone's GraphQL node id. */
+  const milestoneNode = (number: number) => `MI_kwDOweb${number}`;
   /** Each issue's place in the Roadmap project, with its Status. */
   const projectItems = new Map<string, { item: string; status: string | null }>([
     ['I_kwDOweb1', { item: 'PVTI_1', status: 'In Progress' }],
@@ -284,6 +288,53 @@ function pretendGitHub() {
         });
       }
     }
+    switch (operation) {
+      case 'milestones': {
+        if (vars.owner !== 'acme' || vars.name !== 'web') return Response.json({ data: { repository: null } });
+        const states = (vars.states as string[]).map((state) => state.toLowerCase());
+        const nodes = milestones
+          .filter((milestone) => states.includes(milestone.state ?? 'open'))
+          .sort((a, b) => (a.due_on ?? '').localeCompare(b.due_on ?? '') * (vars.direction === 'DESC' ? -1 : 1))
+          .slice(0, vars.first)
+          .map((milestone) => ({ id: milestoneNode(milestone.number), title: milestone.title, dueOn: milestone.due_on }));
+        return Response.json({ data: { repository: { milestones: { nodes } } } });
+      }
+      case 'milestoneIssues': {
+        const milestone = milestones.find((each) => milestoneNode(each.number) === vars.id);
+        if (!milestone) return graphqlError('NOT_FOUND', 'Could not resolve to a node.', { node: null });
+        const withProjects = body.query.includes('projectItems');
+        const nodes = issues
+          .filter((entry) => !entry.pr && entry.milestone === milestone.number)
+          .map((entry) => {
+            const item = projectItems.get(entry.node);
+            const points = item && fieldWrites.filter((write) => write.item === item.item).at(-1);
+            return {
+              id: entry.node,
+              state: entry.state.toUpperCase(),
+              stateReason: entry.state === 'closed' ? (entry.stateReason ?? 'COMPLETED') : null,
+              labels: { nodes: entry.labels.map((name) => ({ name })) },
+              ...(withProjects && {
+                projectItems: {
+                  nodes: item
+                    ? [{ project: { id: 'PVT_roadmap' }, fieldValues: { nodes: points ? [{ number: points.value, field: { id: points.field } }, {}] : [{}] } }]
+                    : [],
+                },
+              }),
+            };
+          });
+        return Response.json({
+          data: { node: { id: vars.id, repository: { nameWithOwner: 'acme/web' }, issues: { pageInfo: { hasNextPage: false, endCursor: null }, nodes } } },
+        });
+      }
+      case 'setMilestone': {
+        const found = byNode(vars.issue);
+        const milestone = milestones.find((each) => milestoneNode(each.number) === vars.milestone);
+        if (!found || !milestone) return graphqlError('NOT_FOUND', 'Could not resolve to a node.');
+        found.milestone = milestone.number;
+        found.updatedAt = now();
+        return Response.json({ data: { updateIssue: { issue: { id: found.node } } } });
+      }
+    }
     return graphqlError('UNPROCESSABLE', `Unknown operation ${operation}`);
   }
 
@@ -435,7 +486,10 @@ function pretendGitHub() {
     }
     const oneLabel = /^\/labels\/(.+)$/.exec(rest);
     if (oneLabel) return labels.includes(decodeURIComponent(oneLabel[1]!)) ? Response.json({ name: decodeURIComponent(oneLabel[1]!) }) : notFound();
-    if (rest === '/milestones') return Response.json(milestones);
+    if (rest === '/milestones') {
+      const state = url.searchParams.get('state') ?? 'open';
+      return Response.json(milestones.filter((milestone) => state === 'all' || (milestone.state ?? 'open') === state));
+    }
     const oneMilestone = /^\/milestones\/(\d+)$/.exec(rest);
     if (oneMilestone) {
       const found = milestones.find((entry) => entry.number === Number(oneMilestone[1]));
@@ -447,7 +501,7 @@ function pretendGitHub() {
   };
   mock.method(globalThis, 'fetch', pretendFetch as typeof fetch);
 
-  return { calls, settings, issues, labels, fieldWrites, comments, projectItems, revoked, installationTokens };
+  return { calls, settings, issues, labels, milestones, fieldWrites, comments, projectItems, revoked, installationTokens };
 }
 
 afterEach(() => mock.restoreAll());
@@ -1179,23 +1233,91 @@ describe('stand-ups with GitHub', () => {
 });
 
 describe('capacity planning with GitHub', () => {
-  test('reads no sprints from GitHub, and says that velocity is typed in', async () => {
-    pretendGitHub();
-    const github = githubTracker({ token: TOKEN });
-    assert.deepEqual(await github.listSprints({ projectId: 'acme/web' }), {
-      kind: 'none',
-      provider: 'github',
-      message: GITHUB_HAS_NO_SPRINTS,
-    });
-    await assert.rejects(github.closedSprintVelocity({ projectId: 'acme/web' }, 3), /Type in the team's velocity/);
-    await assert.rejects(github.sprintPoints('1'), /Type in the team's velocity/);
-    await assert.rejects(github.addToSprint('1', ['I_kwDOweb1']), /Type in the team's velocity/);
+  test("a repository's milestones are its sprints, and velocity is the points closed in the last ones", async () => {
+    const { issues, milestones } = pretendGitHub();
+    milestones.push(
+      { number: 3, title: 'Sprint 10', due_on: '2026-11-01T00:00:00Z', state: 'closed' },
+      { number: 4, title: 'Sprint 11', due_on: '2026-11-15T00:00:00Z', state: 'closed' },
+    );
+    const closed = (number: number, title: string, extra: Partial<(typeof issues)[number]>) =>
+      issues.push({ ...issues[0]!, node: `I_kwDOweb${number}`, number, title, body: null, state: 'closed', labels: [], assignees: [], ...extra });
+    closed(8, 'Login page', { labels: ['estimate: 5'], milestone: 4 });
+    // Closed as not planned is not work done.
+    closed(9, "Won't do", { labels: ['estimate: 8'], milestone: 4, stateReason: 'NOT_PLANNED' });
+    closed(10, 'Sign-up', { labels: ['estimate: 2', 'ui'], milestone: 3 });
 
-    // A team has no GitHub default, so its plans are never read from GitHub.
+    const github = githubTracker({ token: TOKEN });
+    // The open milestone due soonest is the current one. A milestone has no
+    // start, and a plan needs both dates, so they are typed in.
+    assert.deepEqual(await github.listSprints({ projectId: 'acme/web' }), {
+      kind: 'sprints',
+      provider: 'github',
+      boardId: null,
+      sprints: [
+        { id: 'MI_kwDOweb1', name: 'Sprint 12', state: 'active', startDate: null, endDate: null },
+        { id: 'MI_kwDOweb2', name: 'Sprint 13', state: 'future', startDate: null, endDate: null },
+      ],
+    });
+    assert.deepEqual(await github.closedSprintVelocity({ projectId: 'acme/web' }, 3), [
+      { id: 'MI_kwDOweb4', name: 'Sprint 11', points: 5 },
+      { id: 'MI_kwDOweb3', name: 'Sprint 10', points: 2 },
+    ]);
+    // web#1 is in Sprint 12, with no estimate label.
+    assert.deepEqual(await github.sprintPoints('MI_kwDOweb1'), { points: 0, issues: 1, unestimated: 1 });
+    await github.addToSprint('MI_kwDOweb1', ['I_kwDOweb2', 'I_kwDOweb1']);
+    assert.equal(issues[1]!.milestone, 1);
+    assert.deepEqual(await github.sprintPoints('MI_kwDOweb1'), { points: 3, issues: 2, unestimated: 1 });
+    await assert.rejects(github.sprintPoints('MI_kwDOgone'), /That milestone no longer exists in GitHub/);
+    await assert.rejects(github.listSprints({ projectId: 'acme/secret' }), /GitHub could not find acme\/secret/);
+  });
+
+  test("with a project's number field chosen for estimates, the points are read from it", async () => {
+    const { fieldWrites } = pretendGitHub();
+    const points = { projectId: 'PVT_roadmap', projectTitle: 'Roadmap', fieldId: 'PVTF_points', fieldName: 'Points' };
+    fieldWrites.push({ project: 'PVT_roadmap', item: 'PVTI_1', field: 'PVTF_points', value: 13 });
+    const github = githubTracker({ token: TOKEN, estimateField: points });
+    assert.deepEqual(await github.sprintPoints('MI_kwDOweb1'), { points: 13, issues: 1, unestimated: 0 });
+  });
+
+  test("a team's GitHub repository is where its plans read milestones from", async () => {
+    pretendGitHub();
     const { owner } = await organisationWithMember(selfHosted);
     await connect(owner);
     const team = (await owner('POST', '/api/teams', { name: 'Web' })).json().id as string;
+    // Without a GitHub default, a team's plans are not read from GitHub.
     assert.deepEqual((await owner('GET', `/api/capacity/trackers?team=${team}`)).json(), []);
+    const saved = await owner('PUT', `/api/teams/${team}/settings`, {
+      cards: null,
+      retroTemplate: null,
+      retroVotes: null,
+      linear: null,
+      jira: null,
+      github: { projectId: 'acme/web', projectName: 'acme/web' },
+      azure: null,
+    });
+    assert.equal(saved.statusCode, 204, saved.body);
+    assert.deepEqual((await owner('GET', `/api/capacity/trackers?team=${team}`)).json(), [
+      { provider: 'github', name: 'GitHub', projectName: 'acme/web' },
+    ]);
+    const listing = (await owner('GET', `/api/capacity/sprints?team=${team}&provider=github`)).json();
+    assert.deepEqual(listing.sprints.map((sprint: { name: string }) => sprint.name), ['Sprint 12', 'Sprint 13']);
+    const sprint = { kind: 'tracker', provider: 'github', sprintId: 'MI_kwDOweb1', boardId: 'x', name: 'Sprint 12', startDate: null, endDate: null };
+    assert.equal((await owner('POST', '/api/capacity/plans', { teamId: team, sprint })).statusCode, 400);
+    const opened = await owner('POST', '/api/capacity/plans', { teamId: team, sprint: { ...sprint, boardId: null } });
+    assert.equal(opened.statusCode, 200, opened.body);
+
+    // A repository the connection cannot see cannot be the team's.
+    const unknown = await owner('PUT', `/api/teams/${team}/settings`, {
+      cards: null,
+      retroTemplate: null,
+      retroVotes: null,
+      linear: null,
+      jira: null,
+      github: { projectId: 'acme/secret', projectName: 'acme/secret' },
+      azure: null,
+    });
+    assert.equal(unknown.statusCode, 400);
+    assert.match(unknown.json().message, /That repository does not exist in GitHub/);
   });
 });
 

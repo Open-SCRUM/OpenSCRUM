@@ -3,6 +3,7 @@ import {
   meetingTeamSchema,
   teamSettingsSchema,
   trackerNames,
+  TRACKERS,
   type ActionDestination,
   type TeamSettings,
   type TrackerProvider,
@@ -26,8 +27,16 @@ import {
   teamSettings,
   users,
 } from "./db/schema.ts";
-import { organisationDefaults, storedTeamSettings } from "./team-settings.ts";
+import { organisationDefaults, storedTeamSettings, TRACKER_DEFAULT_COLUMNS } from "./team-settings.ts";
 import { connectedTracker, projectExists } from "./trackers/index.ts";
+
+/** What a team's default in each tracker is a choice of. */
+const PLACE_NAMES: Record<TrackerProvider, string> = {
+  linear: "team",
+  jira: "project",
+  github: "repository",
+  azure: "project or team",
+};
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success;
 
@@ -375,23 +384,23 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
       await requireMembershipRights(organizationId, id, user.id, role, false);
       const own = await storedTeamSettings(id);
       const defaults = await organisationDefaults(organizationId);
-      const linear = own?.linearDestination ?? null;
-      const jira = own?.jiraDestination ?? null;
+      const chosen = {} as Record<TrackerProvider, ActionDestination | null>;
+      const gone = {} as Record<TrackerProvider, boolean>;
+      for (const provider of TRACKERS) {
+        chosen[provider] = own?.[TRACKER_DEFAULT_COLUMNS[provider]] ?? null;
+        gone[provider] = await trackerDefaultState(organizationId, provider, chosen[provider]);
+      }
       return {
         cards: own?.cards ?? null,
         retroTemplate: (own?.retroTemplate as TeamSettings["retroTemplate"]) ?? null,
         retroVotes: own?.retroVotes ?? null,
-        linear,
-        jira,
+        ...chosen,
         organisation: {
           cards: defaults.cards,
           retroTemplate: defaults.retroTemplate,
           retroVotes: defaults.retroVotes,
         },
-        gone: {
-          linear: await trackerDefaultState(organizationId, "linear", linear),
-          jira: await trackerDefaultState(organizationId, "jira", jira),
-        },
+        gone,
       };
     },
   );
@@ -409,12 +418,12 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
         fail(400, "Those settings cannot be used.");
       }
       const { cards, retroTemplate, retroVotes } = body.data;
-      const destinations = {} as Record<TrackerProvider, ActionDestination | null>;
-      // The trackers a team can choose a default in (not GitHub yet).
-      for (const provider of ["linear", "jira"] as const) {
+      const values: Partial<typeof teamSettings.$inferInsert> = { cards, retroTemplate, retroVotes };
+      for (const provider of TRACKERS) {
+        const column = TRACKER_DEFAULT_COLUMNS[provider];
         const chosen = body.data[provider];
         if (!chosen) {
-          destinations[provider] = null;
+          values[column] = null;
           continue;
         }
         const name = trackerNames[provider];
@@ -422,24 +431,14 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
           (await connectedTracker(organizationId, provider)) ??
           fail(400, `${name} is not connected.`);
         if (!(await projectExists(tracker, chosen.projectId))) {
-          fail(
-            400,
-            `That ${provider === "jira" ? "project" : "team"} does not exist in ${name}.`,
-          );
+          fail(400, `That ${PLACE_NAMES[provider]} does not exist in ${name}.`);
         }
         const { projectId, projectName, issueTypeId, issueTypeName } = chosen;
-        destinations[provider] =
+        values[column] =
           provider === "jira" && issueTypeId && issueTypeName
             ? { projectId, projectName, issueTypeId, issueTypeName }
             : { projectId, projectName };
       }
-      const values = {
-        cards,
-        retroTemplate,
-        retroVotes,
-        linearDestination: destinations.linear,
-        jiraDestination: destinations.jira,
-      };
       await db
         .insert(teamSettings)
         .values({ teamId: id, organizationId, ...values })

@@ -1,4 +1,4 @@
-import type { CapacityAddResult, CapacitySession, CapacitySessionStory, CapacityState } from '@openscrum/shared';
+import { trackerNames, type CapacityAddResult, type CapacitySession, type CapacitySessionStory, type CapacityState } from '@openscrum/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -139,7 +139,7 @@ export function AddStories({ plan, onAdded }: { plan: CapacityState; onAdded: ()
 
       {stories?.length === 0 && !error && (
         <p className="text-sm text-muted-foreground">
-          {t('poker.noneAddable', { tracker: plan.provider === 'jira' ? 'Jira' : 'Linear' })}
+          {t('poker.noneAddable', { tracker: plan.provider ? trackerNames[plan.provider] : t('theTracker') })}
         </p>
       )}
       {stories && stories.length > 0 && (

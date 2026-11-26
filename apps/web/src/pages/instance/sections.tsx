@@ -298,7 +298,36 @@ const APP_DOCS = {
   LINEAR: `${DOCS}#connect-with-linear`,
   JIRA: `${DOCS}#connect-with-jira`,
   GITHUB: `${DOCS}#connect-with-github`,
+  AZURE: `${DOCS}#connect-with-azure-devops`,
 };
+
+/**
+ * Azure DevOps signs in with the Microsoft app people sign in with, so it
+ * has nothing of its own to enter: only the redirect address to add to that
+ * app, and a guide to giving it access to Azure DevOps.
+ */
+export function AzureDevOpsSettings({ view }: { view: InstanceSettingsView }) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{trackerNames.azure}</h3>
+      <p className="text-sm text-muted-foreground">{t('azure.usesMicrosoft')}</p>
+      <p className="text-sm text-muted-foreground">
+        <a className="text-brand-text underline underline-offset-4" href={APP_DOCS.AZURE} target="_blank" rel="noreferrer">
+          {t('azure.guide')}
+        </a>
+      </p>
+      {view.redirectUrls.azure.map((url) => (
+        <CopyValue key={url} label={t('app.redirectAddress')} value={url} />
+      ))}
+      <p className="text-sm text-muted-foreground">
+        {view.settings.MICROSOFT_CLIENT_ID.source && view.settings.MICROSOFT_CLIENT_SECRET.source
+          ? t('azure.ready')
+          : t('azure.needsMicrosoft')}
+      </p>
+    </div>
+  );
+}
 
 /** An app registered with a provider: its redirect addresses to copy, a guide to registering it, and its client ID and secret. */
 export function AppSettings({

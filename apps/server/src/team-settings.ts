@@ -58,18 +58,25 @@ export async function meetingDefaults(
   };
 }
 
+/** The column of a team's settings that holds its default in each tracker. */
+export const TRACKER_DEFAULT_COLUMNS = {
+  linear: 'linearDestination',
+  jira: 'jiraDestination',
+  github: 'githubDestination',
+  azure: 'azureDestination',
+} as const satisfies Record<TrackerProvider, keyof typeof teamSettings.$inferSelect>;
+
 /**
  * Where the team sends or imports from in a tracker, if it has chosen: a
- * Linear team, or a Jira project (and the issue type to create). The tracker
- * is the organisation's single connection. Whether it still exists there is
- * for the caller to check against the tracker.
+ * Linear team, a Jira project (and the issue type to create), a GitHub
+ * repository, or an Azure DevOps project or one of its teams. The tracker is
+ * the organisation's single connection. Whether it still exists there is for
+ * the caller to check against the tracker.
  */
 export async function teamTrackerDefault(
   teamId: string | null,
   provider: TrackerProvider,
 ): Promise<ActionDestination | null> {
-  // A team cannot choose a GitHub default yet, so GitHub uses the organisation's.
-  if (provider === 'github') return null;
   const own = teamId ? await storedTeamSettings(teamId) : undefined;
-  return (provider === 'linear' ? own?.linearDestination : own?.jiraDestination) ?? null;
+  return own?.[TRACKER_DEFAULT_COLUMNS[provider]] ?? null;
 }

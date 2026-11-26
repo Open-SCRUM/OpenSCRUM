@@ -189,6 +189,7 @@ For example, `https://scrum.example.com/api/auth/callback/google`.
 5. Under **Certificates & secrets**, create a client secret and copy its **Value** (not its ID) into `MICROSOFT_CLIENT_SECRET`. Client secrets expire, so note the date and replace it before then.
 6. Under **Token configuration**, choose **Add optional claim**, pick **ID**, and add `email`, `verified_primary_email` and `verified_secondary_email`. Without these, Microsoft does not tell OpenSCRUM that an address is verified, so people cannot sign in with Microsoft to an account they already have, unless their organisation has connected its tenant.
 7. Under **API permissions**, add the Microsoft Graph delegated permissions `RoleManagement.Read.Directory` and `User.Read.All`, alongside the `User.Read` that is already there. OpenSCRUM uses the first when an organisation connects its tenant or imports people, to check that the person doing it is an administrator, and the second only when [importing people](/features/accounts-and-organisations#importing-people). You do not need to grant admin consent yourself: each tenant's administrator consents when they connect or import.
+8. To offer **Connect with Azure DevOps** as well, add its redirect address and the Azure DevOps permission to this app, as described in [Connect with Azure DevOps](#connect-with-azure-devops).
 
 #### Google {#sign-in-with-google}
 
@@ -246,6 +247,18 @@ By default an owner or admin connects GitHub by pasting a fine-grained personal 
 8. Set `GITHUB_APP_SLUG` to the app's name as it appears in its public address, `https://github.com/apps/<slug>`.
 
 OpenSCRUM makes an access token for each installation from the app's private key as it needs one, so there is no token to renew by hand. Disconnecting revokes the current token but leaves the app installed. To remove it, go to the GitHub account's **Settings**, then **Applications**, **Installed GitHub Apps**.
+
+## Connect with Azure DevOps {#connect-with-azure-devops}
+
+By default an owner or admin connects [Azure DevOps](/features/issue-trackers#azure-devops) by pasting a personal access token. **Connect with Azure DevOps** signs them in with Microsoft Entra ID instead, through the same app registration people [sign in with Microsoft](#sign-in-with-microsoft) with: there are no settings of its own. OpenSCRUM offers the button once `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` are set, so add the following to that app first.
+
+1. In the [Microsoft Entra admin center](https://entra.microsoft.com), open the app under **App registrations**.
+2. Under **Authentication**, add the redirect address `PUBLIC_URL/api/trackers/azure/oauth/callback` to its **Web** platform, for example `https://scrum.example.com/api/trackers/azure/oauth/callback`. The **Instance settings** page shows it, ready to copy.
+3. Under **API permissions**, choose **Add a permission**, then **Azure DevOps** (under **APIs my organization uses**, or **Microsoft APIs**), **Delegated permissions**, and tick **user_impersonation**. OpenSCRUM asks for it as `499b84ac-1321-427f-aa17-267ca6975798/.default`, Azure DevOps' own id, together with `offline_access` so that the connection stays signed in. You do not need to grant admin consent: each person consents when they connect, unless their tenant only lets administrators consent to apps.
+
+The connection acts as the person who connected it, with what they can do in Azure DevOps. OpenSCRUM checks with their sign-in that they are a Project Collection Administrator of the organisation, or a Project Administrator of the one project they connect. It keeps the Microsoft sign-in's token cache, which holds the refresh token, encrypted, and renews the access token from it before it runs out. Microsoft has no way for an app to give its access back, so disconnecting removes the connection from OpenSCRUM only.
+
+The server needs outbound HTTPS access to `login.microsoftonline.com`, `app.vssps.visualstudio.com` (to list the organisations a person is in) and `dev.azure.com`. Azure DevOps Server, on your own servers, is not supported yet.
 
 ## Setting things up in the app {#setting-things-up-in-the-app}
 

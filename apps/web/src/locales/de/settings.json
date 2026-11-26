@@ -118,6 +118,22 @@
     "confirmEmptyDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen."
   },
   "trackers": {
+    "descriptionManageAll": "Verbinden Sie Jira, Linear, GitHub oder Azure DevOps, um Issues als Stories in Planning Poker zu importieren.",
+    "githubMilestones": "Die Kapazitätsplanung liest die Meilensteine eines Repositorys als seine Sprints: Der offene, der als nächstes fällig ist, ist der aktuelle, und die Punkte der Issues, die in den letzten drei geschlossenen Meilensteinen abgeschlossen wurden, sind die Velocity. Ein Meilenstein hat kein Startdatum, daher werden die Daten eines Plans eingegeben. Damit die Pläne eines Teams Meilensteine lesen, braucht das Team ein GitHub-Repository als Tracker-Standard.",
+    "azureConnectNote": "„Mit Azure DevOps verbinden“ meldet Sie mit Microsoft an. Sie können eine Organisation verbinden, deren Project Collection Administrator Sie sind, oder ein Projekt, dessen Project Administrator Sie sind.",
+    "azureOrganization": "Organisation",
+    "azureOrganizationHint": "Ihr Name oder ihre Adresse, etwa dev.azure.com/ihrefirma. Azure DevOps Server, auf Ihren eigenen Servern, wird noch nicht unterstützt.",
+    "azureProject": "Projekt (optional)",
+    "azureProjectHint": "Leer lassen, um alle Projekte zu verbinden; dazu braucht es einen Project Collection Administrator. Ein Project Administrator kann sein eigenes Projekt verbinden.",
+    "azureTokenHint": "Erstellen Sie eines in Azure DevOps unter „User settings“, „Personal access tokens“, mit Work Items (Read & write), Project and Team (Read) und Security (Manage). Security dient nur dazu zu prüfen, dass Sie verwalten, was Sie verbinden. Alle Mitglieder Ihrer Organisation können dann die Work Items importieren, die dieses Konto sehen kann.",
+    "azureChooseOrganization": "Azure-DevOps-Organisation",
+    "azureChooseProject": "Was verbunden wird",
+    "azureChooseProjectHint": "Angeboten wird nur, was Sie in Azure DevOps verwalten: die ganze Organisation für einen Project Collection Administrator, und jedes Projekt, dessen Project Administrator Sie sind.",
+    "azureAllProjects": "Alle Projekte",
+    "signInExpiredAzure": "Diese Anmeldung ist abgelaufen. Verbinden Sie Azure DevOps erneut.",
+    "azureEstimateTo": "Wohin Schätzungen in Azure DevOps gehen",
+    "azureEstimateProcess": "Das Feld des Prozesses: Story Points, Effort oder Size",
+    "azureEstimateNote": "Der Prozess jedes Projekts speichert die Schätzung eines Backlog-Elements in einem eigenen Feld: Story Points (Agile), Effort (Scrum und Basic) oder Size (CMMI). Wenn Ihrer sie anderswo speichert, wählen Sie stattdessen dieses Feld.",
     "loadFailed": "Die Tracker konnten nicht geladen werden.",
     "title": "Issue-Tracker",
     "descriptionManage": "Verbinden Sie Jira oder Linear, um Issues als Stories in Planning Poker zu importieren.",
@@ -143,6 +159,10 @@
       "automatic": "Senden, sobald eine Schätzung gespeichert wird"
     },
     "sendingNote": {
+      "azure": {
+        "oauth": "OpenSCRUM ändert nur die Schätzung des Work Items, im unten gewählten Feld, und nur bei Stories, die aus {{name}} importiert wurden. Es handelt als die Person, die die Verbindung hergestellt hat; sie muss die Work Items also bearbeiten dürfen.",
+        "token": "Erfordert ein Token, mit dem sich Work Items in {{name}} bearbeiten lassen. OpenSCRUM ändert nur die Schätzung des Work Items, im unten gewählten Feld, und nur bei Stories, die aus {{name}} importiert wurden."
+      },
       "github": {
         "oauth": "OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden.",
         "token": "Erfordert ein Token, mit dem sich Issues in {{name}} bearbeiten lassen, und für ein Zahlenfeld auch Projekte. OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden."
@@ -159,6 +179,7 @@
     "connectAgainNote": "Um vereinbarte Schätzungen an {{name}} zu senden, verbinden Sie sich erneut und erlauben Sie OpenSCRUM, Issues zu ändern.",
     "connectAgain": "Erneut verbinden, um Schätzungen zu senden",
     "outcome": {
+      "noAzureOrganization": "Dieses Microsoft-Konto ist kein Mitglied einer Azure-DevOps-Organisation. Melden Sie sich mit einem Konto an, das Mitglied ist.",
       "connected": "{{name}} ist verbunden.",
       "installRequested": "Die Eigentümer Ihrer GitHub-Organisation wurden gebeten, die App zu installieren. Verbinden Sie GitHub erneut, sobald sie es getan haben.",
       "noInstallation": "Die App ist auf keinem GitHub-Konto installiert, auf das Sie Zugriff haben. Installieren Sie sie für Ihre Organisation oder Ihr eigenes Konto und verbinden Sie dann erneut.",

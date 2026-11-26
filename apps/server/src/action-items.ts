@@ -506,6 +506,7 @@ export async function sendActionItem(
       projectId: destination.projectId,
       issueTypeId: destination.issueTypeId,
       title: claimed.title,
+      actionItem: true,
       // A retrospective has a description of the trackers' own; a health check
       // is linked to in Markdown, which each tracker turns into its own format.
       ...(kind === 'retrospective'

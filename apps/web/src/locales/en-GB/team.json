@@ -70,6 +70,10 @@
     "create": "Create team"
   },
   "settings": {
+    "trackerPlace_repository": "{{name}} repository",
+    "trackerPlace_azure": "{{name}} project or team",
+    "trackerGone_repository": "The repository this team chose no longer exists in {{name}}, so the organisation's default is used. Choose another, or leave it on the organisation's default.",
+    "trackerGone_azure": "The project or team this team chose no longer exists in {{name}}, so the organisation's default is used. Choose another, or leave it on the organisation's default.",
     "issueTypesFailed": "The issue types could not be loaded.",
     "title": "{{name}} settings",
     "description": "Anything left on the organisation's default follows it when it changes. Changing a setting here never changes meetings that already exist.",
@@ -92,6 +96,7 @@
       "label": "Votes per person for the team"
     },
     "trackers": {
+      "descriptionAll": "Where the team imports stories from and sends retrospective action items, and where its stand-ups and capacity plans read issues and sprints from. It uses the organisation's connection; only the place in it is the team's own. In Azure DevOps, choosing a team narrows it to that team's area paths and iterations.",
       "title": "Issue trackers",
       "description": "Where the team imports stories from and sends retrospective action items. It uses the organisation's connection; only the place in it is the team's own."
     },

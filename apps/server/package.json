@@ -21,6 +21,7 @@
     "@linear/sdk": "^103.0.0",
     "@microsoft/microsoft-graph-client": "^3.1.0",
     "@openscrum/shared": "workspace:*",
+    "azure-devops-node-api": "17.0.1",
     "better-auth": "^1.7.27",
     "drizzle-orm": "^0.45.4",
     "fastify": "^5.12.8",
