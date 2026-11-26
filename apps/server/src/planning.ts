@@ -36,7 +36,7 @@ import {
   type StorySync,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, notExists, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -292,7 +292,8 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   /**
    * Takes back the votes someone has cast who no longer votes: in an async
    * session every one of theirs, as they vote on all its stories, else theirs
-   * on the current story.
+   * on the current story. A vote already revealed stays, as votes cannot be
+   * changed after the reveal: it is part of that round's result.
    */
   async function takeBackVotes(session: Session, person: { userId: string } | { guestId: string }) {
     const theirs =
@@ -312,7 +313,20 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     } else if (session.currentStoryId) {
       await db
         .delete(planningVotes)
-        .where(and(eq(planningVotes.storyId, session.currentStoryId), theirs));
+        .where(
+          and(
+            eq(planningVotes.storyId, session.currentStoryId),
+            theirs,
+            notExists(
+              db
+                .select({ id: planningStories.id })
+                .from(planningStories)
+                .where(
+                  and(eq(planningStories.id, planningVotes.storyId), isNotNull(planningStories.revealedAt)),
+                ),
+            ),
+          ),
+        );
     }
   }
 
@@ -327,7 +341,6 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     session: Session,
     role: string,
     stories: Story[],
-    observers: Set<string>,
   ): Promise<PlanningAsyncState | null> {
     if (!session.asyncEndsAt) return null;
     const open = isAsyncOpen(session);
@@ -359,10 +372,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       state.myVotes = Object.fromEntries(mine.map((vote) => [vote.storyId, vote.value]));
       state.nextStoryId = stories.find((story) => !(story.id in state.myVotes))?.id ?? null;
       if (!guest) {
-        // Those who only watch are not waited for.
-        const progress = (await planningProgress(session)).filter(
-          (person) => !observers.has(person.userId),
-        );
+        const progress = await planningProgress(session);
         const own = progress.find((person) => person.userId === viewer.id);
         state.mine = own ? { done: own.done, total: own.total, finished: own.finished } : null;
         if (session.facilitatorId === viewer.id || isAdmin(role)) {
@@ -478,7 +488,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       id: session.id,
       name: session.name,
       archived: session.archivedAt !== null,
-      async: await asyncStateOf(viewer, session, role, stories, observers),
+      async: await asyncStateOf(viewer, session, role, stories),
       viewerId,
       viewerIsGuest: guest,
       canDelete: !guest && canDelete(session, viewerId, role),

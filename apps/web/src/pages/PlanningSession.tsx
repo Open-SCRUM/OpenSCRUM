@@ -875,16 +875,18 @@ export function PlanningSession({
   const myVote = voteOf(userId)?.value;
   // Observers, a facilitator who chose not to vote among them, are left out
   // of the votes: nobody waits for them and the spread does not count them.
+  // Once revealed, a round's votes stay as they are, so someone who chose to
+  // watch after the reveal keeps their card in it, as the summary does.
   const observing = (id: string) => state.observers.includes(id);
   const votesHere = !observing(userId);
-  const voterVotes = state.votes.filter((vote) => !observing(vote.userId));
+  const voterVotes = state.revealed ? state.votes : state.votes.filter((vote) => !observing(vote.userId));
   // Everyone here now who votes, plus anyone who voted and then left.
   const people = [
     ...state.participants,
     ...voterVotes.filter(
       (vote) => !state.participants.some((person) => person.userId === vote.userId),
     ),
-  ].filter((person) => !observing(person.userId));
+  ].filter((person) => !observing(person.userId) || voterVotes.some((vote) => vote.userId === person.userId));
   // Guests are marked as such, whoever else is in the session.
   const guestMark = (person: { guest: boolean }) =>
     person.guest ? (
@@ -1491,6 +1493,7 @@ export function PlanningSession({
                 <p id="current-story" className={cn('text-fg-secondary', presenting && 'text-2xl')}>
                   {readOnly ? t('session.allEstimated') : t('session.allEstimatedChoose')}
                 </p>
+                {observersRow()}
               </div>
             ) : (
               <>

@@ -13,6 +13,7 @@ import {
   db,
   hosted,
   organisationWithMember,
+  outbox,
   removeMember,
   selfHosted,
   signUp,
@@ -20,6 +21,9 @@ import {
   visitor,
   type Visitor,
 } from './testing.ts';
+
+// Server modules are imported only after the testing module has switched to the test database.
+const { runAsyncMeetings } = await import('./async-meetings.ts');
 
 const sessions = '/api/planning/sessions';
 
@@ -1266,7 +1270,7 @@ describe('observers', () => {
     assert.equal((await act(owner, id, 'vote', { value: '3' })).statusCode, 204);
   });
 
-  test('observers are not waited for in an async session', async () => {
+  test('observers are not waited for in an async session, nor reminded', async () => {
     const { owner, member } = await organisationWithMember(selfHosted);
     const { id } = (await owner('POST', sessions, { name: 'Sprint 12', async: {} })).json();
     await act(owner, id, 'stories', { title: 'Login page' });
@@ -1281,5 +1285,32 @@ describe('observers', () => {
       ['owner'],
     );
     assert.equal((await stateFor(member, id)).async!.mine, null);
+
+    // The reminder near the end time goes to the voter who has not finished, not to the observer.
+    await db.execute(sql`
+      update planning_sessions
+      set created_at = now() - interval '22 hours', async_ends_at = now() + interval '2 hours'
+      where id = ${id}
+    `);
+    await runAsyncMeetings(async (email) => void outbox.push(email));
+    assert.deepEqual(
+      outbox.map((email) => email.to),
+      ['owner@example.com'],
+    );
+  });
+
+  test('a vote already revealed stays when its voter starts watching', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await sessionWith(owner, 'Login page');
+    await act(owner, id, 'vote', { value: '3' });
+    await act(member, id, 'vote', { value: '5' });
+    await act(owner, id, 'reveal');
+
+    assert.equal((await role(member, id, { role: 'observer' })).statusCode, 204);
+    assert.deepEqual(await votes(owner, id), { member: '5', owner: '3' });
+
+    // The next round goes on without them.
+    await act(owner, id, 'reset');
+    assert.equal((await act(member, id, 'vote', { value: '5' })).statusCode, 409);
   });
 });

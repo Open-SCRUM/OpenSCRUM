@@ -117,7 +117,7 @@ The cards are the [session's cards](#cards), plus **?** ("I'm not sure") and a c
 
 A product owner, a stakeholder or a manager can sit in on a session without voting. Everyone votes until they choose otherwise.
 
-- **Watch without voting**, under the count of votes, makes you an observer. Your cards go, and a vote you had already cast on the current story is taken back. **Vote instead** makes you a voter again. Guests can do this too.
+- **Watch without voting**, under the count of votes, makes you an observer. Your cards go, and a vote you had already cast on the current story is taken back. Once the votes are revealed, your card stays in that round, as a revealed vote cannot be changed, and you are left out from the next round. **Vote instead** makes you a voter again. Guests can do this too.
 - Observers are not on the voters' tiles. They are listed apart, under the count, such as "Watching: Priya and Sam".
 - Nobody waits for them: "2 of 2 voted" counts only voters, so the votes are ready to reveal once every voter has voted. Their cards are never in the verdict or the spread, and the server refuses a vote from an observer.
 - The host can set anyone's role in **Who votes**, next to it: ticked people vote, and the rest watch. Unless the session is [hosted](#facilitating-a-session), anyone in it can do that, as they can everything else.
@@ -125,7 +125,7 @@ A product owner, a stakeholder or a manager can sit in on a session without voti
 
 A [host who unticks **I vote too**](#facilitating-a-session) is an observer in the same way, and is listed as one. Choosing **Vote instead** ticks **I vote too** again.
 
-In an [async session](#async-sessions), **Watch without voting** is under the story, and observers are left out of **Who has finished**.
+In an [async session](#async-sessions), **Watch without voting** is under the story, and observers are left out of **Who has finished** and are not sent the [reminder](#reminders).
 
 ### With the keyboard {#keyboard}
 
