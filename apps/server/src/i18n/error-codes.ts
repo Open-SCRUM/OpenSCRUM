@@ -85,6 +85,13 @@ export const ERROR_MESSAGES = {
   'timer-meeting-archived': 'This meeting is archived. Restore it to use the timer.',
   'retrospective-summary-too-early': 'The summary is available once voting has ended.',
   'health-check-summary-too-early': 'The summary is available once the votes are revealed.',
+
+  // ── Chat channels ───────────────────────────────────────────────────────
+  'chat-not-slack-address':
+    'That is not a Slack incoming webhook address. It starts with https://hooks.slack.com/services/.',
+  'chat-not-teams-address': 'That is not a Microsoft Teams workflow or connector address.',
+  'chat-address-needed': 'Paste the channel’s incoming webhook address.',
+  'chat-not-connected': 'Connect a channel first.',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_MESSAGES;

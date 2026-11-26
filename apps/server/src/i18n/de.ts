@@ -125,4 +125,29 @@ export const de: SummaryTemplates = {
     done: 'erledigt',
     notDone: 'nicht erledigt',
   },
+
+  chat: {
+    meetingTypes: {
+      planning: 'Planning Poker',
+      retrospective: 'Retrospektive',
+      refinement: 'Refinement',
+      health_check: 'Health Check',
+    },
+    started: (type, name) => `${type} gestartet: ${name}`,
+    join: 'Teilnehmen',
+    closingSoon: (type, name) => `${type} endet bald: ${name}`,
+    closesAt: (time) => `Es endet um ${time} UTC. Noch ist Zeit, mitzumachen.`,
+    takePart: 'Mitmachen',
+    revealed: (type, name) => `${type} beendet und aufgedeckt: ${name}`,
+    archived: (type, name) => `${type} beendet: ${name}`,
+    openMeeting: 'Ergebnis ansehen',
+    retrospective: ({ cards, actionItems }) =>
+      `${plural(cards, 'Karte', 'Karten')}, ${plural(actionItems, 'Aktionspunkt', 'Aktionspunkte')}`,
+    healthCheck: ({ areas, people, actionItems }) =>
+      `${plural(areas, 'Bereich', 'Bereiche')} bewertet von ${plural(people, 'Person', 'Personen')}, ` +
+      plural(actionItems, 'Aktionspunkt', 'Aktionspunkte'),
+    test: (team) =>
+      `Dies ist eine Testnachricht von OpenSCRUM. Nachrichten zu den Meetings von ${team} erscheinen hier.`,
+    openApp: 'OpenSCRUM öffnen',
+  },
 };

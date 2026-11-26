@@ -19,6 +19,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { api, errorMessage } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections, Button } from '../../ui.tsx';
 import { CardsPicker } from '../CardsPicker.tsx';
+import { ChatChannel } from './ChatChannel.tsx';
 import { useTeams } from './useTeams.ts';
 
 const ORGANISATION = '';
@@ -341,9 +342,10 @@ function SettingsForm({
 }
 
 /**
- * A team's own settings, which override the organisation's. Only owners,
- * admins and the team's admins reach it; anyone else is sent back to the team
- * page, which never links here for them.
+ * A team's own settings, which override the organisation's, and the chat
+ * channel its meetings are announced in. Only owners, admins and the team's
+ * admins reach it; anyone else is sent back to the team page, which never
+ * links here for them.
  */
 export function TeamSettings() {
   const { t } = useTranslation('team');
@@ -381,6 +383,14 @@ export function TeamSettings() {
       </PageHeader>
       <ErrorMessage>{error}</ErrorMessage>
       {settings && connected && <SettingsForm teamId={id} loaded={settings} connected={connected} />}
+      {settings && connected && (
+        // Saved on its own, so it comes after the settings' Save button.
+        <div className="mt-10 border-t pt-10">
+          <Sections>
+            <ChatChannel teamId={id} />
+          </Sections>
+        </div>
+      )}
     </>
   );
 }

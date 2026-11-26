@@ -104,6 +104,33 @@
     "save": "Einstellungen speichern",
     "saved": "Gespeichert. Bereits bestehende Meetings bleiben unverändert."
   },
+  "chat": {
+    "title": "Slack oder Microsoft Teams",
+    "description": "In einem Kanal posten, wenn die Meetings des Teams beginnen, ein asynchrones Meeting bald endet und ein Meeting endet, mit einer kurzen Zusammenfassung und einem Link. Nachrichten verraten nie, wer wie abgestimmt oder wer eine Karte geschrieben hat.",
+    "connectedTo": "Verbunden mit {{name}} ({{hint}}).",
+    "failing": "Nachrichten kommen seit {{when}} nicht an: {{error}} Sie werden etwa 20 Stunden lang erneut versucht.",
+    "provider": "Chat",
+    "address": "Adresse des eingehenden Webhooks",
+    "newAddress": "Neue Adresse des eingehenden Webhooks (leer lassen, um die aktuelle zu behalten)",
+    "addressHintSlack": "Fügen Sie in einer Slack-App mit aktivierten Incoming Webhooks einen Webhook für den Kanal hinzu und fügen Sie hier dessen URL ein. Sie beginnt mit https://hooks.slack.com/services/.",
+    "addressHintTeams": "Fügen Sie in Teams dem Kanal den Workflow „Post to a channel when a webhook request is received“ oder einen Connector „Incoming Webhook“ hinzu und fügen Sie hier dessen URL ein.",
+    "language": "Sprache der Nachrichten",
+    "messages": "Nachrichten",
+    "kinds": {
+      "started": "Ein Meeting hat begonnen, mit einem Link zum Teilnehmen",
+      "closingSoon": "Ein asynchrones Meeting endet in etwa einer Stunde",
+      "ended": "Ein Meeting ist beendet oder ein asynchrones Meeting wurde aufgedeckt, mit einer kurzen Zusammenfassung"
+    },
+    "connect": "Verbinden",
+    "save": "Speichern",
+    "saved": "Gespeichert.",
+    "sendTest": "Testnachricht senden",
+    "testSent": "Die Testnachricht wurde gesendet. Sehen Sie im Kanal nach.",
+    "testFailed": "Die Testnachricht ist nicht angekommen: {{error}}",
+    "disconnect": "Trennen",
+    "disconnectTitle": "Kanal trennen?",
+    "disconnectDescription": "Dort werden keine Nachrichten mehr gepostet, auch keine, die noch auf das Senden warten. Sie können ihn wieder verbinden, indem Sie seine Adresse einfügen."
+  },
   "import": {
     "title": "Personen importieren",
     "description": "Fügen Sie Personen aus Ihrem verbundenen Verzeichnis als Mitglieder hinzu. Sie melden sich darüber an und brauchen daher weder Passwort noch Einladung.",
