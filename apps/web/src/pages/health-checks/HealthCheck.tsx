@@ -36,7 +36,6 @@ import { ActionListLink, TeamActions } from '../actions/TeamActions.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { ChooseDestination } from '../retrospectives/ChooseDestination.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
-import { ScheduleNext } from '../../components/ScheduleNext.tsx';
 import { useReveal } from '../meeting/reveal.ts';
 import { Spread, Verdict, ratingChosenStyle, ratingStyle } from './HealthBits.tsx';
 import { HealthCheckSummary } from './HealthCheckSummary.tsx';
@@ -900,10 +899,6 @@ export function HealthCheck({
             </div>
           </div>
         ))}
-      {/* At the end, the members can schedule the next one. */}
-      {state.phase === 'discuss' && !showSummary && !guest && !presenting && (
-        <ScheduleNext kind="health-check" meetingId={id} meetingName={state.name} seriesId={state.seriesId} />
-      )}
       {/* Where action items go is the organisation's choice, the same as for retrospectives. */}
       {choosing && state.sendTo.find((target) => target.provider === choosing.provider) && (
         <ChooseDestination

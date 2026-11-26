@@ -15,7 +15,6 @@ import { sql } from 'drizzle-orm';
 import { RETRO_COLUMNS, type RetroColumn, type TrackerProvider } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
 import { guestColumns, guestLinkColumns } from './guest-schema.ts';
-import { recurringMeetings } from './recurring-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -68,19 +67,10 @@ export const retrospectives = pgTable(
     asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
     /** Who has said they have finished writing. Only used for the progress the facilitator sees. */
     asyncFinishedBy: uuid('async_finished_by').array().notNull().default(sql`'{}'::uuid[]`),
-    /** The icebreaker question shown, by its number (see ICEBREAKER_COUNT); null for none. */
-    icebreaker: integer('icebreaker'),
-    /** The recurring series that created it. One scheduled from it names it as `scheduled_from`. */
-    seriesId: uuid('series_id').references(() => recurringMeetings.id, { onDelete: 'set null' }),
-    /** For one the series created: the date and time it was scheduled for. One meeting per date. */
-    scheduledFor: timestamp('scheduled_for', { withTimezone: true }),
     ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [
-    index('retrospectives_organization_id_idx').on(table.organizationId),
-    uniqueIndex('retrospectives_series_date_unique').on(table.seriesId, table.scheduledFor),
-  ],
+  (table) => [index('retrospectives_organization_id_idx').on(table.organizationId)],
 );
 
 /** Someone who joined a retrospective by its guest link (see guest-schema.ts). */

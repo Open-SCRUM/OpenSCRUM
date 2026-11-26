@@ -244,8 +244,6 @@ export type HealthCheckState = {
   previousCheck: { id: string; name: string; createdAt: string } | null;
   currentAreaId: string | null;
   actions: HealthActionState[];
-  /** The recurring series this health check belongs to or was scheduled from; null for a guest. */
-  seriesId: string | null;
 };
 
 /** How one area went in each of a team's past health checks, oldest first. */

@@ -12,7 +12,6 @@ export * from './instance-settings-schema.ts';
 export * from './job-run-schema.ts';
 export * from './planning-schema.ts';
 export * from './realtime-schema.ts';
-export * from './recurring-schema.ts';
 export * from './refinement-schema.ts';
 export * from './retention-schema.ts';
 export * from './retrospective-schema.ts';

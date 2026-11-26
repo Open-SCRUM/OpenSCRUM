@@ -38,10 +38,8 @@ import { usePresenting } from '../meeting/presenting.ts';
 import { useReveal } from '../meeting/reveal.ts';
 import { TurningCard } from '../meeting/stage/card.tsx';
 import { Timer } from '../meeting/Timer.tsx';
-import { ScheduleNext } from '../../components/ScheduleNext.tsx';
 import { AsyncBanner } from './AsyncMeeting.tsx';
 import { ChooseDestination } from './ChooseDestination.tsx';
-import { Icebreaker } from './Icebreaker.tsx';
 import { RetrospectiveSummary } from './RetrospectiveSummary.tsx';
 import { useRetroText } from './useRetroText.ts';
 
@@ -694,15 +692,6 @@ export function Retrospective({
           }
         />
 
-        {writing && !readOnly && (
-          <Icebreaker
-            question={state.icebreaker}
-            canChange={facilitating && !guest}
-            large={presenting}
-            onChange={(body) => send('POST', 'icebreaker', body)}
-          />
-        )}
-
         {writing && (
           <section aria-labelledby="write-heading" className="space-y-4">
             <div>
@@ -993,11 +982,6 @@ export function Retrospective({
                 id={id}
                 version={JSON.stringify([state.name, state.totals, state.groups, state.cards, state.actionItems])}
               />
-            )}
-
-            {/* Scheduling is the members'. */}
-            {!guest && !presenting && (
-              <ScheduleNext kind="retrospective" meetingId={id} meetingName={state.name} seriesId={state.seriesId} />
             )}
           </>
         )}
