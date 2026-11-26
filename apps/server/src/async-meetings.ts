@@ -7,6 +7,7 @@ import {
   type WebhookMeetingType,
 } from '@openscrum/shared';
 import { and, count, eq, inArray, isNotNull, isNull, lte, gt, lt, sql } from 'drizzle-orm';
+import { announceClosingSoon } from './chat-notifications.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import {
@@ -368,7 +369,7 @@ async function remind(
 /**
  * Reveals the async meetings whose end time has passed, tells everyone who
  * has them open and the organisation's webhooks, then sends the reminders
- * that are due. Running it again straight away does nothing, and a run that
+ * that are due and tells the teams' chat channels which close soon. Running it again straight away does nothing, and a run that
  * stopped part way is finished by the next.
  */
 export async function runAsyncMeetings(sendEmail: SendEmail | undefined) {
@@ -404,6 +405,7 @@ export async function runAsyncMeetings(sendEmail: SendEmail | undefined) {
     }
   }
   await sendReminders(sendEmail);
+  await announceClosingSoon(now);
 }
 
 /** Reveals async meetings when they end, and reminds people, every minute. Registered below, so that it runs wherever the server does. */

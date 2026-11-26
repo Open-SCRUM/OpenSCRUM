@@ -1,5 +1,7 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -10,6 +12,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { organisations } from './auth-schema.ts';
+import { teamChatChannels } from './team-settings-schema.ts';
 
 /** The organisation a webhook belongs to, or null for one of the whole instance's. */
 const organizationId = () =>
@@ -47,8 +50,9 @@ export const webhooks = pgTable(
 
 /**
  * One event to send to one webhook, with the webhook's organisation (none for
- * an instance webhook). This is the queue the delivery job works
- * through, and also the log people read: a row stays after it was sent.
+ * an instance webhook), or one message to a team's Slack or Teams channel.
+ * This is the queue the delivery job works through, and also the log people
+ * read: a row stays after it was sent.
  */
 export const webhookDeliveries = pgTable(
   'webhook_deliveries',
@@ -56,11 +60,15 @@ export const webhookDeliveries = pgTable(
     /** Also sent as `OpenSCRUM-Delivery`, so that a receiver can spot a repeat. */
     id: uuid('id').primaryKey().defaultRandom(),
     organizationId: organizationId(),
-    webhookId: uuid('webhook_id')
-      .notNull()
-      .references(() => webhooks.id, { onDelete: 'cascade' }),
+    /** The webhook it is for, or null for a chat message. */
+    webhookId: uuid('webhook_id').references(() => webhooks.id, { onDelete: 'cascade' }),
+    /** The team's chat channel a chat message is for, or null for a webhook's event. */
+    chatChannelId: uuid('chat_channel_id').references(() => teamChatChannels.id, { onDelete: 'cascade' }),
     event: text('event').notNull(),
-    /** What the event is about; the body that is sent wraps it. */
+    /**
+     * What the event is about; the body that is sent wraps it. For a chat
+     * message it is the whole body, in the chat's own format.
+     */
     payload: jsonb('payload').notNull(),
     /** 'pending' until it is delivered or runs out of attempts, then 'delivered' or 'failed'. */
     status: text('status').notNull().default('pending'),
@@ -79,6 +87,9 @@ export const webhookDeliveries = pgTable(
     index('webhook_deliveries_webhook_idx').on(table.webhookId, table.createdAt),
     index('webhook_deliveries_due_idx').on(table.status, table.nextAttemptAt),
     index('webhook_deliveries_organization_idx').on(table.organizationId, table.createdAt),
+    index('webhook_deliveries_chat_channel_idx').on(table.chatChannelId, table.createdAt),
+    // Each delivery is for a webhook or for a chat channel, never both or neither.
+    check('webhook_deliveries_one_target', sql`num_nonnulls(${table.webhookId}, ${table.chatChannelId}) = 1`),
   ],
 );
 

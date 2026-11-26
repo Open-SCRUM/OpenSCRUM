@@ -26,6 +26,7 @@ import {
   healthCheckActions,
   healthCheckAreas,
   retrospectives,
+  teamChatChannels,
   users,
   webhookDeliveries,
   webhooks,
@@ -40,7 +41,8 @@ import { jobs, type Job } from './jobs.ts';
 // owners and admins manage webhooks and read what was sent. The instance's
 // administrators have webhooks of their own (instance-webhooks.ts), which are
 // stored, sent and managed by the same code: they are the ones without an
-// organisation.
+// organisation. A team's Slack or Teams channel (chat-notifications.ts) is
+// sent its messages through the same queue, as deliveries of the channel's.
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -62,6 +64,8 @@ const RUN_LIMIT = 100;
 const RUN_PARALLEL = 10;
 /** The event of the test delivery, which is tried once and does not count towards turning a webhook off. */
 const TEST_EVENT = 'webhook.test';
+/** The event of a chat channel's test message, which is tried once and does not count towards it failing. */
+export const CHAT_TEST_EVENT = 'chat.test';
 
 // ── Addresses OpenSCRUM refuses to send to ──────────────────────────────────
 
@@ -147,7 +151,7 @@ async function resolveAllowed(hostname: string, multiTenant: boolean, lookup: Se
  * localhost on a self-hosted install, and in the hosted edition it must not
  * lead to a private address.
  */
-async function parseUrl(text: string, multiTenant: boolean) {
+export async function parseUrl(text: string, multiTenant: boolean) {
   let url: URL;
   try {
     url = new URL(text);
@@ -242,33 +246,21 @@ const bodyOf = (delivery: StoredDelivery) =>
   });
 
 /**
- * Tries a delivery once and records what happened: delivered, or failed with
- * the next try scheduled, or failed for good once it has run out of tries. A
- * webhook whose deliveries have failed for three days without a success is
- * turned off.
+ * Posts a delivery's body once, and says how it went: the status code the
+ * receiver answered, if it did, and what went wrong in words, if anything.
+ * Where to and with which headers is worked out as part of the try, so that a
+ * secret that can no longer be decrypted is a failed try like any other.
  */
-async function attempt(
-  delivery: StoredDelivery,
-  webhook: StoredWebhook,
-  options: SendOptions = defaultOptions(),
+async function sendOnce(
+  target: () => { url: string; headers: Record<string, string> },
+  body: string,
+  options: SendOptions,
 ) {
-  const body = bodyOf(delivery);
   let responseCode: number | null = null;
   let error: string | null = null;
   try {
-    const url = new URL(webhook.url);
-    responseCode = await post(
-      url,
-      {
-        'content-type': 'application/json',
-        'user-agent': 'OpenSCRUM-Webhooks',
-        'openscrum-event': delivery.event,
-        'openscrum-delivery': delivery.id,
-        'openscrum-signature': sign(decrypt(webhook.secret), body),
-      },
-      body,
-      options,
-    );
+    const { url, headers } = target();
+    responseCode = await post(new URL(url), headers, body, options);
     if (responseCode < 200 || responseCode >= 300) {
       error = responseCode >= 300 && responseCode < 400
         ? `The receiver answered with a redirect (${responseCode}), which is not followed.`
@@ -277,22 +269,29 @@ async function attempt(
   } catch (failure) {
     error = describe(failure, options.timeoutMs);
   }
+  return { responseCode, error };
+}
 
-  const now = new Date();
+const isTest = (delivery: StoredDelivery) => delivery.event === TEST_EVENT || delivery.event === CHAT_TEST_EVENT;
+
+/**
+ * Records how a try went: delivered, or failed with the next try scheduled,
+ * or failed for good once it has run out of tries. A test is tried once.
+ */
+async function recordTry(
+  delivery: StoredDelivery,
+  { responseCode, error }: { responseCode: number | null; error: string | null },
+  now: Date,
+) {
   const attempts = delivery.attempts + 1;
   if (!error) {
     await db
       .update(webhookDeliveries)
       .set({ status: 'delivered', attempts, responseCode, error: null, lastAttemptAt: now })
       .where(eq(webhookDeliveries.id, delivery.id));
-    if (webhook.failingSince) {
-      await db.update(webhooks).set({ failingSince: null }).where(eq(webhooks.id, webhook.id));
-    }
     return;
   }
-
-  const test = delivery.event === TEST_EVENT;
-  const finished = test || attempts >= MAX_ATTEMPTS;
+  const finished = isTest(delivery) || attempts >= MAX_ATTEMPTS;
   await db
     .update(webhookDeliveries)
     .set({
@@ -304,9 +303,46 @@ async function attempt(
       nextAttemptAt: finished ? delivery.nextAttemptAt : new Date(now.getTime() + RETRY_DELAYS_MS[attempts - 1]!),
     })
     .where(eq(webhookDeliveries.id, delivery.id));
+}
+
+/**
+ * Tries a delivery once and records what happened: delivered, or failed with
+ * the next try scheduled, or failed for good once it has run out of tries. A
+ * webhook whose deliveries have failed for three days without a success is
+ * turned off.
+ */
+async function attempt(
+  delivery: StoredDelivery,
+  webhook: StoredWebhook,
+  options: SendOptions = defaultOptions(),
+) {
+  const body = bodyOf(delivery);
+  const result = await sendOnce(
+    () => ({
+      url: webhook.url,
+      headers: {
+        'content-type': 'application/json',
+        'user-agent': 'OpenSCRUM-Webhooks',
+        'openscrum-event': delivery.event,
+        'openscrum-delivery': delivery.id,
+        'openscrum-signature': sign(decrypt(webhook.secret), body),
+      },
+    }),
+    body,
+    options,
+  );
+  const now = new Date();
+  await recordTry(delivery, result, now);
+  const { error } = result;
+  if (!error) {
+    if (webhook.failingSince) {
+      await db.update(webhooks).set({ failingSince: null }).where(eq(webhooks.id, webhook.id));
+    }
+    return;
+  }
 
   // A test is the person's own check, so it says nothing about how the webhook has been doing.
-  if (test) return;
+  if (isTest(delivery)) return;
   const failingSince = webhook.failingSince ?? now;
   const turnOff = now.getTime() - failingSince.getTime() >= DISABLE_AFTER_MS;
   await db
@@ -321,6 +357,47 @@ async function attempt(
     .where(eq(webhooks.id, webhook.id));
 }
 
+type StoredChatChannel = typeof teamChatChannels.$inferSelect;
+
+/**
+ * Tries a chat message once and records what happened, retrying as for a
+ * webhook. Its body is already in the chat's format and is sent as it is:
+ * Slack and Teams know nothing of signatures. A channel whose latest message
+ * failed is marked as failing, with why, until one gets through; it is never
+ * turned off.
+ */
+async function attemptChat(
+  delivery: StoredDelivery,
+  channel: StoredChatChannel,
+  options: SendOptions = defaultOptions(),
+) {
+  const result = await sendOnce(
+    () => ({
+      url: decrypt(channel.url),
+      headers: { 'content-type': 'application/json', 'user-agent': 'OpenSCRUM-Webhooks' },
+    }),
+    JSON.stringify(delivery.payload),
+    options,
+  );
+  const now = new Date();
+  await recordTry(delivery, result, now);
+  if (!result.error) {
+    if (channel.failingSince) {
+      await db
+        .update(teamChatChannels)
+        .set({ failingSince: null, lastError: null })
+        .where(eq(teamChatChannels.id, channel.id));
+    }
+    return;
+  }
+  // As for a webhook, a test says nothing about how the channel has been doing.
+  if (isTest(delivery)) return;
+  await db
+    .update(teamChatChannels)
+    .set({ failingSince: channel.failingSince ?? now, lastError: result.error })
+    .where(eq(teamChatChannels.id, channel.id));
+}
+
 /**
  * Sends what is due. Deliveries for a webhook that has been turned off since
  * are given up on. Run by the job, and by tests.
@@ -332,9 +409,10 @@ export async function runDeliveries(options: SendOptions = defaultOptions()) {
     where w.id = d.webhook_id and d.status = 'pending' and not w.enabled
   `);
   const due = await db
-    .select({ delivery: webhookDeliveries, webhook: webhooks })
+    .select({ delivery: webhookDeliveries, webhook: webhooks, channel: teamChatChannels })
     .from(webhookDeliveries)
-    .innerJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+    .leftJoin(webhooks, eq(webhooks.id, webhookDeliveries.webhookId))
+    .leftJoin(teamChatChannels, eq(teamChatChannels.id, webhookDeliveries.chatChannelId))
     // Due by the database's own clock, which also stamps next_attempt_at: the
     // app's clock has only milliseconds, so a delivery queued within the same
     // millisecond could otherwise look not yet due and wait a whole tick.
@@ -343,20 +421,23 @@ export async function runDeliveries(options: SendOptions = defaultOptions()) {
     .limit(RUN_LIMIT);
   for (let start = 0; start < due.length; start += RUN_PARALLEL) {
     await Promise.all(
-      due.slice(start, start + RUN_PARALLEL).map(({ delivery, webhook }) =>
+      due.slice(start, start + RUN_PARALLEL).map(({ delivery, webhook, channel }) =>
         // One delivery failing to be recorded must not hold back the others.
-        attempt(delivery, webhook, options).catch((error) =>
-          console.error(`Sending webhook delivery ${delivery.id} failed:`, error),
+        // Each is for a webhook or a chat channel, which the database makes sure of.
+        (webhook ? attempt(delivery, webhook, options) : attemptChat(delivery, channel!, options)).catch(
+          (error) => console.error(`Sending webhook delivery ${delivery.id} failed:`, error),
         ),
       ),
     );
   }
-  // Only the newest deliveries of each webhook are kept, and none that is still waiting to be sent.
+  // Only the newest deliveries of each webhook and chat channel are kept, and none that is still waiting to be sent.
   await db.execute(sql`
     delete from webhook_deliveries where id in (
       select id from (
         select id, status,
-          row_number() over (partition by webhook_id order by created_at desc, id desc) as place
+          row_number() over (
+            partition by coalesce(webhook_id, chat_channel_id) order by created_at desc, id desc
+          ) as place
         from webhook_deliveries
       ) ranked
       where place > ${KEPT_DELIVERIES} and status <> 'pending'
@@ -389,11 +470,37 @@ const ofScope = (organizationId: string | null) =>
  * a webhook is listening. It never throws: an event that cannot be queued must
  * not stop the meeting it is about.
  */
-export const emit = (
+export async function emit(
   organizationId: string,
   event: WebhookEvent,
   payload: object | (() => Promise<object>),
-) => queue(organizationId, event, payload);
+) {
+  // Worked out at most once, for the webhooks and the listeners together.
+  let worked: Promise<object> | undefined;
+  const once = () => (worked ??= typeof payload === 'function' ? payload() : Promise.resolve(payload));
+  await queue(organizationId, event, once);
+  for (const listener of emitListeners) {
+    try {
+      await listener(organizationId, event, once);
+    } catch (error) {
+      console.error(`A listener for the ${event} event failed:`, error);
+    }
+  }
+}
+
+/** Told about every event `emit` is given: the chat notifications listen this way. */
+export type EmitListener = (
+  organizationId: string,
+  event: WebhookEvent,
+  payload: () => Promise<object>,
+) => Promise<void>;
+const emitListeners = new Set<EmitListener>();
+
+/** Calls `listener` for every event emitted from now on. Returns a function that stops it. */
+export function onEmit(listener: EmitListener) {
+  emitListeners.add(listener);
+  return () => void emitListeners.delete(listener);
+}
 
 /** Where events are queued: the database, or a transaction to queue them along with what it records. */
 type Executor = Pick<typeof db, 'select' | 'insert'>;
@@ -437,6 +544,42 @@ async function queueWith(
   await executor
     .insert(webhookDeliveries)
     .values(listening.map(({ id }) => ({ organizationId, webhookId: id, event, payload: data })));
+}
+
+/**
+ * Queues a message for a team's chat channel, its body already in the chat's
+ * format. Given a transaction, it is queued together with what that records.
+ */
+export async function queueChat(
+  channel: Pick<StoredChatChannel, 'id' | 'organizationId'>,
+  event: string,
+  body: object,
+  executor: Executor = db,
+) {
+  await executor
+    .insert(webhookDeliveries)
+    .values({ organizationId: channel.organizationId, chatChannelId: channel.id, event, payload: body });
+}
+
+/**
+ * Sends a chat channel's test message now and says how it went. It is queued
+ * held back for a minute meanwhile, so that the job does not send it too, and
+ * is tried once.
+ */
+export async function sendChatTest(channel: StoredChatChannel, body: object, options: SendOptions) {
+  const [delivery] = await db
+    .insert(webhookDeliveries)
+    .values({
+      organizationId: channel.organizationId,
+      chatChannelId: channel.id,
+      event: CHAT_TEST_EVENT,
+      payload: body,
+      nextAttemptAt: new Date(Date.now() + MINUTE_MS),
+    })
+    .returning();
+  await attemptChat(delivery!, channel, options);
+  const [done] = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.id, delivery!.id));
+  return { delivered: done!.status === 'delivered', error: done!.error };
 }
 
 const meetingPaths: Record<WebhookMeetingType, string> = {

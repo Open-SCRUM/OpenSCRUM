@@ -1019,3 +1019,46 @@ export type OnboardingInfo = {
   /** Whether an owner or admin has put the checklist away for the organisation. */
   dismissed: boolean;
 };
+
+// ── Chat notifications ──────────────────────────────────────────────────────
+
+/** Where a team's meetings can be announced. */
+export const CHAT_PROVIDERS = ['slack', 'teams'] as const;
+export type ChatProvider = (typeof CHAT_PROVIDERS)[number];
+export const chatProviderNames: Record<ChatProvider, string> = {
+  slack: 'Slack',
+  teams: 'Microsoft Teams',
+};
+
+/** The messages a team can have in its channel, each turned on or off. */
+export const CHAT_MESSAGES = ['started', 'closingSoon', 'ended'] as const;
+export type ChatMessageKind = (typeof CHAT_MESSAGES)[number];
+
+/**
+ * What owners, admins and the team's admins send to connect a channel or
+ * change it. The address is needed to connect one, or to change the provider;
+ * left out, the one already saved is kept.
+ */
+export const chatChannelSchema = z.object({
+  provider: z.enum(CHAT_PROVIDERS),
+  url: z.string().trim().min(1).max(2000).optional(),
+  locale: localeSchema,
+  messages: z.object({ started: z.boolean(), closingSoon: z.boolean(), ended: z.boolean() }),
+});
+export type ChatChannelInput = z.infer<typeof chatChannelSchema>;
+
+/** A team's channel as the people who manage it see it. The address is never part of it. */
+export type ChatChannelView = {
+  provider: ChatProvider;
+  /** Enough of the address to recognise it. */
+  urlHint: string;
+  locale: Locale;
+  messages: Record<ChatMessageKind, boolean>;
+  /** When messages started failing, if the latest one failed. */
+  failingSince: string | null;
+  /** Why the latest message failed. */
+  lastError: string | null;
+};
+
+/** How a test message went. */
+export type ChatTestResult = { delivered: boolean; error: string | null };
