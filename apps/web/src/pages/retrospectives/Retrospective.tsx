@@ -595,7 +595,8 @@ export function Retrospective({
             where the meeting is, then what comes next and what it does. */}
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <ol className="flex items-center gap-1 sm:gap-1.5" aria-label={t('steps')}>
+            {/* Wraps rather than overflowing on the narrowest screens (320px, WCAG 1.4.10). */}
+            <ol className="flex flex-wrap items-center gap-1 sm:gap-1.5" aria-label={t('steps')}>
               {RETRO_PHASES.map((entry, index) => {
                 const current = entry === phase;
                 const done = index < RETRO_PHASES.indexOf(phase);
@@ -605,7 +606,7 @@ export function Retrospective({
                     <span
                       aria-current={current ? 'step' : undefined}
                       className={cn(
-                        'inline-flex h-8 items-center gap-1.5 rounded-md border px-2.5 font-medium whitespace-nowrap',
+                        'inline-flex h-8 items-center gap-1.5 rounded-md border px-2 font-medium whitespace-nowrap sm:px-2.5',
                         presenting ? 'text-base' : 'text-sm',
                         current
                           ? 'border-meeting bg-meeting text-on-fill'

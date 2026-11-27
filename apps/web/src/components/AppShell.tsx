@@ -44,6 +44,7 @@ import {
   type MeetingType,
 } from './meeting-types.ts';
 import { MeetingTile } from './MeetingTile.tsx';
+import { SkipLink } from './SkipLink.tsx';
 
 // The meetings, each with the key of its name in the `shell` messages. The
 // organisation's own pages (Team, Settings) are in the organisation menu
@@ -370,27 +371,6 @@ function SectionCrumb({ type }: { type: MeetingType }) {
  * takes its middle. A page there can also go full width: anything in it with
  * `data-layout="wide"` lifts the width limit, header included.
  */
-/**
- * The first thing a keyboard reaches: a link past the header and navigation
- * to the page itself (WCAG 2.4.1), out of sight until it has focus.
- */
-function SkipLink() {
-  const { t } = useTranslation('shell');
-  return (
-    <a
-      href="#main"
-      // Focus moves without the hash going into the address, which pages such as Settings read.
-      onClick={(event) => {
-        event.preventDefault();
-        document.getElementById('main')?.focus();
-      }}
-      className="sr-only rounded-md border border-hairline bg-panel px-3 py-2 text-sm font-medium text-fg focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
-    >
-      {t('skipToContent')}
-    </a>
-  );
-}
-
 export function AppShell() {
   const { data: session } = authClient.useSession();
   const meeting = meetingOfPath(useLocation().pathname);

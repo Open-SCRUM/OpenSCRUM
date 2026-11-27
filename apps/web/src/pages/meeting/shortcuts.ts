@@ -57,6 +57,14 @@ export function setShortcutsOn(on: boolean) {
   for (const listener of shortcutListeners) listener();
 }
 
+// A change made in another tab (or storage cleared) reaches meetings already
+// open here. Not in Node, where the unit tests load this file without a window.
+globalThis.addEventListener?.('storage', (event: StorageEvent) => {
+  if (event.key !== SHORTCUTS_KEY && event.key !== null) return;
+  current = shortcutsOn();
+  for (const listener of shortcutListeners) listener();
+});
+
 /** Whether single-key shortcuts are on, kept up to date wherever it is shown. */
 export function useShortcutsOn() {
   return useSyncExternalStore(

@@ -95,7 +95,9 @@ export async function seed(baseURL: string, setupCode: string) {
   await owner('PUT', '/api/planning/guest-links-allowed', { allowed: true });
 
   // One of each meeting for each project (see playwright.config.ts), so
-  // that the votes and reveals of one never meet another's.
+  // that the votes and reveals of one never meet another's, and a second set
+  // for the keyboard, reflow and spacing checks (keyboard.spec.ts), which take
+  // their meetings through every state too.
   async function meetings(label: string) {
     // Planning poker, live, with stories and a guest link.
     const planning = await owner<Id>('POST', '/api/planning/sessions', { name: `Sprint 42 planning (${label})`, teamId });
@@ -104,14 +106,6 @@ export async function seed(baseURL: string, setupCode: string) {
       await owner('POST', `${planningBase}/stories`, { title, description: `As a user I want ${title.toLowerCase()}.` });
     }
     const planningGuestLink = await guestLink(owner, planningBase);
-
-    // Planning poker for the keyboard checks, which vote and reveal in it, so
-    // that the session above is still before its votes when its own test starts.
-    const keyboardPlanning = await owner<Id>('POST', '/api/planning/sessions', {
-      name: `Keyboard planning (${label})`,
-      teamId,
-    });
-    await owner('POST', `/api/planning/sessions/${keyboardPlanning.id}/stories`, { title: 'Undo a deleted card' });
 
     // Planning poker, async.
     const asyncPlanning = await owner<Id>('POST', '/api/planning/sessions', {
@@ -153,7 +147,6 @@ export async function seed(baseURL: string, setupCode: string) {
 
     return {
       planning: { id: planning.id, guestLink: planningGuestLink },
-      keyboardPlanning: { id: keyboardPlanning.id },
       asyncPlanning: { id: asyncPlanning.id },
       retrospective: { id: retrospective.id, guestLink: retrospectiveGuestLink },
       asyncRetrospective: { id: asyncRetrospective.id },
@@ -163,7 +156,10 @@ export async function seed(baseURL: string, setupCode: string) {
     };
   }
   const byProject: Record<string, Awaited<ReturnType<typeof meetings>>> = {};
-  for (const project of PROJECTS) byProject[project] = await meetings(project);
+  for (const project of PROJECTS) {
+    byProject[project] = await meetings(project);
+    byProject[`${project}:keyboard`] = await meetings(`${project}, keyboard`);
+  }
 
   // A capacity plan for the next fortnight.
   const start = new Date();

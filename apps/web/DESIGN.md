@@ -422,7 +422,7 @@ A per-device mode, toggled by Present in the meeting bar (and remembered on that
 Single keys act on the meeting page: 1 to 9 pick the first nine cards, ? picks ?, C the break card, R reveals votes. A shortcut does nothing while typing in a field, while a menu, dialog, popover or sheet is open, on key repeat, or with Ctrl, Alt or Cmd held; Shift is allowed. Every shortcut is exposed through `aria-keyshortcuts`; visible hints are `<kbd>` marks shown only at `lg` with a fine pointer and never on the shared screen. Anyone can turn single-key shortcuts off on the Account page (WCAG 2.1.4), remembered in that browser; then no key acts, and the hints and `aria-keyshortcuts` go too.
 
 ### Skip Link
-The first Tab stop on every page in the shell is "Skip to content", hidden until it has focus and then shown at the top left as a panel chip. It moves focus to `main`. The sticky header reserves its height with `scroll-padding-top`, so nothing that gets focus is scrolled in under it.
+The first Tab stop on every page in the shell, and on a guest's meeting page, is "Skip to content" (`SkipLink`), hidden until it has focus and then shown at the top left as a panel chip. It moves focus to `main`. The sticky header reserves its height with `scroll-padding-top`, so nothing that gets focus is scrolled in under it.
 
 ### Overlays
 Dialogs: panel, hairline, 8px corners, 20px padding, overlay shadow, max 28rem, fading and scaling from 0.98 over 150ms over the scrim. The story sheet slides in from the left over 200ms on ground, up to 24rem wide, with a 48px titled header.
