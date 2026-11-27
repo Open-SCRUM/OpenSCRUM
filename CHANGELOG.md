@@ -4,6 +4,36 @@ All notable changes to OpenSCRUM. Versions follow [semantic versioning](https://
 
 Each release is published as the container images `ghcr.io/open-scrum/openscrum:<version>`, `:<major>.<minor>` and `:latest`. See [Upgrading](docs/self-hosting/upgrading-and-backups.md#upgrading) for how to move to a new one.
 
+## Unreleased
+
+### Added
+
+- **Guests in more meetings:** guests join retrospectives, refinement meetings and health checks by link, as in planning poker, with an optional expiry. Retro authors and health-check votes stay anonymous.
+- **Observers in planning poker:** anyone, guests included, can watch without being counted as not having voted.
+- **A team action list:** every open item from a team's retrospectives, health checks and stand-ups, with owners, due dates, a status and optional reminder emails, shown in every meeting until it's done or dropped. Health-check items can be sent to a tracker.
+- **Slack and Microsoft Teams messages** per team: a meeting started, an async meeting about to close, and a meeting ended with a summary. See [Slack and Microsoft Teams](docs/features/chat-notifications.md).
+- **Retrospective templates:** 21 in all, with a picker that shows each one, and an optional icebreaker.
+- **Recurring retrospectives and health checks**, with an `.ics` invite and Google Calendar and Outlook links.
+- **GitHub Issues and Azure DevOps Services as trackers**, everywhere Jira and Linear work. Team tracker defaults now cover every tracker. See [Issue trackers](docs/features/issue-trackers.md).
+- **PDF exports** of every meeting summary, and **publishing summaries to Confluence Cloud**. See [Exports](docs/features/exports.md).
+- **Accessibility:** an audit against WCAG 2.2 AA fixed 15 failures, and an automated check now runs on every change. See [Accessibility](docs/features/accessibility.md).
+  - The fixes include: single-key shortcuts can be turned off, every page has its own title, a "Skip to content" link, visible focus everywhere, and higher-contrast field edges.
+
+### Changed
+
+- `backup.sh` and `update-services.sh` refuse to run as anyone but the owner of the install folder. Run as root, they made dumps that the nightly backup couldn't copy off-site.
+
+### Upgrading
+
+- **The database changes** apply by themselves, and the deploy backs up first.
+- **New integrations need setup first:**
+  - GitHub needs a GitHub App, set up in instance settings or with the `GITHUB_APP_*` settings.
+  - "Connect with Azure DevOps" needs a Microsoft Entra app registration. A personal access token works without one.
+  - Confluence needs Jira connected again, to grant its scopes.
+
+  See [Issue trackers](docs/features/issue-trackers.md).
+- **Run `update-services.sh` as the install folder's owner,** for example `sudo -u deploy sh update-services.sh`.
+
 ## 0.1.0 (26 November 2026)
 
 The first release.
