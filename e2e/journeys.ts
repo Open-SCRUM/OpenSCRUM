@@ -107,6 +107,8 @@ async function confirm(page: Page, journey: Journey, state: string) {
   if (!(await dialog.isVisible().catch(() => false))) return;
   await journey.check(page, `${state} (confirmation)`, { within: '[role="alertdialog"], [role="dialog"]' });
   await press(page, dialog.getByRole('button').last(), journey.isMobile);
+  // Until it has finished closing, the dialog still holds focus and hands it back.
+  await expect(page.locator('[role="dialog"], [role="alertdialog"], [data-radix-focus-guard]')).toHaveCount(0);
 }
 
 /**
@@ -135,10 +137,13 @@ async function joinAsGuest(journey: Journey, link: string, state: string) {
   const page = await context.newPage();
   await page.goto(`/join/${link}`);
   await page.getByLabel('Your name').waitFor();
+  await expect(page).toHaveTitle(/.+ · OpenSCRUM$/);
   await journey.check(page, `${state}, the guest join page`, { skippable: false });
   await typeAndSend(page, page.getByLabel('Your name'), 'Riley Guest', journey.isMobile);
   await page.waitForURL(/\/guest\//);
+  await page.getByRole('heading', { level: 1 }).first().waitFor();
   await page.waitForLoadState('networkidle');
+  await expect(page).toHaveTitle(/.+ · OpenSCRUM$/);
   await journey.check(page, `${state}, as a guest`);
   return page;
 }

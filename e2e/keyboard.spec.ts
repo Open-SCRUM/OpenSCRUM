@@ -118,7 +118,7 @@ async function walk(page: Page, state: string, skippable: boolean, problems: str
     }
     if (now.key !== previous) repeats = 0;
     if (!now.drawn) problems.push(`${state}: focus is on ${now.name}, which is not drawn`);
-    else if (!now.visible) problems.push(`${state}: focus on ${now.name} does not show`);
+    else if (!now.visible) problems.push(`${state}: focus on ${now.name} does not show (after ${previous ?? "the start"})`);
     if (now.obscured) problems.push(`${state}: focus on ${now.name} is hidden under something drawn over it`);
     if (now.key === previous) {
       problems.push(`${state}: focus is stuck on ${now.name}`);
