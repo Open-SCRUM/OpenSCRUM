@@ -14,7 +14,7 @@
 // press in journeys.ts). Then, on their own: the skip link, the switch that
 // turns single-key shortcuts off (2.1.4), and reduced motion.
 import type { Page } from '@playwright/test';
-import { expect, test } from './fixtures.ts';
+import { contextAs, expect, test } from './fixtures.ts';
 import {
   MEETING_JOURNEYS,
   open,
@@ -266,6 +266,55 @@ test.describe('keyboard only', () => {
 
     await open(page, '/account');
     await page.getByRole('checkbox', { name: 'Single-key shortcuts in meetings' }).click();
+  });
+
+  test('a guest can turn single-key shortcuts off, on their own meeting page', async ({
+    page,
+    browser,
+    theme,
+    seeded,
+  }, testInfo) => {
+    const meetings = seeded.meetings[`${testInfo.project.name}:keyboard`]!;
+    // Voting, again if the meetings' journeys left the votes revealed.
+    await open(page, `/planning/${meetings.planning.id}`);
+    const again = page.getByRole('button', { name: 'Vote again' });
+    const ownDeck = page.getByRole('group', { name: 'Your vote' });
+    await expect(ownDeck.or(again)).toBeVisible();
+    if (await again.isVisible()) {
+      // It ignores presses until the reveal has settled, and says so.
+      await expect(again).not.toHaveAttribute('aria-disabled', 'true');
+      await again.focus();
+      await page.keyboard.press('Enter');
+    }
+    await expect(ownDeck).toBeVisible();
+
+    const context = await contextAs(browser, 'nobody', theme, testInfo);
+    const guest = await context.newPage();
+    await guest.goto(`/join/${meetings.planning.guestLink}`);
+    await guest.getByLabel('Your name').fill('Sasha Guest');
+    await guest.getByLabel('Your name').press('Enter');
+    await guest.waitForURL(/\/guest\//);
+
+    const deck = guest.getByRole('group', { name: 'Your vote' });
+    const shortcuts = guest.getByRole('checkbox', { name: 'Single-key shortcuts in meetings' });
+    await expect(shortcuts).toBeChecked();
+    await expect(deck.locator('[aria-keyshortcuts]').first()).toBeAttached();
+    await shortcuts.focus();
+    await guest.keyboard.press('Space');
+    await expect(shortcuts).not.toBeChecked();
+
+    await expect(deck.locator('[aria-keyshortcuts]')).toHaveCount(0);
+    await guest.locator('main').click({ position: { x: 1, y: 1 } });
+    await guest.keyboard.press('8');
+    await expect(deck.locator('[aria-pressed="true"]')).toHaveCount(0);
+
+    // And on again: the 8 key votes.
+    await shortcuts.focus();
+    await guest.keyboard.press('Space');
+    await guest.locator('main').click({ position: { x: 1, y: 1 } });
+    await guest.keyboard.press('8');
+    await expect(deck.getByRole('button', { name: '8', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await context.close();
   });
 });
 

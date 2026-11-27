@@ -14,7 +14,6 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -23,7 +22,7 @@ import { authClient } from '../auth-client.ts';
 import { SourceLink } from '../components/SourceLink.tsx';
 import { isLocale, localeNames, localesToReview, useLocale } from '../i18n/index.ts';
 import { setTheme, useTheme } from '../theme.ts';
-import { setShortcutsOn, useShortcutsOn } from './meeting/shortcuts.ts';
+import { ShortcutsSwitch } from './meeting/ShortcutsSwitch.tsx';
 import { AuthPage, Button, ErrorMessage, PageHeader, Section, Sections } from '../ui.tsx';
 import { ApiTokens } from './ApiTokens.tsx';
 
@@ -197,14 +196,10 @@ function Theme() {
  */
 function Shortcuts() {
   const { t } = useTranslation('settings');
-  const on = useShortcutsOn();
 
   return (
     <Section title={t('shortcuts.title')} description={t('shortcuts.description')}>
-      <label className="flex cursor-pointer items-center gap-2 text-sm">
-        <Checkbox checked={on} onCheckedChange={(checked) => setShortcutsOn(checked === true)} />
-        <span>{t('shortcuts.label')}</span>
-      </label>
+      <ShortcutsSwitch />
     </Section>
   );
 }

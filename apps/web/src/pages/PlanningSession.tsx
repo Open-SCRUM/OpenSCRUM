@@ -60,6 +60,7 @@ import { cardShape } from './meeting/stage/card.tsx';
 import { ParticipantTiles } from './meeting/stage/ParticipantTiles.tsx';
 import { progressCount, StageProgress } from './meeting/stage/StageProgress.tsx';
 import { cardKey, cardShortcuts, useShortcuts, useShortcutsOn } from './meeting/shortcuts.ts';
+import { ShortcutsSwitch } from './meeting/ShortcutsSwitch.tsx';
 import { Timer } from './meeting/Timer.tsx';
 import { LG, useMediaQuery } from './meeting/useMediaQuery.ts';
 import { isContinuous, verdictOf, type Verdict } from './meeting/verdict.ts';
@@ -1661,6 +1662,8 @@ export function PlanningSession({
                           </p>
                           {nextStory('-mr-2')}
                         </div>
+                        {/* A guest has no Account page, where members turn the card keys off (WCAG 2.1.4). */}
+                        {guest && <ShortcutsSwitch />}
                       </div>
                     )}
                   </>

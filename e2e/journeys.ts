@@ -347,6 +347,10 @@ export async function healthCheck(page: Page, meetings: Meetings, journey: Journ
 
   await press(page, page.getByRole('button', { name: 'Start voting' }), isMobile);
   await confirm(page, journey, 'health check, voting');
+  // Voting starts with the areas drawn twice, by the reply and then by the live
+  // update; focus that was in the first list is moved to the page (useKeepFocus).
+  await expect(page.getByRole('radio', { name: 'Green' }).first()).toBeAttached();
+  await page.waitForTimeout(500);
   await journey.check(page, 'health check, voting');
   const guest = await joinAsGuest(journey, meetings.healthCheck.guestLink, 'health check, voting');
 

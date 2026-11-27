@@ -90,7 +90,6 @@
     "pointsFor": "Zu verwendende Punkte für {{name}}",
     "using": "Verwendet: {{value}}",
     "typeLabel": "Punkte, die das Team in einem Sprint abschließt",
-    "inputLabel": "Velocity in Punkten pro Sprint",
     "hintNoClosed": "{{tracker}} hat noch keine abgeschlossenen Sprints zum Lesen. Geben Sie die Velocity daher selbst ein.",
     "hintDates": "Dieser Plan gehört nicht zu einem Sprint in einem Tracker. Geben Sie die Velocity daher selbst ein.",
     "hintType": "Geben Sie die Velocity ein.",

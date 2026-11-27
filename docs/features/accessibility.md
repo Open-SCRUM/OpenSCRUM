@@ -9,9 +9,9 @@ OpenSCRUM aims to meet the [Web Content Accessibility Guidelines (WCAG) 2.2](htt
 | Standard | WCAG 2.2, level AA |
 | Conformance | **Partially conforms**: every page and meeting state listed under [Scope](#scope) was audited and every failure found there was fixed. What does not conform, or was not checked as fully, is listed under [Known exceptions](#known-exceptions); the main ones are that the PDF exports are not tagged and that no person has yet tested with a screen reader. |
 | Last audit | 26 November 2026, against version 0.1.0 (the `main` branch at commit 6110c62, plus the fixes listed under [Fixed in this audit](#fixed-in-this-audit)) |
-| Last automated run | 26 November 2026: all 88 tests passed, covering every page and state under [Scope](#scope) in the four combinations of theme and screen (the 4 desktop-only keyboard tests are skipped on the phone), with no axe violations of any impact, serious, moderate or minor. |
+| Last automated run | 27 November 2026: all 90 tests passed, covering every page and state under [Scope](#scope) in the four combinations of theme and screen (the 3 desktop-only keyboard tests are skipped on each phone), with no axe violations of any impact, serious, moderate or minor. |
 | Checked on every change | The automated suite runs on every pull request and before every release, and fails on any serious or critical axe violation and on any keyboard, reflow or text-spacing problem it finds. See [Checked on every change](#checked-on-every-change). |
-| Browsers | Chromium, on Windows. Firefox and Safari were not part of this audit; the interface is standard HTML and WAI-ARIA, and the screen-reader sessions planned under [Known exceptions](#known-exceptions) use them. |
+| Browsers | Chromium. The recorded runs were on Windows; the CI job runs the same suite on Linux. Firefox and Safari were not part of this audit; the interface is standard HTML and WAI-ARIA, and the screen-reader sessions planned under [Known exceptions](#known-exceptions) use them. |
 | Language | English (en-GB) and German; each page says which language it is in. |
 
 ## Scope
@@ -48,7 +48,7 @@ And once each:
 
 - **Keyboard voting:** in planning, a card is picked and the votes revealed by keyboard, and focus must then be on the verdict.
 - **Skip link:** choosing it moves focus to the page.
-- **Shortcuts:** with single-key shortcuts turned off under Account, the card keys do nothing and their hints are gone (2.1.4).
+- **Shortcuts:** with single-key shortcuts turned off, under Account by a member and on the planning page by a guest, the card keys do nothing and their hints are gone; turned on again by the guest, a card key votes (2.1.4).
 - **Reduced motion:** with `prefers-reduced-motion: reduce`, every transition and animation on a planning page is cut. This goes beyond AA (it is 2.3.3, at AAA), because the design promises it.
 
 ### Manual review
@@ -86,7 +86,7 @@ Every setting is a labelled control in a section with a heading. Links inside se
 
 ### Planning poker
 
-- **Keyboard:** cards are buttons in a group named "Your vote"; Tab reaches each, Enter or Space picks it, and the picked card is announced as pressed. Single keys vote too (the card's number, ? and C for the break card) and R reveals. They work only on the meeting page, never while typing or with a menu or dialog open, are announced through `aria-keyshortcuts`, and can be turned off under **Account** (2.1.4). With them off, their hints go too.
+- **Keyboard:** cards are buttons in a group named "Your vote"; Tab reaches each, Enter or Space picks it, and the picked card is announced as pressed. Single keys vote too (the card's number, ? and C for the break card) and R reveals. They work only on the meeting page, never while typing or with a menu or dialog open, are announced through `aria-keyshortcuts`, and can be turned off (2.1.4): by a member under **Account**, and by a guest, who has no account, with **Single-key shortcuts in meetings** under their deck on the planning page. The choice is kept in that browser, and with them off their hints go too.
 - **Reordering stories** (from the code): dragging is never the only way. Each story's **⋯** menu has **Move up** and **Move down**, and the move is announced ("Sign in with a passkey moved to place 2 of 3") (2.5.7).
 - **Screen readers:** "4 of 6 voted" is a polite live region, so it is said as it changes, but never interrupts. After a reveal, focus moves to the verdict heading, which says the whole verdict ("Split: 3 to 5. Suggested estimate: 5"). Someone whose focus was elsewhere hears it from a live region instead. Each revealed card is listed with the person's name, and the spread is always written out in words. A change of story is announced (from the code). Observers hear that they are watching. A guest is marked as a guest beside their name.
 - **Timer** (from the code): the countdown is a `timer`, which screen readers do not read out as it ticks. Starting, pausing and running out are each announced once. The pulse when time is up is slow, never a flash.
@@ -122,7 +122,7 @@ Each item is in a list, with its status read before its title, a labelled **Done
 
 | What failed | WCAG | Fix |
 |---|---|---|
-| Single-key shortcuts in planning poker could not be turned off | 2.1.4 Character Key Shortcuts (A) | A switch under **Account**, kept in the browser; with it off no single key acts and the hints go. |
+| Single-key shortcuts in planning poker could not be turned off | 2.1.4 Character Key Shortcuts (A) | A switch, **Single-key shortcuts in meetings**: under **Account** for members, and under the deck on the planning page for guests. It is kept in the browser; with it off no single key acts and the hints go. |
 | No page had a title of its own: every tab said "OpenSCRUM" | 2.4.2 Page Titled (A) | Each page names its tab after its heading. |
 | The focus outline did not show on the planning cards, the story queue, the "Another card" deck and the timer button | 2.4.7 Focus Visible (AA) | The rule that cancelled the outline was removed, so the app's 2px focus outline shows. |
 | Nothing kept the sticky header from covering what had focus when tabbing back up a page | 2.4.11 Focus Not Obscured (AA) | The page reserves the header's height when scrolling to what has focus. |
@@ -153,6 +153,7 @@ These do not meet WCAG 2.2 AA, or have not been checked as fully as the rest. Ea
 4. **Content written by people or brought in from a tracker.** Story descriptions from Jira, Linear, GitHub or Azure DevOps, and Markdown that people write in notes, are shown as written: an image there without a text alternative, or a heading out of order, comes from its author. This is outside what OpenSCRUM controls (third-party content).
 5. **Emails** (invitations, reminders, password resets) were not part of this audit. *Plan:* check them against the same criteria in the next audit.
 6. **A retrospective group's name** can be edited where it is shown, and looks like text until it is hovered or has focus, when its edge shows. It is labelled for screen readers and reached by Tab. This is not a WCAG failure, but people may not see that the name can be changed. *Plan:* look at it with the design of the grouping step.
+7. **Focus after a step is confirmed.** When a step that asks to confirm is confirmed (such as a health check's **Start voting** or a retrospective's **Reveal the cards**), the button that opened the dialog is gone, so focus goes back to the page itself rather than to the new step. Tab then moves on in page order, so nothing is lost or trapped, and a retrospective announces its new step; but a keyboard user starts again from the top of the page. Just after a health check's voting starts, the areas are drawn a second time, and focus that was in the first drawing moves to the page in the same way. This is not a WCAG failure. *Plan:* move focus to the new step's heading, as the planning reveal does with its verdict.
 
 ## Checked on every change {#checked-on-every-change}
 
