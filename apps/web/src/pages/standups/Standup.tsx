@@ -18,7 +18,7 @@ import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-so
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, useOrganisation } from '../../organisation.ts';
-import { Button, ErrorMessage } from '../../ui.tsx';
+import { Button, ErrorMessage, PageTitle } from '../../ui.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
 import { ParticipantTiles } from '../meeting/stage/ParticipantTiles.tsx';
@@ -328,6 +328,7 @@ export function Standup() {
   if (state === null) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <PageTitle title={t('notAvailable.title')} />
         <h1 className="text-2xl font-semibold tracking-tight">{t('notAvailable.title')}</h1>
         <p className="text-muted-foreground">{t('notAvailable.description')}</p>
         <Button asChild variant="outline">

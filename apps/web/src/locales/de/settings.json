@@ -89,6 +89,11 @@
     "dark": "Dunkel",
     "light": "Hell"
   },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "description": "Beim Planning Poker stimmen einzelne Tasten ab und decken auf: 1 bis 9, ? und C wählen eine Karte, R deckt die Stimmen auf. Schalten Sie sie aus, wenn sie stören, zum Beispiel bei der Sprachsteuerung oder den eigenen Tasten Ihres Screenreaders. Wird in diesem Browser gespeichert.",
+    "label": "Einzeltasten-Kürzel in Meetings"
+  },
   "retention": {
     "title": "Meetings aufbewahren",
     "description": "Retrospektiven-Karten enthalten offenes Feedback, und importierte Stories übernehmen Beschreibungen aus Tickets. Legen Sie fest, wie lange Ihre Organisation ihre Meetings aufbewahrt. Ist die Funktion aus, wird nie etwas gelöscht.",

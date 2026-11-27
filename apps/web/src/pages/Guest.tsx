@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
 import { MeetingBarSlot } from '@/components/MeetingBar';
+import { SkipLink } from '@/components/SkipLink';
 import { Button } from '@/components/ui/button';
 import { api } from '../api.ts';
 import { AuthPage, Field, Form, Logo } from '../ui.tsx';
@@ -142,6 +143,7 @@ export function GuestSession({ kind = 'planning' }: { kind?: GuestMeetingKind } 
 
   return (
     <div className="min-h-svh">
+      <SkipLink />
       <header
         data-meeting={kind}
         className="sticky top-0 z-10 border-b border-hairline bg-ground"
@@ -152,7 +154,7 @@ export function GuestSession({ kind = 'planning' }: { kind?: GuestMeetingKind } 
           <div ref={setSlot} className="flex min-w-0 flex-1 items-center self-stretch" />
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-4 pt-6 pb-20">
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 pt-6 pb-20 outline-none">
         <MeetingBarSlot value={slot}>{meeting}</MeetingBarSlot>
       </main>
     </div>

@@ -11,13 +11,20 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm --filter @openscrum/web build",
-    "typecheck": "pnpm -r typecheck",
+    "typecheck": "pnpm -r typecheck && pnpm --filter @openscrum/web exec tsc -p ../../e2e",
     "db:generate": "pnpm --filter @openscrum/server db:generate",
     "test": "pnpm -r test && pnpm check:migrations && pnpm check:translations && pnpm check:csp",
     "check:migrations": "node --test scripts/check-migrations.test.mjs && node scripts/check-migrations.mjs",
     "check:translations": "node --test scripts/check-translations.test.mjs && node scripts/check-translations.mjs",
     "check:csp": "node --test scripts/check-csp-hashes.test.mjs",
     "docs:dev": "pnpm --filter @openscrum/docs docs:dev",
-    "docs:build": "pnpm --filter @openscrum/docs docs:build"
+    "docs:build": "pnpm --filter @openscrum/docs docs:build",
+    "test:a11y": "playwright test --config e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^26.6.6",
+    "postgres": "^4.1.1"
   }
 }

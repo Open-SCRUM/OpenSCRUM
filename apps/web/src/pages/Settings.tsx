@@ -469,7 +469,7 @@ export function Settings() {
             <Trans
               t={t}
               i18nKey="page.personal"
-              components={{ a: <Link className="text-brand-text underline-offset-4 hover:underline" to="/account" /> }}
+              components={{ a: <Link className="text-brand-text underline underline-offset-4" to="/account" /> }}
             />
           </>
         }
@@ -490,8 +490,10 @@ export function Settings() {
               key={id}
               id={id}
               data-settings-section
-              // Each heading lands clear of the header (and the jump menu) when jumped to.
-              className="scroll-mt-28 border-t border-hairline py-10 empty:hidden first:scroll-mt-32 first:border-t-0 first:pt-0 last:pb-0 xl:scroll-mt-12 xl:first:scroll-mt-20"
+              // Each heading lands clear of the header (and the jump menu) when jumped to:
+              // 7rem (8rem for the first), 3rem (5rem) on a wide screen, of which the
+              // page's scroll-padding-top already gives 4.5rem (see index.css).
+              className="scroll-mt-10 border-t border-hairline py-10 empty:hidden first:scroll-mt-14 first:border-t-0 first:pt-0 last:pb-0 xl:-scroll-mt-6 xl:first:scroll-mt-2"
             >
               {section}
             </div>

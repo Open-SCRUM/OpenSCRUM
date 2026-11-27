@@ -229,6 +229,7 @@
     "pick": "Wählen Sie eine Karte",
     "presenterVoted": "Sie haben abgestimmt",
     "presenterNotVoted": "Sie haben noch nicht abgestimmt · Zahl drücken",
+    "presenterNotVotedNoKeys": "Sie haben noch nicht abgestimmt · Tastenkürzel sind aus, stimmen Sie also in einem anderen Fenster ab oder verlassen Sie die Präsentation",
     "yours": "Ihre Stimme"
   },
   "async": {

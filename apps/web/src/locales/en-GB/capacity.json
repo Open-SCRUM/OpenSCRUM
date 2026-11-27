@@ -90,7 +90,6 @@
     "pointsFor": "Points to use for {{name}}",
     "using": "Using {{value}}",
     "typeLabel": "Points the team completes in a sprint",
-    "inputLabel": "Velocity, in points per sprint",
     "hintNoClosed": "{{tracker}} has no closed sprints to read yet, so type the velocity in.",
     "hintDates": "This plan is not for a sprint in a tracker, so type the velocity in.",
     "hintType": "Type the velocity in.",

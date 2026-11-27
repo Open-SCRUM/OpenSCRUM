@@ -1,7 +1,7 @@
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '@openscrum/shared';
 import i18next from 'i18next';
 import { ChevronDown, CircleAlert } from 'lucide-react';
-import { useId, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
@@ -63,6 +63,7 @@ export function AuthPage({
       </div>
       <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
         <CardHeader>
+          <PageTitle title={title} />
           <CardTitle className="text-xl">
             <h1>{title}</h1>
           </CardTitle>
@@ -74,6 +75,20 @@ export function AuthPage({
       </Card>
     </main>
   );
+}
+
+/**
+ * Names the browser tab after the page, then the product, such as
+ * "Settings · OpenSCRUM" (WCAG 2.4.2), so that a screen reader says where a
+ * link led and tabs can be told apart. It goes beside each page's `<h1>`,
+ * with the same words. Each page sets its own, so none is put back on leaving.
+ */
+export function PageTitle({ title }: { title: string }) {
+  useEffect(() => {
+    // i18n-ignore: the product's name
+    document.title = title ? `${title} · OpenSCRUM` : 'OpenSCRUM';
+  }, [title]);
+  return null;
 }
 
 /** A heading and optional description at the top of a page inside the app. */
@@ -90,6 +105,7 @@ export function PageHeader({
     // Top-aligned, so the title stays where it is on every page, whatever sits beside it.
     <div className="mb-10 flex flex-wrap items-start justify-between gap-x-8 gap-y-5">
       <div className="space-y-1">
+        <PageTitle title={title} />
         <h1 className="text-2xl font-semibold">{title}</h1>
         {description && <p className="max-w-prose text-fg-secondary">{description}</p>}
       </div>
@@ -131,7 +147,7 @@ export function Section({
 }
 
 
-/** A labelled text input, with an optional hint underneath. */
+/** A labelled text input, with an optional hint underneath that is read out with the field. */
 export function Field({
   label,
   hint,
@@ -141,8 +157,12 @@ export function Field({
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input id={id} {...props} />
-      {hint && <p className="text-sm text-fg-muted">{hint}</p>}
+      <Input id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+      {hint && (
+        <p id={`${id}-hint`} className="text-sm text-fg-muted">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

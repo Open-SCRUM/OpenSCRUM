@@ -74,7 +74,9 @@ export function InstanceSettings() {
           title={t('settings.email.title')}
           description={t('settings.email.description')}
         >
-          <div id="email" className="scroll-mt-6">
+          {/* Each anchor here lands 1.5rem from the top: the page's
+              scroll-padding-top (4.5rem, see index.css) less 3rem. */}
+          <div id="email" className="-scroll-mt-12">
             <EmailSection view={view} onSaved={setView} />
           </div>
         </Section>
@@ -82,7 +84,7 @@ export function InstanceSettings() {
           title={t('settings.signIn.title')}
           description={t('settings.signIn.description')}
         >
-          <div id="sign-in" className="scroll-mt-6 space-y-10">
+          <div id="sign-in" className="-scroll-mt-12 space-y-10">
             {signIn}
           </div>
         </Section>
@@ -90,14 +92,14 @@ export function InstanceSettings() {
           title={t('settings.trackers.title')}
           description={t('settings.trackers.descriptionAll')}
         >
-          <div id="trackers" className="scroll-mt-6 space-y-10">
+          <div id="trackers" className="-scroll-mt-12 space-y-10">
             {trackers}
             <GitHubAppSettings view={view} onSaved={setView} />
             <AzureDevOpsSettings view={view} />
           </div>
         </Section>
         <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>
-          <div id="reset-links" className="scroll-mt-6">
+          <div id="reset-links" className="-scroll-mt-12">
             <PasswordResetLinks />
           </div>
         </Section>

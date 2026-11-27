@@ -28,9 +28,11 @@ export function TurningCard({
       <div data-reveal={turns ? 'card' : undefined} className={cn('relative transform-3d', className)}>
         {children}
         {turns && (
+          // Only a picture: a hidden back still takes clicks in Chrome, and it
+          // lies over the face, so it lets them through to the face's controls.
           <div
             aria-hidden
-            className="absolute inset-0 rotate-y-180 rounded-lg border border-meeting bg-meeting backface-hidden"
+            className="pointer-events-none absolute inset-0 rotate-y-180 rounded-lg border border-meeting bg-meeting backface-hidden"
           />
         )}
       </div>

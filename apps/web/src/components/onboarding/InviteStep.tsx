@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authClient } from '../../auth-client.ts';
 import { useInstance } from '../../instance.ts';
-import { Logo } from '../../ui.tsx';
+import { Logo, PageTitle } from '../../ui.tsx';
 import { CopyLink } from './CopyLink.tsx';
 import { InviteForm } from './InviteForm.tsx';
 
@@ -38,6 +38,7 @@ export function InviteStep() {
       <Card className="w-full max-w-lg [--card-spacing:--spacing(6)]">
         <CardHeader>
           <CardTitle className="text-xl">
+            <PageTitle title={t('step.title')} />
             <h1>{t('step.title')}</h1>
           </CardTitle>
           <CardDescription className="text-fg-secondary">

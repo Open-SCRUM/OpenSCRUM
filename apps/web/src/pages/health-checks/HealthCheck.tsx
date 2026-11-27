@@ -28,7 +28,7 @@ import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-so
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, OrganisationContext } from '../../organisation.ts';
-import { Button, ConfirmButton, ErrorMessage, Form } from '../../ui.tsx';
+import { Button, ConfirmButton, ErrorMessage, Form, PageTitle } from '../../ui.tsx';
 import { ActionItemRow } from '../actions/ActionItemRow.tsx';
 import { NewItemFields } from '../actions/NewItemFields.tsx';
 import { RemoveButton, SendAll, SendControls } from '../actions/Sending.tsx';
@@ -317,6 +317,7 @@ export function HealthCheck({
   if (state === null) {
     return (
       <div className="mx-auto max-w-md space-y-4 py-16 text-center">
+        <PageTitle title={t('notAvailable.title')} />
         <h1 className="text-2xl font-semibold tracking-tight">{t('notAvailable.title')}</h1>
         {inGuestPage ? (
           <p className="text-muted-foreground">{t('guests.gone', { ns: 'meeting' })}</p>

@@ -53,3 +53,56 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+
+  # The accessibility suite (pnpm test:a11y): axe, for serious and critical
+  # violations of WCAG 2.2 A and AA, and keyboard, reflow and motion checks,
+  # on every page and meeting in both themes, on a desktop and a phone. It runs
+  # the built app on the real server against a throwaway database it seeds
+  # itself (see e2e/global-setup.ts). Kept apart from the job above so that
+  # the workspace's own checks stay quick. See docs/features/accessibility.md.
+  accessibility:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: openscrum
+          POSTGRES_PASSWORD: openscrum
+          POSTGRES_DB: openscrum
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U openscrum"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # The suite makes its own database next to this one, and drops it after.
+      DATABASE_URL: postgres://openscrum:openscrum@localhost:5432/openscrum
+      A11Y_PORT: 4310
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:a11y
+
+      # The report, with a trace of anything that failed, to look at afterwards.
+      - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() }}
+        with:
+          name: accessibility-report
+          path: e2e/results/
+          retention-days: 14

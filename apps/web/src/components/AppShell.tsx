@@ -44,6 +44,7 @@ import {
   type MeetingType,
 } from './meeting-types.ts';
 import { MeetingTile } from './MeetingTile.tsx';
+import { SkipLink } from './SkipLink.tsx';
 
 // The meetings, each with the key of its name in the `shell` messages. The
 // organisation's own pages (Team, Settings) are in the organisation menu
@@ -256,19 +257,14 @@ function UserMenu({ name, email }: { name: string; email: string }) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         {/* Only the initials show, to leave the bar to the navigation; the
-            name is in the menu, and is what a screen reader announces. */}
-        <Button
-          variant="ghost"
-          className="-mr-1 shrink-0 px-1"
-          aria-label={t('userMenu.button', { name })}
-          title={name}
-        >
-          <span
-            aria-hidden
-            className="grid size-6 place-items-center rounded-full bg-hairline text-xs font-semibold text-fg"
-          >
+            name is in the menu. The button is named by what it shows, the
+            initials, followed by who it is for, so that speech control finds
+            it by the letters on it and a screen reader still says whose it is. */}
+        <Button variant="ghost" className="-mr-1 shrink-0 px-1" title={name}>
+          <span className="grid size-6 place-items-center rounded-full bg-hairline text-xs font-semibold text-fg">
             {initials(name)}
           </span>
+          <span className="sr-only">{t('userMenu.button', { name })}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -406,6 +402,7 @@ export function AppShell() {
       }}
     >
       <div className="group/shell min-h-svh">
+        <SkipLink />
         {meeting ? (
           <header
             data-meeting={meeting}
@@ -449,10 +446,12 @@ export function AppShell() {
         )}
         {/* Pages set their own vertical rhythm (see PageHeader and Sections). */}
         <main
+          id="main"
+          tabIndex={-1}
           className={
             meeting
-              ? 'mx-auto max-w-6xl px-4 pt-6 pb-20 group-has-data-[layout=wide]/shell:max-w-none'
-              : 'mx-auto max-w-6xl px-4 pt-8 pb-20 sm:pt-10'
+              ? 'mx-auto max-w-6xl px-4 pt-6 pb-20 outline-none group-has-data-[layout=wide]/shell:max-w-none'
+              : 'mx-auto max-w-6xl px-4 pt-8 pb-20 outline-none sm:pt-10'
           }
         >
           <MeetingBarSlot value={meetingBarSlot}>

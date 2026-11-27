@@ -7,7 +7,7 @@ import { cn } from "cn"
 // never dimmed.
 // 16px text on phones stops the browser zooming in when the field is focused.
 const fieldClasses =
-  "w-full min-w-0 rounded-md border border-hairline bg-field px-2.5 text-base text-fg transition-colors duration-100 placeholder:text-fg-muted focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-raised disabled:text-fg-muted aria-invalid:border-danger-text aria-invalid:outline-danger-text md:text-sm"
+  "w-full min-w-0 rounded-md border border-field-edge bg-field px-2.5 text-base text-fg transition-colors duration-100 placeholder:text-fg-muted focus-visible:border-ring focus-visible:outline-1 focus-visible:outline-offset-0 focus-visible:outline-ring disabled:pointer-events-none disabled:cursor-not-allowed disabled:border-hairline disabled:bg-raised disabled:text-fg-muted aria-invalid:border-danger-text aria-invalid:outline-danger-text md:text-sm"
 
 function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   return (
