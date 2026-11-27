@@ -2,21 +2,21 @@
 
 All notable changes to OpenSCRUM. Versions follow [semantic versioning](https://semver.org/). Until 1.0, a minor version (0.2, 0.3, …) may need you to change something when you upgrade, and says what under **Upgrading**; a patch version (0.1.1) never does.
 
-Each release is published as the container images `ghcr.io/open-scrum/openscrum:<version>`, `:<major>.<minor>` and `:latest`. See [Upgrading](docs/self-hosting/upgrading-and-backups.md#upgrading) for how to move to a new one.
+Each release is published as the container images `ghcr.io/open-scrum/openscrum:<version>`, `:<major>.<minor>` and `:latest`. See [Upgrading](https://docs.open-scrum.com/self-hosting/upgrading-and-backups#upgrading) for how to move to a new one.
 
-## Unreleased
+## 0.2.0 (27 November 2026)
 
 ### Added
 
 - **Guests in more meetings:** guests join retrospectives, refinement meetings and health checks by link, as in planning poker, with an optional expiry. Retro authors and health-check votes stay anonymous.
 - **Observers in planning poker:** anyone, guests included, can watch without being counted as not having voted.
 - **A team action list:** every open item from a team's retrospectives, health checks and stand-ups, with owners, due dates, a status and optional reminder emails, shown in every meeting until it's done or dropped. Health-check items can be sent to a tracker.
-- **Slack and Microsoft Teams messages** per team: a meeting started, an async meeting about to close, and a meeting ended with a summary. See [Slack and Microsoft Teams](docs/features/chat-notifications.md).
+- **Slack and Microsoft Teams messages** per team: a meeting started, an async meeting about to close, and a meeting ended with a summary. See [Slack and Microsoft Teams](https://docs.open-scrum.com/features/chat-notifications).
 - **Retrospective templates:** 21 in all, with a picker that shows each one, and an optional icebreaker.
 - **Recurring retrospectives and health checks**, with an `.ics` invite and Google Calendar and Outlook links.
-- **GitHub Issues and Azure DevOps Services as trackers**, everywhere Jira and Linear work. Team tracker defaults now cover every tracker. See [Issue trackers](docs/features/issue-trackers.md).
-- **PDF exports** of every meeting summary, and **publishing summaries to Confluence Cloud**. See [Exports](docs/features/exports.md).
-- **Accessibility:** an audit against WCAG 2.2 AA fixed 15 failures, and an automated check now runs on every change. See [Accessibility](docs/features/accessibility.md).
+- **GitHub Issues and Azure DevOps Services as trackers**, everywhere Jira and Linear work. Team tracker defaults now cover every tracker. See [Issue trackers](https://docs.open-scrum.com/features/issue-trackers).
+- **PDF exports** of every meeting summary, and **publishing summaries to Confluence Cloud**. See [Exports](https://docs.open-scrum.com/features/exports).
+- **Accessibility:** an audit against WCAG 2.2 AA fixed 15 failures, and an automated check now runs on every change. See [Accessibility](https://docs.open-scrum.com/features/accessibility).
   - The fixes include: single-key shortcuts can be turned off, every page has its own title, a "Skip to content" link, visible focus everywhere, and higher-contrast field edges.
 
 ### Changed
@@ -31,7 +31,7 @@ Each release is published as the container images `ghcr.io/open-scrum/openscrum:
   - "Connect with Azure DevOps" needs a Microsoft Entra app registration. A personal access token works without one.
   - Confluence needs Jira connected again, to grant its scopes.
 
-  See [Issue trackers](docs/features/issue-trackers.md).
+  See [Issue trackers](https://docs.open-scrum.com/features/issue-trackers).
 - **Run `update-services.sh` as the install folder's owner,** for example `sudo -u deploy sh update-services.sh`.
 
 ## 0.1.0 (26 November 2026)
@@ -74,7 +74,7 @@ The first release.
   - daily caps on invitations and on new organisations
   - quotas per organisation on meetings and stories
 
-  See [Limits](docs/self-hosting/limits.md).
+  See [Limits](https://docs.open-scrum.com/self-hosting/limits).
 - **Live meetings:**
   - messages are capped at 4 KB
   - connections are capped per person and per address

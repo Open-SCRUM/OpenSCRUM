@@ -14,6 +14,7 @@ export default defineConfig({
     nav: [
       { text: 'Features', link: '/features/' },
       { text: 'Self-hosting', link: '/self-hosting/installation' },
+      { text: 'Changelog', link: '/changelog' },
     ],
     sidebar: [
       {
@@ -48,6 +49,7 @@ export default defineConfig({
           { text: 'Configuration', link: '/self-hosting/configuration' },
           { text: 'Limits', link: '/self-hosting/limits' },
           { text: 'Upgrading and backups', link: '/self-hosting/upgrading-and-backups' },
+          { text: 'Changelog', link: '/changelog' },
           { text: 'Running more than one instance', link: '/self-hosting/scaling' },
           { text: 'The operator dashboard', link: '/self-hosting/operator-dashboard' },
         ],
