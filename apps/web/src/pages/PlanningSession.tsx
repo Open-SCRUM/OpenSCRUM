@@ -1473,7 +1473,8 @@ export function PlanningSession({
           <section
             aria-labelledby="current-story"
             className={cn(
-              'min-w-0 scroll-mt-16',
+              // 4rem from the top, of which the page's scroll-padding-top gives 4.5rem.
+              'min-w-0 -scroll-mt-2',
               presenting
                 ? 'flex min-h-[calc(100svh-9.5rem-1px)] flex-col justify-center'
                 : 'lg:flex lg:min-h-[calc(100svh-9.5rem-1px)] lg:flex-col',

@@ -246,7 +246,8 @@ export function StandupPersonCard({
       ref={ref}
       aria-current={speaking ? 'true' : undefined}
       className={cn(
-        'scroll-mt-20 rounded-lg border bg-card p-4 transition-colors',
+        // 5rem from the top, of which the page's scroll-padding-top gives 4.5rem.
+        'scroll-mt-2 rounded-lg border bg-card p-4 transition-colors',
         speaking && 'border-meeting bg-meeting-soft ring-1 ring-meeting',
       )}
     >

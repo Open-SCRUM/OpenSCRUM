@@ -318,6 +318,52 @@ test.describe('keyboard only', () => {
   });
 });
 
+test.describe('jumping to a section', () => {
+  test.skip(({ isMobile }) => isMobile, 'Checked on a desktop, wide and narrower.');
+
+  // The page keeps room for the sticky header when it scrolls (scroll-padding-top,
+  // for focus); a section jumped to must still land clear of the header and of
+  // the jump menu, and stay the one marked as being read.
+  for (const width of [1280, 1024]) {
+    test(`organisation settings, ${width}px wide: the section stays marked and clear of the header`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, '/settings');
+      const wide = width >= 1280;
+      const ids = await page.locator('[data-settings-section][id]').evaluateAll((sections) =>
+        sections.filter((section) => section.querySelector('h2')).map((section) => section.id),
+      );
+      expect(ids.length).toBeGreaterThan(3);
+      const target = ids[2]!;
+      if (wide) {
+        await page.getByRole('navigation', { name: /./ }).locator(`a[href="#${target}"]`).focus();
+        await page.keyboard.press('Enter');
+      } else {
+        await page.locator('select').first().selectOption(target);
+      }
+      // Past the moment a jump stays marked whatever the page says, then any scroll.
+      await page.waitForTimeout(1_300);
+      await page.evaluate(() => window.dispatchEvent(new Event('scroll')));
+      await page.waitForTimeout(100);
+      const marked = wide
+        ? await page.locator('a[aria-current="true"]').getAttribute('href')
+        : `#${await page.locator('select').first().inputValue()}`;
+      expect(marked).toBe(`#${target}`);
+      // Below everything pinned above it: the header, and the jump menu on a narrower screen.
+      const { top, clear } = await page.evaluate((id) => {
+        const heading = document.getElementById(id)!.querySelector('h2')!.getBoundingClientRect();
+        const pinned = [...document.querySelectorAll<HTMLElement>('header, .sticky')]
+          .filter((element) => getComputedStyle(element).position === 'sticky')
+          .map((element) => element.getBoundingClientRect())
+          .filter((box) => box.height > 0 && box.left < heading.right && box.right > heading.left);
+        return { top: heading.top, clear: Math.max(0, ...pinned.map((box) => box.bottom)) };
+      }, target);
+      expect(top).toBeGreaterThanOrEqual(clear);
+    });
+  }
+});
+
 test.describe('reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 

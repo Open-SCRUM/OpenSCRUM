@@ -15,7 +15,9 @@ export default defineConfig<{ theme: Theme }>({
   workers: 1,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  // No retries: the meeting journeys move their seeded meetings on (votes are
+  // revealed, steps taken), so a second try would start from the wrong state.
+  retries: 0,
   // The meeting tests walk through a whole meeting, checking it at each step.
   timeout: 120_000,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never', outputFolder: './results/report' }]] : 'list',
