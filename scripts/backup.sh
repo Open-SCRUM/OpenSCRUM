@@ -65,6 +65,12 @@ case $LABEL in
   *[!A-Za-z0-9._-]* | -*) fail "--label may only hold letters, digits, '.', '_' and '-', and not start with '-'." ;;
 esac
 
+# Run as whoever owns the install folder, as the nightly cron job does. Dumps
+# made by another user, such as root, can't be read by the owner's next run,
+# so its off-site copy would fail from then on.
+OWNER=$(ls -ld . | awk '{print $3}')
+[ "$(id -un)" = "$OWNER" ] || fail "Run this as $OWNER, who owns this folder, not as $(id -un): for example sudo -u $OWNER sh backup.sh"
+
 # The value of NAME in .env: the last NAME=value line, without quotes.
 dotenv() {
   [ -f .env ] || return 0

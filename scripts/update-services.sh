@@ -68,6 +68,10 @@ done
 
 [ -f docker-compose.yml ] || fail "Run this from the install folder, the one that holds docker-compose.yml."
 [ -f backup.sh ] || fail "backup.sh is not in this folder. Copy scripts/backup.sh here, next to this script."
+# The backup it makes must be readable by the folder's owner, who runs the
+# nightly backup and its off-site copy.
+owner=$(ls -ld . | awk '{print $3}')
+[ "$(id -un)" = "$owner" ] || fail "Run this as $owner, who owns this folder, not as $(id -un): for example sudo -u $owner sh update-services.sh"
 
 all=$(docker compose config --services) || fail "docker compose cannot read the Compose files."
 others=

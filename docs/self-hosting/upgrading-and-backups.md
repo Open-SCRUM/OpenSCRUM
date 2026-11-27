@@ -40,6 +40,8 @@ Restarting PostgreSQL cuts every connection to it for a few seconds. People in a
 sh update-services.sh
 ```
 
+Run it as the user who owns the install folder and runs the nightly backup, not as root (`sudo -u deploy sh update-services.sh` if that user is `deploy`). It takes a backup first, and a dump made by another user can't be read by the next nightly backup, whose off-site copy would then fail. Both scripts refuse to run as anyone else.
+
 It asks before it restarts anything (add `--yes` to skip the question), then:
 
 1. shows the image each service runs,
