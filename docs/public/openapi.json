@@ -1409,6 +1409,9 @@
                   },
                   "icebreaker": {
                     "type": "boolean"
+                  },
+                  "isPrivate": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

@@ -33,9 +33,11 @@ test('without them, the instance answers as before, with none of them', async (t
 
   assert.deepEqual(Object.keys(await instance(hosted)).sort(), [
     'organisationCreationOpen',
+    'passwordSignInEnabled',
     'sendsEmail',
     'signInProviders',
     'signUpOpen',
     'sourceUrl',
+    'ssoProviders',
   ]);
 });
