@@ -9,14 +9,18 @@ Signing in starts with your email address. Enter it and choose **Continue**:
 - If your organisation has [connected its Microsoft Entra ID or Google Workspace](#signing-in-through-your-organisation) and your address is at one of its domains, you go straight to Microsoft or Google to sign in.
 - Otherwise you enter your password.
 
-If the installation has [set it up](/self-hosting/configuration#sign-in-providers), you can also sign in with a Microsoft work or school account or a Google account of your own.
+If the installation has [set it up](/self-hosting/configuration#sign-in-providers), you can also sign in with a Microsoft work or school account, a Google account, or your organisation's OpenID Connect (OIDC) single sign-on provider. If an administrator has [disabled email and password sign-in](/self-hosting/configuration#disable-password-sign-in), the sign-in page shows only the configured SSO options.
 
-### Signing in with Microsoft or Google
+### Signing in with Microsoft, Google or OpenID Connect (OIDC)
 
-Choose **Continue with Microsoft** or **Continue with Google** on the sign-in page and sign in there. You come back to OpenSCRUM signed in.
+Choose **Continue with Microsoft**, **Continue with Google**, or your installation's **Continue with …** OIDC button on the sign-in page and sign in there. You come back to OpenSCRUM signed in.
 
-- **If you already have an account** with the same email address, signing in with Microsoft or Google signs you in to it, and your password keeps working too. This only happens when both OpenSCRUM and the provider have verified the address, so if the installation does not [send email](/self-hosting/configuration#email), sign in with your password instead.
-- **If you do not have an account yet**, choose **Continue with Microsoft** or **Continue with Google** on the **Create an account** page instead. The same rules apply as for creating an account with a password: on a self-hosted installation, only the first person can do this, and everyone else needs an [invitation](#inviting-people). Invited people create their account with a password, unless their address is at a domain their organisation has [connected](#signing-in-through-your-organisation).
+- **Microsoft and Google:**
+  - **If you already have an account** with the same email address, signing in with Microsoft or Google signs you in to it, and your password keeps working too. This only happens when both OpenSCRUM and the provider have verified the address (or on a self-hosted install without email once the provider verifies it).
+  - **If you do not have an account yet**, choose **Continue with Microsoft** or **Continue with Google** on the **Create an account** page instead. The same rules apply as for creating an account with a password: on a self-hosted installation, only the first person can do this, and everyone else needs an [invitation](#inviting-people). Invited people create their account with a password, unless their address is at a domain their organisation has [connected](#signing-in-through-your-organisation) or email and password sign-in is disabled.
+- **OpenID Connect (OIDC):**
+  - When your identity provider (such as Keycloak, Authentik or Okta) confirms your email address (`email_verified: true`) and your domain is allowed, OpenSCRUM automatically links to an existing account with that address or creates one for you.
+  - Joining an organisation on a self-hosted installation still requires an [invitation](#inviting-people).
 
 ### Confirming your email address
 
@@ -150,7 +154,16 @@ Owners and admins can turn guest links off for the whole organisation under **Se
 
 Larger organisations often run several SCRUM teams. Teams group an organisation's planning sessions, refinement meetings and retrospectives, so each team can find its own. An organisation that does not use teams sees nothing of this, and nothing changes for it.
 
-Teams do not restrict access: every member of the organisation can still see and join every meeting, whichever team it belongs to. [Guests](#guests) still join a single meeting by its link.
+Teams group meetings rather than locking them down by default: every member of the organisation can see and join every meeting unless a team makes its retrospectives or health checks **private to team members**. [Guests](#guests) still join a single meeting by its link.
+
+### Private team meetings {#private-meetings}
+
+For retrospectives and team health checks, a team can restrict a meeting so that only members of that team (and any guests invited by its guest link) can see or join it.
+
+- **Per-team defaults:** owners, admins and the team's admins can enable **Make new retrospectives private to this team** or **Make new health checks private to this team** under **Team settings → Meeting privacy**.
+- **Per meeting:** a team member starting a retrospective or health check for their team can tick or untick **Private to team members**. Once started, the creator, host, team admin, or an owner or admin who is in the team can switch privacy on or off from the meeting's **⋯** menu.
+- **What stays private:** non-members — including organisation owners and admins who are not members of that team — do not see private meetings on **Home**, in meeting lists, in health-check history, in summaries or exports, on the team action list, in recurring series, or through the REST API and MCP server. Private meetings also do not emit organisation-wide webhook or Slack/Teams channel notifications.
+- **Organisation-wide meetings:** a meeting with no team cannot be private; moving a private meeting to **Whole organisation** (or deleting its team) makes it visible to the organisation.
 
 ### Creating and managing teams
 
@@ -175,8 +188,10 @@ Every default is the organisation's, such as the [planning poker cards and retro
 Each setting is either **Use the organisation's default** or a value chosen for the team:
 
 - **Planning poker cards:** the cards the team's new planning sessions start with.
+- **Reference stories:** up to 3 benchmark stories per card value shown in a collapsible panel during the team's planning poker sessions. A team without its own inherits the organisation's.
 - **Retrospective board:** the board the team's new retrospectives start with.
 - **Votes per person:** how many votes each person has in the team's new retrospectives (the organisation's is 3).
+- **Meeting privacy:** whether the team's new retrospectives and health checks start private to team members by default.
 - **Issue trackers:** the Linear team or Jira project the team imports stories from and sends retrospective action items to. This is shown for the trackers the organisation has connected. See [issue trackers](./issue-trackers#team-defaults).
 
 A setting left on the organisation's default follows it: when an owner or admin changes the organisation's cards, those teams get the new cards too. Choose **Use the organisation's default** again to take a team's own value back.

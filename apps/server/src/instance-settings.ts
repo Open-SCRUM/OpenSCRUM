@@ -19,6 +19,16 @@ import { instanceSettings, members } from './db/schema.ts';
 import { describeEmailFailure, sendTestEmail } from './email.ts';
 import { fail } from './http.ts';
 import { broadcast, onBroadcast } from './realtime/index.ts';
+import {
+  DEFAULT_OIDC_DISPLAY_NAME,
+  normalizeDiscoveryUrl,
+  OIDC_PROVIDER_ID,
+  oidcRedirectUri,
+  parseAllowedDomains,
+  parseOidcScopes,
+  validateOidcIssuerUrl,
+  type OidcProviderConfig,
+} from './sign-in/oidc.ts';
 import { trackerRedirectUri } from './trackers/oauth.ts';
 
 // What an instance administrator can set in the app, on top of the server's
@@ -38,6 +48,13 @@ const LABELS: Record<InstanceSettingKey, string> = {
   MICROSOFT_CLIENT_SECRET: 'The Microsoft client secret',
   GOOGLE_CLIENT_ID: 'The Google client ID',
   GOOGLE_CLIENT_SECRET: 'The Google client secret',
+  OIDC_ISSUER_URL: 'The OIDC issuer URL',
+  OIDC_CLIENT_ID: 'The OIDC client ID',
+  OIDC_CLIENT_SECRET: 'The OIDC client secret',
+  OIDC_DISPLAY_NAME: 'The OIDC display name',
+  OIDC_SCOPES: 'The OIDC scopes',
+  OIDC_ALLOWED_DOMAINS: 'The OIDC allowed domains',
+  DISABLE_PASSWORD_SIGN_IN: 'Disabling email and password sign-in',
   LINEAR_CLIENT_ID: 'The Linear client ID',
   LINEAR_CLIENT_SECRET: 'The Linear client secret',
   JIRA_CLIENT_ID: 'The Jira client ID',
@@ -136,6 +153,31 @@ export const signInProviderApps = (): Partial<
   google: appFor('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'),
 });
 
+/** The generic OpenID Connect (OIDC) provider configured for this instance, or undefined if none is set. */
+export function oidcProviderConfig(): OidcProviderConfig | undefined {
+  const issuerUrl = instanceSetting('OIDC_ISSUER_URL');
+  const clientId = instanceSetting('OIDC_CLIENT_ID');
+  const clientSecret = instanceSetting('OIDC_CLIENT_SECRET');
+  if (!issuerUrl || !clientId || !clientSecret) return undefined;
+  if (validateOidcIssuerUrl(issuerUrl)) return undefined;
+  const { domains, invalid } = parseAllowedDomains(instanceSetting('OIDC_ALLOWED_DOMAINS'));
+  if (invalid.length > 0) return undefined;
+  return {
+    id: OIDC_PROVIDER_ID,
+    protocol: 'oidc',
+    name: instanceSetting('OIDC_DISPLAY_NAME') || DEFAULT_OIDC_DISPLAY_NAME,
+    issuerUrl,
+    discoveryUrl: normalizeDiscoveryUrl(issuerUrl),
+    clientId,
+    clientSecret,
+    scopes: parseOidcScopes(instanceSetting('OIDC_SCOPES')),
+    allowedDomains: domains,
+  };
+}
+
+/** Whether email and password sign-in is configured to be disabled on this instance. */
+export const passwordSignInDisabled = (): boolean => instanceSetting('DISABLE_PASSWORD_SIGN_IN') === 'true';
+
 /** The GitHub App the instance has, or undefined until every part of it is set. */
 export function githubAppSettings() {
   const [appId, slug, privateKey, clientId, clientSecret] = GITHUB_APP_KEYS.map(instanceSetting);
@@ -223,6 +265,39 @@ function problemsWith(value: (key: InstanceSettingKey) => string | undefined): s
   if (privateKey && !readableKey(privateKey)) {
     problems.push("The GitHub App's private key must be the whole of the .pem file GitHub gave you.");
   }
+  const oidcCore = [value('OIDC_ISSUER_URL'), value('OIDC_CLIENT_ID'), value('OIDC_CLIENT_SECRET')].filter(Boolean).length;
+  const oidcExtras = [value('OIDC_DISPLAY_NAME'), value('OIDC_SCOPES'), value('OIDC_ALLOWED_DOMAINS')].some(Boolean);
+  if ((oidcCore > 0 && oidcCore < 3) || (oidcCore === 0 && oidcExtras)) {
+    problems.push(
+      'Enter the OIDC issuer URL, client ID and client secret together, or leave all OpenID Connect settings empty.',
+    );
+  }
+  const oidcIssuer = value('OIDC_ISSUER_URL');
+  if (oidcIssuer) {
+    const issuerProblem = validateOidcIssuerUrl(oidcIssuer);
+    if (issuerProblem) problems.push(issuerProblem);
+  }
+  const oidcDomains = value('OIDC_ALLOWED_DOMAINS');
+  if (oidcDomains) {
+    const { invalid } = parseAllowedDomains(oidcDomains);
+    if (invalid.length > 0) {
+      problems.push(`Allowed domains must be domain names separated by commas, not: ${invalid.join(', ')}.`);
+    }
+  }
+  const disablePassword = value('DISABLE_PASSWORD_SIGN_IN');
+  if (disablePassword && disablePassword !== 'true' && disablePassword !== 'false') {
+    problems.push('Disable email and password sign-in must be true or false.');
+  }
+  if (disablePassword === 'true') {
+    const hasMicrosoft = Boolean(value('MICROSOFT_CLIENT_ID') && value('MICROSOFT_CLIENT_SECRET'));
+    const hasGoogle = Boolean(value('GOOGLE_CLIENT_ID') && value('GOOGLE_CLIENT_SECRET'));
+    const hasOidc = oidcCore === 3;
+    if (!hasMicrosoft && !hasGoogle && !hasOidc) {
+      problems.push(
+        'Set up at least one sign-in provider (Microsoft, Google or OpenID Connect) before disabling email and password sign-in.',
+      );
+    }
+  }
   return problems;
 }
 
@@ -295,6 +370,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
     redirectUrls: {
       microsoft: signInUrls('microsoft'),
       google: signInUrls('google'),
+      oidc: [oidcRedirectUri(config.PUBLIC_URL)],
       linear: [trackerRedirectUri('linear')],
       jira: [trackerRedirectUri('jira')],
       github: [trackerRedirectUri('github')],

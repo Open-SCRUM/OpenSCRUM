@@ -11,6 +11,7 @@ export * from './health-check-schema.ts';
 export * from './instance-settings-schema.ts';
 export * from './job-run-schema.ts';
 export * from './planning-schema.ts';
+export * from './reference-story-schema.ts';
 export * from './realtime-schema.ts';
 export * from './recurring-schema.ts';
 export * from './refinement-schema.ts';

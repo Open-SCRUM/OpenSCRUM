@@ -1,4 +1,4 @@
-import type { SignInProvider } from '@openscrum/shared';
+import type { SignInProvider, SsoProvider } from '@openscrum/shared';
 import { useEffect, useState } from 'react';
 import { api } from './api.ts';
 
@@ -11,6 +11,10 @@ type Instance = {
   sendsEmail: boolean;
   /** The providers people can sign in with, besides a password. */
   signInProviders: SignInProvider[];
+  /** Custom single sign-on providers (OIDC, and SAML 2.0 in future) offered by this instance. */
+  ssoProviders: SsoProvider[];
+  /** Whether email and password sign-in is enabled on this instance. */
+  passwordSignInEnabled: boolean;
   /** The service's terms and privacy policy, set together. Absent on an install without them. */
   termsUrl?: string;
   privacyUrl?: string;

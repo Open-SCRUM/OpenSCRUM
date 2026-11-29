@@ -10,8 +10,9 @@ Like [planning poker](./planning-poker), everything updates live for everyone wh
 2. If you want a different number of votes for each person than the usual 3, change **Votes each**.
 3. Under **Board**, choose a [template](#boards-and-templates), or keep the one your organisation starts with. Each one says when to use it and shows its columns.
 4. To open with a question for everyone to answer, tick **Start with an icebreaker question** (see [Icebreakers](#icebreakers)).
-5. Choose **Start**.
-6. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
+5. If you are starting the retrospective for one of your [teams](./accounts-and-organisations#teams), tick **Private to team members** to keep it visible only to members of that team (pre-selected if the team's [settings](./accounts-and-organisations#team-settings) turn it on by default). You can also switch privacy on or off later from the **⋯** menu.
+6. Choose **Start**.
+7. Choose **Share** in the meeting bar and copy the retrospective's link for your team. Anyone in your organisation (or only members of the team, for a [private retrospective](./accounts-and-organisations#private-meetings)) can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a retrospective's page and edged in the retrospective's orange, works as in [planning poker](./planning-poker#meeting-bar): where you are and the retrospective's name, the [timer](#timer), who [hosts](#facilitator) it, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host moves into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 

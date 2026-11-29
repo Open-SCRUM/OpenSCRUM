@@ -275,6 +275,8 @@ export const createRetrospectiveSchema = z.object({
   columns: customRetroColumnsSchema.optional(),
   /** Whether it opens with an icebreaker question, picked at random. */
   icebreaker: z.boolean().optional(),
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: z.boolean().optional(),
 });
 
 // ── Icebreakers ─────────────────────────────────────────────────────────────
@@ -373,6 +375,8 @@ export type RetrospectiveSummary = {
   createdAt: string;
   /** Set on archived retrospectives only. */
   archivedAt: string | null;
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: boolean;
 };
 
 export type RetroAction = {
@@ -439,6 +443,10 @@ export type RetrospectiveState = {
   icebreaker: number | null;
   /** The recurring series this retrospective belongs to or was scheduled from; null for a guest. */
   seriesId: string | null;
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: boolean;
+  /** Whether the viewer may turn team-only privacy on or off. */
+  canChangePrivacy: boolean;
 };
 
 // ── Recurring meetings ──────────────────────────────────────────────────────

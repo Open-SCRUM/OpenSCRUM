@@ -11,7 +11,7 @@ import {
   teamSchema,
   type TeamsInfo,
 } from "@openscrum/shared";
-import { and, asc, desc, eq, inArray, isNotNull, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL } from "drizzle-orm";
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
@@ -96,6 +96,117 @@ export function teamFilter(
   return isUuid(value)
     ? eq(column, value)
     : fail(400, "That team does not exist.");
+}
+
+/** Whether `userId` is currently a member of `teamId` in `organizationId`. */
+export async function isTeamMember(
+  organizationId: string,
+  teamId: string,
+  userId: string,
+): Promise<boolean> {
+  if (!isUuid(teamId) || !isUuid(userId)) return false;
+  const [row] = await db
+    .select({ userId: teamMembers.userId })
+    .from(teamMembers)
+    .where(
+      and(
+        eq(teamMembers.organizationId, organizationId),
+        eq(teamMembers.teamId, teamId),
+        eq(teamMembers.userId, userId),
+      ),
+    );
+  return row !== undefined;
+}
+
+/** Whether `userId` is a team admin of `teamId` in `organizationId`. */
+export async function isTeamAdmin(
+  organizationId: string,
+  teamId: string,
+  userId: string,
+): Promise<boolean> {
+  if (!isUuid(teamId) || !isUuid(userId)) return false;
+  const [row] = await db
+    .select({ role: teamMembers.role })
+    .from(teamMembers)
+    .where(
+      and(
+        eq(teamMembers.organizationId, organizationId),
+        eq(teamMembers.teamId, teamId),
+        eq(teamMembers.userId, userId),
+      ),
+    );
+  return row?.role === "admin";
+}
+
+/**
+ * Whether `userId` may access a meeting that may be private to its team.
+ * Non-private meetings and organisation-wide meetings (`teamId === null`)
+ * are visible to every member of the organisation. Private team meetings are
+ * restricted strictly to members of `meeting.teamId`.
+ */
+export async function canAccessPrivateMeeting(
+  organizationId: string,
+  meeting: { teamId: string | null; isPrivate: boolean },
+  userId: string,
+): Promise<boolean> {
+  if (!meeting.isPrivate || !meeting.teamId) return true;
+  return isTeamMember(organizationId, meeting.teamId, userId);
+}
+
+/**
+ * Whether `userId` may change a meeting's team-only privacy. Requires the
+ * meeting to belong to a team, the viewer to be a member of that team (so
+ * turning privacy on cannot lock them out), and the viewer to be the creator,
+ * host, team admin, or an organisation owner/admin.
+ */
+export async function canChangeMeetingPrivacy(
+  organizationId: string,
+  meeting: {
+    teamId: string | null;
+    createdBy: string | null;
+    facilitatorId: string | null;
+  },
+  userId: string,
+  orgRole: string,
+): Promise<boolean> {
+  if (!meeting.teamId) return false;
+  if (!(await isTeamMember(organizationId, meeting.teamId, userId))) return false;
+  if (
+    meeting.createdBy === userId ||
+    meeting.facilitatorId === userId ||
+    isAdmin(orgRole)
+  ) {
+    return true;
+  }
+  return isTeamAdmin(organizationId, meeting.teamId, userId);
+}
+
+/**
+ * SQL condition excluding private team meetings that `userId` is not a member of.
+ * Combine inside `.where(and(..., privateMeetingFilter(...)))`.
+ */
+export function privateMeetingFilter(
+  teamIdColumn: PgColumn,
+  isPrivateColumn: PgColumn,
+  organizationId: string,
+  userId: string,
+): SQL {
+  return or(
+    eq(isPrivateColumn, false),
+    isNull(teamIdColumn),
+    inArray(
+      teamIdColumn,
+      db
+        .select({ id: teamMembers.teamId })
+        .from(teamMembers)
+        .where(
+          and(
+            eq(teamMembers.userId, userId),
+            eq(teamMembers.organizationId, organizationId),
+          ),
+        ),
+    ),
+  )!;
 }
 
 /** Teams, their members, and who can change them. */
@@ -394,6 +505,8 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
         cards: own?.cards ?? null,
         retroTemplate: (own?.retroTemplate as TeamSettings["retroTemplate"]) ?? null,
         retroVotes: own?.retroVotes ?? null,
+        privateRetrospectives: own?.privateRetrospectives ?? false,
+        privateHealthChecks: own?.privateHealthChecks ?? false,
         ...chosen,
         organisation: {
           cards: defaults.cards,
@@ -417,8 +530,14 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
       if (!body.success || (body.data.cards && cardsProblem(body.data.cards))) {
         fail(400, "Those settings cannot be used.");
       }
-      const { cards, retroTemplate, retroVotes } = body.data;
-      const values: Partial<typeof teamSettings.$inferInsert> = { cards, retroTemplate, retroVotes };
+      const { cards, retroTemplate, retroVotes, privateRetrospectives, privateHealthChecks } = body.data;
+      const values: Partial<typeof teamSettings.$inferInsert> = {
+        cards,
+        retroTemplate,
+        retroVotes,
+        privateRetrospectives,
+        privateHealthChecks,
+      };
       for (const provider of TRACKERS) {
         const column = TRACKER_DEFAULT_COLUMNS[provider];
         const chosen = body.data[provider];

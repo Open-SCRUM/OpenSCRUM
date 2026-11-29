@@ -150,7 +150,9 @@ export async function retrospectiveProgress(retrospective: typeof retrospectives
   const people = await waitingFor(
     retrospective.organizationId,
     retrospective.teamId,
-    [...cards.keys(), ...retrospective.asyncFinishedBy].flatMap((id) => (id ? [id] : [])),
+    retrospective.isPrivate && retrospective.teamId
+      ? []
+      : [...cards.keys(), ...retrospective.asyncFinishedBy].flatMap((id) => (id ? [id] : [])),
   );
   return people.map<AsyncPerson>((person) => ({
     ...person,
@@ -386,7 +388,11 @@ export async function runAsyncMeetings(sendEmail: SendEmail | undefined) {
         ),
       ),
     retrospective: await db
-      .select({ id: retrospectives.id, organizationId: retrospectives.organizationId })
+      .select({
+        id: retrospectives.id,
+        organizationId: retrospectives.organizationId,
+        isPrivate: retrospectives.isPrivate,
+      })
       .from(retrospectives)
       .where(
         and(
@@ -397,10 +403,13 @@ export async function runAsyncMeetings(sendEmail: SendEmail | undefined) {
       ),
   };
   for (const kind of ['planning', 'retrospective'] as const) {
-    for (const { id, organizationId } of ended[kind]) {
+    for (const meeting of ended[kind]) {
+      const { id, organizationId } = meeting;
       const revealed = await (kind === 'planning' ? revealPlanning(id) : revealRetrospective(id));
       if (!revealed) continue;
-      await announceReveal(kind, organizationId, id);
+      if (!('isPrivate' in meeting && meeting.isPrivate)) {
+        await announceReveal(kind, organizationId, id);
+      }
       for (const listener of revealListeners) listener({ kind, organizationId, id });
     }
   }

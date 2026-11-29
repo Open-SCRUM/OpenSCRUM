@@ -15,11 +15,14 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { api, errorMessage } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections, Button } from '../../ui.tsx';
 import { CardsPicker } from '../CardsPicker.tsx';
+import { ReferenceStoriesManager } from '../planning/ReferenceStories.tsx';
 import { ChatChannel } from './ChatChannel.tsx';
 import { useTeams } from './useTeams.ts';
 
@@ -217,6 +220,8 @@ function SettingsForm({
   const [cards, setCards] = useState(loaded.cards);
   const [template, setTemplate] = useState(loaded.retroTemplate);
   const [votes, setVotes] = useState(loaded.retroVotes);
+  const [privateRetrospectives, setPrivateRetrospectives] = useState(loaded.privateRetrospectives);
+  const [privateHealthChecks, setPrivateHealthChecks] = useState(loaded.privateHealthChecks);
   // A tracker default that is gone starts on the organisation's.
   const [defaults, setDefaults] = useState(
     () =>
@@ -241,6 +246,8 @@ function SettingsForm({
         cards,
         retroTemplate: template,
         retroVotes: votes,
+        privateRetrospectives,
+        privateHealthChecks,
         ...defaults,
       }),
     );
@@ -317,6 +324,34 @@ function SettingsForm({
               onChange={(event) => setVotes(changed(Number(event.target.value) || fallback.retroVotes))}
             />
           </Choice>
+        </Section>
+
+        <Section
+          title={t('settings.privacy.title')}
+          description={t('settings.privacy.description')}
+        >
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="team-private-retros"
+                checked={privateRetrospectives}
+                onCheckedChange={(checked) => setPrivateRetrospectives(changed(checked === true))}
+              />
+              <Label htmlFor="team-private-retros" className="text-sm font-normal">
+                {t('settings.privacy.retrospectives')}
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="team-private-health-checks"
+                checked={privateHealthChecks}
+                onCheckedChange={(checked) => setPrivateHealthChecks(changed(checked === true))}
+              />
+              <Label htmlFor="team-private-health-checks" className="text-sm font-normal">
+                {t('settings.privacy.healthChecks')}
+              </Label>
+            </div>
+          </div>
         </Section>
 
         {connected.length > 0 && (
@@ -399,6 +434,7 @@ export function TeamSettings() {
         // Saved on its own, so it comes after the settings' Save button.
         <div className="mt-10 border-t pt-10">
           <Sections>
+            <ReferenceStoriesManager teamId={id} />
             <ChatChannel teamId={id} />
           </Sections>
         </div>

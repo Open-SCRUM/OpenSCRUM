@@ -58,6 +58,8 @@ describe('single organisation (self-hosted)', () => {
       organisationCreationOpen: true,
       sendsEmail: false,
       signInProviders: [],
+      ssoProviders: [],
+      passwordSignInEnabled: true,
       sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
 
@@ -71,6 +73,8 @@ describe('single organisation (self-hosted)', () => {
       organisationCreationOpen: false,
       sendsEmail: false,
       signInProviders: [],
+      ssoProviders: [],
+      passwordSignInEnabled: true,
       sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
   });
@@ -253,6 +257,8 @@ describe('multi-tenant (hosted)', () => {
       organisationCreationOpen: true,
       sendsEmail: false,
       signInProviders: [],
+      ssoProviders: [],
+      passwordSignInEnabled: true,
       sourceUrl: 'https://github.com/Open-SCRUM/OpenSCRUM',
     });
   });

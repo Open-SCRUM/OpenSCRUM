@@ -6,6 +6,8 @@ import {
   Copy,
   Ellipsis,
   LoaderCircle,
+  Lock,
+  LockOpen,
   Minimize2,
   Pencil,
   Presentation,
@@ -29,6 +31,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -121,11 +124,13 @@ function ShareDialog({
   open,
   onOpenChange,
   path,
+  isPrivate = false,
   children,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   path: string;
+  isPrivate?: boolean;
   children?: ReactNode;
 }) {
   const { t } = useTranslation('meeting');
@@ -137,7 +142,11 @@ function ShareDialog({
         <DialogHeader>
           <DialogTitle>{t('share.title')}</DialogTitle>
           <DialogDescription>
-            {organisation ? t('share.members', { organisation }) : t('share.membersAnonymous')}
+            {isPrivate
+              ? t('share.teamMembers')
+              : organisation
+                ? t('share.members', { organisation })
+                : t('share.membersAnonymous')}
           </DialogDescription>
         </DialogHeader>
         <CopyField value={`${location.origin}${path}`} label={t('share.memberLink')} />
@@ -270,6 +279,10 @@ export function MeetingHeader({
     archived: boolean;
     /** Whether the viewer may delete it. */
     canDelete: boolean;
+    /** Whether only members of its team can see and join it. */
+    isPrivate?: boolean;
+    /** Whether the viewer may turn team-only privacy on or off. */
+    canChangePrivacy?: boolean;
   };
   /** The meeting's API path, such as `/api/refinements/<id>`. */
   basePath: string;
@@ -324,8 +337,8 @@ export function MeetingHeader({
   );
 
   /** Sends a change to the server. The new state arrives over the WebSocket. */
-  const change = async (path: string) =>
-    setError(await errorMessage(api('POST', `${basePath}/${path}`)));
+  const change = async (path: string, body?: object) =>
+    setError(await errorMessage(api('POST', `${basePath}/${path}`, body)));
 
   const remove = async () => {
     const failure = await errorMessage(api('DELETE', basePath));
@@ -383,7 +396,15 @@ export function MeetingHeader({
         title={
           <>
             <PageTitle title={meeting.name} />
-            <h1 className="truncate text-sm font-semibold">{meeting.name}</h1>
+            <div className="flex min-w-0 items-center gap-2">
+              <h1 className="truncate text-sm font-semibold">{meeting.name}</h1>
+              {meeting.isPrivate && (
+                <Badge variant="secondary" className="shrink-0 gap-1">
+                  <Lock aria-hidden className="size-3" />
+                  {t('privacy.badge')}
+                </Badge>
+              )}
+            </div>
           </>
         }
         status={status}
@@ -439,6 +460,12 @@ export function MeetingHeader({
                       {t('title.renameItem')}
                     </DropdownMenuItem>
                   )}
+                  {!meeting.archived && meeting.canChangePrivacy && (
+                    <DropdownMenuItem onSelect={() => change('privacy', { isPrivate: !meeting.isPrivate })}>
+                      {meeting.isPrivate ? <LockOpen /> : <Lock />}
+                      {meeting.isPrivate ? t('privacy.makePublic') : t('privacy.makePrivate')}
+                    </DropdownMenuItem>
+                  )}
                   {menuItems}
                   {meeting.archived ? (
                     <DropdownMenuItem onSelect={() => change('restore')}>
@@ -479,7 +506,7 @@ export function MeetingHeader({
         />
       )}
       {share && (
-        <ShareDialog open={sharing} onOpenChange={setSharing} path={share.path}>
+        <ShareDialog open={sharing} onOpenChange={setSharing} path={share.path} isPrivate={meeting.isPrivate}>
           {share.extra}
         </ShareDialog>
       )}

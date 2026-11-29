@@ -26,6 +26,7 @@ import { operatorDashboardRoutes } from './operator-dashboard.ts';
 import { addOriginCheck } from './origin-check.ts';
 import { passwordResetLinkRoutes } from './password-reset-links.ts';
 import { planningRoutes } from './planning.ts';
+import { referenceStoryRoutes } from './reference-stories.ts';
 import { addRateLimits } from './rate-limits.ts';
 import { healthCheckRoutes } from './health-checks.ts';
 import { standupRoutes } from './standups.ts';
@@ -172,6 +173,10 @@ export async function buildApp(
     sendsEmail: auth.sendsEmail,
     // 'microsoft' and/or 'google', when the instance has an app for them.
     signInProviders: auth.signInProviders,
+    // Custom single sign-on providers (e.g. generic OIDC), leaving room for SAML 2.0.
+    ssoProviders: auth.ssoProviders,
+    // False when an administrator has disabled email/password sign-in in favour of SSO.
+    passwordSignInEnabled: auth.passwordSignInEnabled,
     // The hosted service's terms, privacy policy and support address. Left out
     // when not set, so an install without them answers as it always has.
     termsUrl: config.TERMS_URL,
@@ -197,6 +202,8 @@ export async function buildApp(
     pubsub: realtime.pubsub,
     presence: realtime.presence,
   });
+
+  await app.register(referenceStoryRoutes);
 
   await app.register(retrospectiveRoutes, {
     pubsub: realtime.pubsub,

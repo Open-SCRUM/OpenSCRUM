@@ -8,6 +8,7 @@ import {
   TRACKERS,
   trackerNames,
   type PlanningState,
+  type ReferenceStoriesInfo,
   type SendEstimatesResult,
   type StoryDetails as StoryDetailsData,
 } from '@openscrum/shared';
@@ -16,6 +17,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  BookMarked,
   Check,
   ChevronDown,
   Ellipsis,
@@ -52,6 +54,7 @@ import { api, errorMessage } from '../api.ts';
 import { ConfirmButton, ErrorMessage, InlineForm, PageTitle } from '../ui.tsx';
 import { ImportStories } from './ImportStories.tsx';
 import { Observers } from './planning/Observers.tsx';
+import { PinReferenceDialog, ReferenceStoriesPanel } from './planning/ReferenceStories.tsx';
 import { BackToMeeting, MeetingLoading } from './meeting/MeetingHeader.tsx';
 import { usePresenting } from './meeting/presenting.ts';
 import { useReveal, useSettled } from './meeting/reveal.ts';
@@ -849,6 +852,21 @@ export function PlanningSession({
     requestAnimationFrame(showCurrentStory);
   }, [shownStoryId]);
 
+  const [references, setReferences] = useState<ReferenceStoriesInfo>();
+  const [pinning, setPinning] = useState<{ id: string; title: string; estimate: string } | null>(null);
+  const [pinNotice, setPinNotice] = useState<string>();
+  const loadReferences = () => {
+    api<ReferenceStoriesInfo>('GET', `/api/planning/sessions/${id}/reference-stories`).then(
+      setReferences,
+      () => {},
+    );
+  };
+  useEffect(() => {
+    if (!state) return;
+    loadReferences();
+    // Re-fetch when the session updates (for example after someone pins a reference story).
+  }, [id, state]);
+
   if (state === undefined) return <MeetingLoading />;
 
   if (state === null) {
@@ -1284,7 +1302,8 @@ export function PlanningSession({
                   <span className="mt-2 text-xs text-fg-muted">{t('session.notVoted')}</span>
                 )
               )}
-              {facilitating && editingId !== story.id && (
+              {(facilitating || (!guest && !readOnly && Boolean(story.estimate) && Boolean(references?.canManage))) &&
+                editingId !== story.id && (
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>
                     <Button
@@ -1304,27 +1323,39 @@ export function PlanningSession({
                       focusingTitle.current = false;
                     }}
                   >
-                    {index > 0 && (
+                    {facilitating && index > 0 && (
                       <DropdownMenuItem onSelect={() => moveStory(story, { direction: 'up' })}>
                         <ArrowUp />
                         {t('session.moveUp')}
                       </DropdownMenuItem>
                     )}
-                    {index < state.stories.length - 1 && (
+                    {facilitating && index < state.stories.length - 1 && (
                       <DropdownMenuItem onSelect={() => moveStory(story, { direction: 'down' })}>
                         <ArrowDown />
                         {t('session.moveDown')}
                       </DropdownMenuItem>
                     )}
-                    <DropdownMenuItem
-                      onSelect={() => {
-                        focusingTitle.current = true;
-                        setEditingId(story.id);
-                      }}
-                    >
-                      <Pencil />
-                      {t('session.editTitle')}
-                    </DropdownMenuItem>
+                    {facilitating && (
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          focusingTitle.current = true;
+                          setEditingId(story.id);
+                        }}
+                      >
+                        <Pencil />
+                        {t('session.editTitle')}
+                      </DropdownMenuItem>
+                    )}
+                    {!guest && !readOnly && story.estimate && references?.canManage && (
+                      <DropdownMenuItem
+                        onSelect={() =>
+                          setPinning({ id: story.id, title: story.title, estimate: story.estimate! })
+                        }
+                      >
+                        <BookMarked />
+                        {t('references.pinAction')}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               )}
@@ -1486,6 +1517,12 @@ export function PlanningSession({
             <p role="status" className="sr-only">
               {announceVerdict && verdict ? spokenVerdict(verdict, t) : ''}
             </p>
+            {pinNotice && (
+              <Alert role="status" className="mb-4">
+                <AlertDescription>{pinNotice}</AlertDescription>
+              </Alert>
+            )}
+            {!presenting && <ReferenceStoriesPanel cards={cards} info={references} className="mb-4" />}
             {asyncOpen && viewed ? (
               <>
               <AsyncVoting
@@ -1684,6 +1721,18 @@ export function PlanningSession({
             {queue}
           </Sheet>
         )}
+        <PinReferenceDialog
+          open={pinning !== null}
+          onOpenChange={(open) => {
+            if (!open) setPinning(null);
+          }}
+          sessionId={id}
+          story={pinning}
+          onPinned={(card) => {
+            setPinNotice(t('references.pinned', { card }));
+            loadReferences();
+          }}
+        />
         </>
       )}
     </div>

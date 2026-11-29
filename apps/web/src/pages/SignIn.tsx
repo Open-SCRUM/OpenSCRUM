@@ -28,24 +28,36 @@ export function SignIn() {
   // else moves on to the password, once this is set.
   const [email, setEmail] = useState<string>();
   const providers = instance?.signInProviders ?? [];
+  const ssoProviders = instance?.ssoProviders ?? [];
+  const hasAnyProvider = providers.length > 0 || ssoProviders.length > 0;
+  const passwordSignInEnabled = instance?.passwordSignInEnabled ?? true;
 
   return (
     <AuthPage
       title={t('signIn.title')}
-      description={passwordReset ? t('signIn.descriptionAfterReset') : t('signIn.description')}
+      description={
+        !passwordSignInEnabled
+          ? t('signIn.ssoOnlyDescription')
+          : passwordReset
+            ? t('signIn.descriptionAfterReset')
+            : t('signIn.description')
+      }
     >
       {linkFailed && <ErrorMessage>{t('signIn.linkFailed')}</ErrorMessage>}
       {provider && (
         <ErrorMessage>
           {providerError(
             params.get('error'),
-            providerName(provider) ?? t('signIn.providerFallback'),
+            providerName(provider, ssoProviders) ?? t('signIn.providerFallback'),
             Boolean(instance?.signUpOpen),
+            passwordSignInEnabled,
             t,
           )}
         </ErrorMessage>
       )}
-      {email === undefined ? (
+      {!passwordSignInEnabled ? (
+        <SignInProviders providers={providers} ssoProviders={ssoProviders} redirect={redirect} />
+      ) : email === undefined ? (
         <>
           <Form
             submitLabel={t('continue', { ns: 'common' })}
@@ -67,10 +79,10 @@ export function SignIn() {
               required
             />
           </Form>
-          {providers.length > 0 && (
+          {hasAnyProvider && (
             <>
               <Divider>{t('or', { ns: 'common' })}</Divider>
-              <SignInProviders providers={providers} redirect={redirect} />
+              <SignInProviders providers={providers} ssoProviders={ssoProviders} redirect={redirect} />
             </>
           )}
         </>
@@ -120,7 +132,7 @@ export function SignIn() {
           />
         </Form>
       )}
-      {instance?.signUpOpen && (
+      {instance?.signUpOpen && passwordSignInEnabled && (
         <p className="text-sm text-muted-foreground">
           <Trans
             t={t}
@@ -133,11 +145,12 @@ export function SignIn() {
   );
 }
 
-/** Why signing in with Microsoft or Google brought someone back here. */
+/** Why signing in with a provider brought someone back here. */
 function providerError(
   code: string | null,
   provider: string,
   signUpOpen: boolean,
+  passwordSignInEnabled: boolean,
   t: ReturnType<typeof useTranslation<'auth'>>['t'],
 ) {
   switch (code) {
@@ -148,10 +161,16 @@ function providerError(
         ? t('signIn.providerErrors.signUpOpen', { provider })
         : t('signIn.providerErrors.signUpClosed', { provider });
     case 'account_not_linked':
-      return t('signIn.providerErrors.notLinked');
+      return passwordSignInEnabled
+        ? t('signIn.providerErrors.notLinked')
+        : t('signIn.providerErrors.notLinkedSsoOnly');
     case 'email_not_verified':
       return t('signIn.providerErrors.emailNotVerified');
+    case 'domain_not_allowed':
+      return t('signIn.providerErrors.domainNotAllowed', { provider });
     default:
-      return t('signIn.providerErrors.other', { provider });
+      return passwordSignInEnabled
+        ? t('signIn.providerErrors.other', { provider })
+        : t('signIn.providerErrors.otherSsoOnly', { provider });
   }
 }

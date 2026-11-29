@@ -264,6 +264,15 @@ The host can choose someone else who has the session open under **Hand hosting t
 
 If the host has left the call, an owner or an admin chooses **Take over as host**, or hands the role to someone else.
 
+## Reference stories {#reference-stories}
+
+Keep estimates calibrated over time by pinning 1 to 3 benchmark stories per card value (for example, what a "3" or an "8" looks like for your team).
+
+- **Viewing while estimating:** when a team (or organisation) has reference stories, a collapsible **Reference stories** panel appears at the top of the voting stage in both live and async sessions, and for guests too. It starts collapsed so it stays out of the way on phones and laptops, and is hidden in the presenter view.
+- **Pinning from a session:** once a story has an agreed estimate, owners, admins and the team's admins can choose **Pin as reference** from the story's **⋯** menu and add an optional note explaining why it is a good benchmark.
+- **Managing benchmarks:** add, edit or remove team reference stories under **Team settings → Reference stories**, or organisation-wide benchmarks under **Settings → Reference stories**. A team without its own reference stories inherits the organisation's.
+- **Snapshots:** each reference story stores a snapshot of the title, card value, notes and optional tracker link, so archiving or deleting old planning sessions (including via data retention) never removes or breaks it.
+
 ## Timer {#timer}
 
 Timebox the voting with a shared timer. Choose the timer button in the [meeting bar](#meeting-bar), then 1, 2, 3, 5 or 10 minutes, or type any whole number of minutes up to 60 and choose **Start**.

@@ -34,41 +34,52 @@ export function SignUp() {
     );
   }
 
+  const ssoProviders = instance.ssoProviders ?? [];
+  const hasAnyProvider = instance.signInProviders.length > 0 || ssoProviders.length > 0;
+  const passwordSignInEnabled = instance.passwordSignInEnabled ?? true;
+
   return (
     <AuthPage title={t('signUp.title')} description={t('signUp.description')}>
-      {instance.signInProviders.length > 0 && (
+      {hasAnyProvider && (
         <>
-          <SignInProviders providers={instance.signInProviders} signUp redirect={redirect} />
-          <Divider>{t('signUp.withPassword')}</Divider>
+          <SignInProviders
+            providers={instance.signInProviders}
+            ssoProviders={ssoProviders}
+            signUp
+            redirect={redirect}
+          />
+          {passwordSignInEnabled && <Divider>{t('signUp.withPassword')}</Divider>}
         </>
       )}
-      <Form
-        submitLabel={t('signUp.submit')}
-        action={async ({ name = '', email = '', password = '' }) => {
-          const { data, error } = await authClient.signUp.email({
-            name,
-            email,
-            password,
-            // The emails to this account are written in the language this page is in.
-            locale: currentLocale(),
-            callbackURL: `/sign-in${query}`,
-          });
-          if (error) return newPasswordError(error);
-          // Without a session, the address has to be confirmed first.
-          if (!data.token) await checkYourEmail(navigate, email, `/sign-in${query}`);
-        }}
-      >
-        <Field label={t('name', { ns: 'common' })} name="name" autoComplete="name" required />
-        <Field
-          label={t('email', { ns: 'common' })}
-          name="email"
-          type="email"
-          autoComplete="email"
-          required
-        />
-        <NewPasswordField label={t('password', { ns: 'common' })} />
-      </Form>
-      {/* Covers every way of creating an account on this page, Microsoft and Google included. */}
+      {passwordSignInEnabled && (
+        <Form
+          submitLabel={t('signUp.submit')}
+          action={async ({ name = '', email = '', password = '' }) => {
+            const { data, error } = await authClient.signUp.email({
+              name,
+              email,
+              password,
+              // The emails to this account are written in the language this page is in.
+              locale: currentLocale(),
+              callbackURL: `/sign-in${query}`,
+            });
+            if (error) return newPasswordError(error);
+            // Without a session, the address has to be confirmed first.
+            if (!data.token) await checkYourEmail(navigate, email, `/sign-in${query}`);
+          }}
+        >
+          <Field label={t('name', { ns: 'common' })} name="name" autoComplete="name" required />
+          <Field
+            label={t('email', { ns: 'common' })}
+            name="email"
+            type="email"
+            autoComplete="email"
+            required
+          />
+          <NewPasswordField label={t('password', { ns: 'common' })} />
+        </Form>
+      )}
+      {/* Covers every way of creating an account on this page, Microsoft, Google and SSO included. */}
       <AgreeToTerms />
       {signInLink}
     </AuthPage>

@@ -20,6 +20,10 @@ export const teamSettingsSchema = z.object({
   /** The built-in template new retrospectives of the team start with. */
   retroTemplate: z.enum(templateIds).nullable(),
   retroVotes: z.number().int().min(1).max(MAX_RETRO_VOTES).nullable(),
+  /** Whether new retrospectives for the team start private to team members by default. */
+  privateRetrospectives: z.boolean().default(false),
+  /** Whether new health checks for the team start private to team members by default. */
+  privateHealthChecks: z.boolean().default(false),
   /**
    * Where, in the organisation's connection, the team imports from and sends
    * action items to: a Linear team, a Jira project, a GitHub repository, or an

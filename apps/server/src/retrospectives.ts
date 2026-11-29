@@ -12,6 +12,7 @@ import {
   guestLinkSchema,
   keyCustomColumns,
   markRetroActionSchema,
+  meetingPrivacySchema,
   meetingTeamSchema,
   moveRetroCardSchema,
   pickIcebreaker,
@@ -79,7 +80,14 @@ import { checkMeetingQuota } from './quotas.ts';
 import { columnName, english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { meetingDefaults } from './team-settings.ts';
-import { chosenTeam, teamFilter } from './teams.ts';
+import {
+  canAccessPrivateMeeting,
+  canChangeMeetingPrivacy,
+  chosenTeam,
+  isTeamMember,
+  privateMeetingFilter,
+  teamFilter,
+} from './teams.ts';
 import { actionItemPayload, emit, meetingPayload } from './webhooks.ts';
 import {
   members,
@@ -126,6 +134,8 @@ export type NewRetrospective = {
   votesPerPerson: number;
   columns: RetroColumn[];
   teamId: string | null;
+  /** Whether only members of `teamId` (and invited guests) can see and join it. */
+  isPrivate?: boolean;
   /** Who started it, and facilitates it; null when nobody did, as for a scheduled one whose scheduler has gone. */
   createdBy: string | null;
   facilitated?: boolean;
@@ -359,7 +369,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
     });
     app.addHook('onClose', async () => stopListening());
 
-    /** The retrospective and the user's role, if it is in this organisation and the user is still a member of it. */
+    /** The retrospective and the user's role, if it is in this organisation and the user may see it. */
     async function findRetrospective(organizationId: string, id: string, userId: string) {
       if (!isUuid(id)) return undefined;
       const [row] = await db
@@ -373,6 +383,8 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           ),
         )
         .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)));
+      if (!row) return undefined;
+      if (!(await canAccessPrivateMeeting(organizationId, row.retrospective, userId))) return undefined;
       return row;
     }
 
@@ -431,7 +443,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
      * and the same team (for an organisation-wide one, the previous
      * organisation-wide one).
      */
-    async function previousOf(retrospective: Retrospective) {
+    async function previousOf(retrospective: Retrospective, userId: string) {
       const [previous] = await db
         .select()
         .from(retrospectives)
@@ -441,6 +453,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
             retrospective.teamId
               ? eq(retrospectives.teamId, retrospective.teamId)
               : isNull(retrospectives.teamId),
+            privateMeetingFilter(retrospectives.teamId, retrospectives.isPrivate, retrospective.organizationId, userId),
             lt(retrospectives.createdAt, retrospective.createdAt),
             ne(retrospectives.id, retrospective.id),
           ),
@@ -555,10 +568,12 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       }
       const spent = Object.values(myVotes).reduce((sum, count) => sum + count, 0);
 
-      const previous = guest ? undefined : await previousOf(retrospective);
+      const previous = guest ? undefined : await previousOf(retrospective, viewerId);
       const actions = await actionsOf(...(previous ? [retrospective.id, previous.id] : [retrospective.id]));
       // A guest runs nothing: the board moves on, and the link is managed, by members.
       const facilitates = !guest && canFacilitate(retrospective, viewerId);
+      const canChangePrivacy =
+        !guest && (await canChangeMeetingPrivacy(organizationId, retrospective, viewerId, role));
 
       return {
         id: retrospective.id,
@@ -601,7 +616,9 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         icebreaker: retrospective.icebreaker,
         // The series is the members' to see and change.
         seriesId: guest ? null : await seriesShownFor(retrospective),
-        ...(await meetingActions('retrospective', retrospective, guest)),
+        isPrivate: Boolean(retrospective.isPrivate && retrospective.teamId),
+        canChangePrivacy,
+        ...(await meetingActions('retrospective', retrospective, guest, guest ? undefined : viewerId)),
         ...(await guestStateOf(
           'retrospective',
           retrospective,
@@ -623,6 +640,7 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           createdAt: retrospectives.createdAt,
           archivedAt: retrospectives.archivedAt,
           teamId: retrospectives.teamId,
+          isPrivate: retrospectives.isPrivate,
           asyncEndsAt: retrospectives.asyncEndsAt,
           asyncRevealedAt: retrospectives.asyncRevealedAt,
         })
@@ -633,6 +651,12 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
             request.query.archived === 'true'
               ? isNotNull(retrospectives.archivedAt)
               : isNull(retrospectives.archivedAt),
+            privateMeetingFilter(
+              retrospectives.teamId,
+              retrospectives.isPrivate,
+              request.org!.organizationId,
+              request.org!.user.id,
+            ),
             teamFilter(
               retrospectives.teamId,
               request.org!.organizationId,
@@ -661,7 +685,11 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     app.get<{ Querystring: { team?: string } }>('/api/retrospectives/start-defaults', async (request) => {
       const defaults = await startDefaults(request);
-      return { template: defaults.retroTemplate, votes: defaults.retroVotes };
+      return {
+        template: defaults.retroTemplate,
+        votes: defaults.retroVotes,
+        isPrivate: defaults.privateRetrospectives,
+      };
     });
 
     app.put('/api/retrospectives/default-template', async (request, reply) => {
@@ -704,19 +732,29 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           (column) => ({ ...column }),
         );
       }
+      const isPrivate = body.data.isPrivate ?? (teamId ? defaults.privateRetrospectives : false);
+      if (isPrivate && !teamId) {
+        fail(400, 'Choose a team to start a private retrospective.');
+      }
+      if (isPrivate && teamId && !(await isTeamMember(organizationId, teamId, user.id))) {
+        fail(403, 'Only members of the team can start a private retrospective for it.');
+      }
       const id = await insertRetrospective({
         organizationId,
         name: body.data.name,
         votesPerPerson: body.data.votesPerPerson ?? defaults.retroVotes,
         columns,
         teamId,
+        isPrivate,
         asyncEndsAt,
         createdBy: user.id,
         icebreaker: body.data.icebreaker ?? false,
       });
-      await emit(organizationId, 'meeting.created', () =>
-        meetingPayload(organizationId, 'retrospective', id!),
-      );
+      if (!isPrivate) {
+        await emit(organizationId, 'meeting.created', () =>
+          meetingPayload(organizationId, 'retrospective', id!),
+        );
+      }
       return { id };
     });
 
@@ -808,11 +846,31 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     // Anyone who can rename a retrospective can move it to another team, or to the whole organisation.
     // Its action items move to the other team's list with it.
-    action('POST', '/team', meetingTeamSchema, async ({ retrospective, body }) => {
+    action('POST', '/team', meetingTeamSchema, async ({ retrospective, body, userId }) => {
       const teamId = await chosenTeam(retrospective.organizationId, body);
-      await db.update(retrospectives).set({ teamId }).where(eq(retrospectives.id, retrospective.id));
+      if (retrospective.isPrivate && teamId && !(await isTeamMember(retrospective.organizationId, teamId, userId))) {
+        fail(403, 'You must be a member of that team to move a private retrospective to it.');
+      }
+      await db
+        .update(retrospectives)
+        .set({ teamId, ...(teamId === null && { isPrivate: false }) })
+        .where(eq(retrospectives.id, retrospective.id));
       pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
       pubsub.publish(teamActionsChannel(retrospective.organizationId, teamId), 'changed');
+    });
+
+    // Turns team-only privacy on or off. Only a team's retrospective can be private,
+    // and only someone in the team who created it, hosts it, or administers the team or organisation.
+    action('POST', '/privacy', meetingPrivacySchema, async ({ retrospective, body, userId, role }) => {
+      if (!retrospective.teamId) fail(400, 'Only a team’s retrospective can be private.');
+      if (!(await canChangeMeetingPrivacy(retrospective.organizationId, retrospective, userId, role))) {
+        fail(403, 'Only whoever started the retrospective, the host, a team admin, an owner or an admin in the team can do that.');
+      }
+      await db
+        .update(retrospectives)
+        .set({ isPrivate: body.isPrivate })
+        .where(eq(retrospectives.id, retrospective.id));
+      pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
     });
 
     // The facilitator or an owner or admin can turn facilitation on or off.
@@ -872,9 +930,11 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .set({ archivedAt: new Date() })
         .where(eq(retrospectives.id, retrospective.id));
       await removeMeetingGuests('retrospective', retrospective.id);
-      await emit(retrospective.organizationId, 'meeting.archived', () =>
-        meetingPayload(retrospective.organizationId, 'retrospective', retrospective.id),
-      );
+      if (!retrospective.isPrivate) {
+        await emit(retrospective.organizationId, 'meeting.archived', () =>
+          meetingPayload(retrospective.organizationId, 'retrospective', retrospective.id),
+        );
+      }
     });
 
     action(
@@ -979,7 +1039,9 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         // Moving on from writing is the early end of an async retrospective.
         if (isAsyncOpen(retrospective)) {
           if (await revealRetrospective(retrospective.id)) {
-            await announceReveal('retrospective', retrospective.organizationId, retrospective.id);
+            if (!retrospective.isPrivate) {
+              await announceReveal('retrospective', retrospective.organizationId, retrospective.id);
+            }
           }
           return;
         }
@@ -1024,7 +1086,9 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         }
         if (!isAsyncOpen(retrospective)) return;
         if (await revealRetrospective(retrospective.id)) {
-          await announceReveal('retrospective', retrospective.organizationId, retrospective.id);
+          if (!retrospective.isPrivate) {
+            await announceReveal('retrospective', retrospective.organizationId, retrospective.id);
+          }
         }
       },
       { facilitatorOnly: true },
@@ -1319,9 +1383,11 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           })
           .returning({ id: retrospectiveActions.id });
         pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
-        await emit(retrospective.organizationId, 'action_item.created', () =>
-          actionItemPayload(retrospective.organizationId, 'retrospective', created!.id),
-        );
+        if (!retrospective.isPrivate) {
+          await emit(retrospective.organizationId, 'action_item.created', () =>
+            actionItemPayload(retrospective.organizationId, 'retrospective', created!.id),
+          );
+        }
       },
       { guestsAllowed: true },
     );
@@ -1331,8 +1397,13 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
      * another retrospective on the same team's list, which this one shows so
      * that it can be ticked off and sent from here.
      */
-    async function actionIn(retrospective: Retrospective, actionId: string, { teamWide = false } = {}) {
-      const item = await findActionItem(retrospective.organizationId, 'retrospective', actionId);
+    async function actionIn(
+      retrospective: Retrospective,
+      actionId: string,
+      viewerId: string,
+      { teamWide = false } = {},
+    ) {
+      const item = await findActionItem(retrospective.organizationId, 'retrospective', actionId, viewerId);
       const reachable =
         item &&
         (item.meeting.id === retrospective.id ||
@@ -1344,15 +1415,15 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       'POST',
       '/actions/:itemId/done',
       markRetroActionSchema,
-      async ({ retrospective, body, itemId }) => {
-        const item = await actionIn(retrospective, itemId, { teamWide: true });
+      async ({ retrospective, body, itemId, userId }) => {
+        const item = await actionIn(retrospective, itemId, userId, { teamWide: true });
         await changeActionItem(item, { status: body.done ? 'done' : 'open' });
         publishActionChange(pubsub, item);
       },
     );
 
-    action('DELETE', '/actions/:itemId', nothing, async ({ retrospective, itemId }) => {
-      const item = await actionIn(retrospective, itemId);
+    action('DELETE', '/actions/:itemId', nothing, async ({ retrospective, itemId, userId }) => {
+      const item = await actionIn(retrospective, itemId, userId);
       await db.delete(retrospectiveActions).where(eq(retrospectiveActions.id, item.id));
       publishActionChange(pubsub, item);
     });
@@ -1386,8 +1457,8 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       'POST',
       '/actions/:itemId/send',
       sendRetroActionSchema,
-      async ({ retrospective, body, itemId }) => {
-        const item = await actionIn(retrospective, itemId, { teamWide: true });
+      async ({ retrospective, body, itemId, userId }) => {
+        const item = await actionIn(retrospective, itemId, userId, { teamWide: true });
         const target = await sendTarget(retrospective.organizationId, body.provider, retrospective.teamId);
         await sendActionItem('retrospective', retrospective.organizationId, item.id, body.provider, target);
         publishActionChange(pubsub, item);
@@ -1520,37 +1591,50 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
             .catch(() => socket.terminate());
         };
 
-        // Ping the connection so one that silently died is dropped from presence.
-        keepAlive(socket);
-        const unsubscribe = pubsub.subscribe(channel, sendState);
-        // A member also sees the team's open action items, which change from its other meetings and its list.
+        let closed = false;
+        let joined = false;
+        let unsubscribe = () => {};
         let unsubscribeTeam = () => {};
-        if (viewer.guestOf === null) {
-          void db
-            .select({ teamId: retrospectives.teamId })
-            .from(retrospectives)
-            .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)))
-            .then(([found]) => {
-              if (found && socket.readyState === socket.OPEN) {
-                unsubscribeTeam = pubsub.subscribe(teamActionsChannel(organizationId, found.teamId), sendState);
-              }
-            }, () => {});
-        }
-        const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
-        // A guest's time is up when their identity expires, even if nothing is sent.
-        const expiry = request.meetingGuest
-          ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
-          : undefined;
-        // Reaches this connection too, which gives it its first snapshot.
-        presenceChanged(pubsub, channel);
+        let leave = () => {};
+        let expiry: ReturnType<typeof setTimeout> | undefined;
 
         socket.on('close', () => {
+          closed = true;
           clearTimeout(expiry);
           unsubscribe();
           unsubscribeTeam();
           leave();
-          presenceChanged(pubsub, channel);
+          if (joined) presenceChanged(pubsub, channel);
         });
+
+        void findRetrospectiveFor(viewer, id).then(
+          (found) => {
+            if (closed || socket.readyState !== socket.OPEN) return;
+            if (!found) {
+              socket.terminate();
+              return;
+            }
+            // Ping the connection so one that silently died is dropped from presence.
+            keepAlive(socket);
+            unsubscribe = pubsub.subscribe(channel, sendState);
+            // A member also sees the team's open action items, which change from its other meetings and its list.
+            if (viewer.guestOf === null) {
+              unsubscribeTeam = pubsub.subscribe(
+                teamActionsChannel(organizationId, found.retrospective.teamId),
+                sendState,
+              );
+            }
+            leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
+            joined = true;
+            // A guest's time is up when their identity expires, even if nothing is sent.
+            expiry = request.meetingGuest
+              ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
+              : undefined;
+            // Reaches this connection too, which gives it its first snapshot.
+            presenceChanged(pubsub, channel);
+          },
+          () => socket.terminate(),
+        );
       },
     );
   };

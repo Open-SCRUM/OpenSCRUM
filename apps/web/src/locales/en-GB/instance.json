@@ -26,7 +26,7 @@
     },
     "signIn": {
       "title": "Sign-in providers",
-      "description": "Let people sign in with their Microsoft or Google work account. Register an app with the provider, add its redirect addresses, and enter its client ID and secret here."
+      "description": "Let people sign in with Microsoft, Google or any OpenID Connect (OIDC) identity provider, and optionally require single sign-on instead of passwords."
     },
     "trackers": {
       "descriptionAll": "Show a Connect button for Linear, Jira, GitHub or Azure DevOps, so people do not have to paste a token. Register an OAuth app with Linear or Jira, or a GitHub App, give it the address shown, and enter what it gives you here. Azure DevOps uses the Microsoft sign-in app.",
@@ -87,6 +87,30 @@
     "redirectAddressNumbered": "Redirect address {{number}}",
     "clientId": "Client ID",
     "clientSecret": "Client secret"
+  },
+  "oidc": {
+    "title": "OpenID Connect (OIDC)",
+    "description": "Connect Keycloak, Authentik, Okta or any standard OpenID Connect identity provider. Accounts are matched or created automatically when the provider verifies their email address.",
+    "guide": "How to set up OpenID Connect (opens the documentation)",
+    "issuerUrl": "Issuer or discovery URL",
+    "issuerHint": "The provider's issuer address or full /.well-known/openid-configuration URL.",
+    "displayName": "Display name (optional)",
+    "displayNamePlaceholder": "SSO",
+    "displayNameHint": "Shown on the sign-in button, such as Keycloak, Authentik or Okta.",
+    "scopes": "Scopes (optional)",
+    "scopesHint": "Space-separated scopes to request. Defaults to openid email profile.",
+    "allowedDomains": "Allowed email domains (optional)",
+    "allowedDomainsHint": "Comma-separated domains allowed to sign in through this provider. Leave empty to allow any verified email address."
+  },
+  "passwordSignIn": {
+    "title": "Email and password sign-in",
+    "description": "Once at least one sign-in provider is configured, you can disable email and password sign-in so everyone signs in through SSO.",
+    "disableLabel": "Disable email and password sign-in",
+    "disableHint": "Hides the password sign-in form and blocks email/password sign-in requests.",
+    "requiresProvider": "Set up Microsoft, Google or OpenID Connect first before disabling email and password sign-in.",
+    "recoveryHint": "If your SSO provider becomes unavailable, re-enable passwords from the server with node apps/server/src/enable-password-sign-in-cli.ts or by setting DISABLE_PASSWORD_SIGN_IN=false in the environment.",
+    "statusDisabled": "Email and password sign-in is disabled.",
+    "statusEnabled": "Email and password sign-in is enabled."
   },
   "publicAddress": {
     "label": "Public address",

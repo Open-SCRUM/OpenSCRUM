@@ -83,9 +83,15 @@
     "title": "Personen einladen",
     "members": "Alle in {{organisation}} können über diesen Link teilnehmen.",
     "membersAnonymous": "Alle in Ihrer Organisation können über diesen Link teilnehmen.",
+    "teamMembers": "Nur Mitglieder dieses Teams können über diesen Link teilnehmen.",
     "memberLink": "Link für Mitglieder",
     "copy": "Link kopieren",
     "copyByHand": "Ihr Browser konnte den Link nicht kopieren, daher ist er markiert. Kopieren Sie ihn mit Strg+C oder auf dem Mac mit ⌘C."
+  },
+  "privacy": {
+    "badge": "Nur Team",
+    "makePrivate": "Auf Team beschränken",
+    "makePublic": "Für Organisation sichtbar machen"
   },
   "timer": {
     "startTitle": "Timer starten",

@@ -324,6 +324,7 @@ export async function announceClosingSoon(now = new Date()) {
       .where(
         and(
           eq(teamChatChannels.notifyClosingSoon, true),
+          ...(table === retrospectives ? [eq(retrospectives.isPrivate, false)] : []),
           isNotNull(table.asyncEndsAt),
           isNull(table.asyncRevealedAt),
           isNull(table.archivedAt),

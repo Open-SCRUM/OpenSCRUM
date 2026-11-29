@@ -1,22 +1,28 @@
-import { signInProviderNames, type SignInProvider } from '@openscrum/shared';
+import { signInProviderNames, type SignInProvider, type SsoProvider } from '@openscrum/shared';
+import { KeyRound } from 'lucide-react';
 import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { authClient } from '../auth-client.ts';
 
 /** What a provider is called, or undefined for one this app does not know. */
-export const providerName = (provider: string | null): string | undefined =>
-  signInProviderNames[provider as SignInProvider];
+export const providerName = (
+  provider: string | null,
+  ssoProviders: readonly SsoProvider[] = [],
+): string | undefined =>
+  signInProviderNames[provider as SignInProvider] ??
+  ssoProviders.find((entry) => entry.id === provider)?.name;
 
 /**
- * Sends the browser to Microsoft or Google to sign in. `signUp` lets the
- * provider create an account for an address that has none; `email` fills in
- * the address there. Afterwards the provider sends people to `back`, signed
- * in, or to the sign-in page to explain what went wrong. `redirect` is where
- * the sign-in page moves on to. Resolves only if it could not get started.
+ * Sends the browser to Microsoft, Google or a custom SSO provider to sign in.
+ * `signUp` lets the provider create an account for an address that has none;
+ * `email` fills in the address there. Afterwards the provider sends people to
+ * `back`, signed in, or to the sign-in page to explain what went wrong.
+ * `redirect` is where the sign-in page moves on to. Resolves only if it could
+ * not get started.
  */
 export async function continueWith(
-  provider: SignInProvider,
+  provider: SignInProvider | (string & {}),
   {
     signUp = false,
     email,
@@ -37,36 +43,66 @@ export async function continueWith(
 }
 
 /**
- * "Continue with Microsoft" and "Continue with Google" buttons, for the
- * providers this instance offers.
+ * "Continue with …" buttons for the built-in (Microsoft, Google) and custom
+ * single sign-on (OIDC, and SAML in future) providers this instance offers.
  */
 export function SignInProviders({
   providers,
+  ssoProviders = [],
   signUp = false,
+  email,
   redirect,
+  back,
 }: {
   providers: SignInProvider[];
+  ssoProviders?: SsoProvider[];
   signUp?: boolean;
+  email?: string;
   redirect: string | null;
+  back?: string;
 }) {
   const [pending, setPending] = useState(false);
-  if (providers.length === 0) return null;
+  if (providers.length === 0 && ssoProviders.length === 0) return null;
+
+  const start = async (provider: string) => {
+    setPending(true);
+    // On success the browser leaves for the provider's sign-in page.
+    if (await continueWith(provider, { signUp, email, redirect, back })) setPending(false);
+  };
 
   return (
     <div className="grid gap-2">
+      {ssoProviders.map((sso) => (
+        <SsoProviderButton
+          key={sso.id}
+          name={sso.name}
+          disabled={pending}
+          onClick={() => start(sso.id)}
+        />
+      ))}
       {providers.map((provider) => (
         <ProviderButton
           key={provider}
           provider={provider}
           disabled={pending}
-          onClick={async () => {
-            setPending(true);
-            // On success the browser leaves for the provider's sign-in page.
-            if (await continueWith(provider, { signUp, redirect })) setPending(false);
-          }}
+          onClick={() => start(provider)}
         />
       ))}
     </div>
+  );
+}
+
+/** A "Continue with <SSO>" button for a generic OIDC (or future SAML) provider. */
+export function SsoProviderButton({
+  name,
+  ...props
+}: { name: string } & Omit<ComponentProps<typeof Button>, 'children'>) {
+  const { t } = useTranslation('auth');
+  return (
+    <Button variant="outline" size="lg" {...props}>
+      <KeyRound aria-hidden />
+      {t('continueWith', { provider: name })}
+    </Button>
   );
 }
 

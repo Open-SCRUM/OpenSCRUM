@@ -26,7 +26,7 @@
     },
     "signIn": {
       "title": "Anmeldeanbieter",
-      "description": "Ermöglichen Sie Personen die Anmeldung mit ihrem Microsoft- oder Google-Geschäftskonto. Registrieren Sie eine App beim Anbieter, fügen Sie deren Weiterleitungsadressen hinzu und tragen Sie hier die Client-ID und das Secret ein."
+      "description": "Ermöglichen Sie Personen die Anmeldung mit Microsoft, Google oder einem beliebigen OpenID-Connect-Anbieter (OIDC) und verlangen Sie optional Single Sign-on statt Passwörtern."
     },
     "trackers": {
       "descriptionAll": "Zeigen Sie eine Schaltfläche zum Verbinden von Linear, Jira, GitHub oder Azure DevOps, damit niemand ein Token einfügen muss. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie erhalten. Azure DevOps nutzt die Microsoft-App für die Anmeldung.",
@@ -87,6 +87,30 @@
     "redirectAddressNumbered": "Weiterleitungsadresse {{number}}",
     "clientId": "Client-ID",
     "clientSecret": "Client-Secret"
+  },
+  "oidc": {
+    "title": "OpenID Connect (OIDC)",
+    "description": "Verbinden Sie Keycloak, Authentik, Okta oder einen beliebigen OpenID-Connect-Anbieter. Konten werden automatisch verknüpft oder erstellt, sobald der Anbieter die E-Mail-Adresse bestätigt.",
+    "guide": "So richten Sie OpenID Connect ein (öffnet die Dokumentation)",
+    "issuerUrl": "Issuer- oder Discovery-URL",
+    "issuerHint": "Die Issuer-Adresse des Anbieters oder die vollständige /.well-known/openid-configuration-URL.",
+    "displayName": "Anzeigename (optional)",
+    "displayNamePlaceholder": "SSO",
+    "displayNameHint": "Wird auf der Anmeldeschaltfläche angezeigt, zum Beispiel Keycloak, Authentik oder Okta.",
+    "scopes": "Scopes (optional)",
+    "scopesHint": "Durch Leerzeichen getrennte Scopes. Standard ist openid email profile.",
+    "allowedDomains": "Erlaubte E-Mail-Domains (optional)",
+    "allowedDomainsHint": "Durch Kommas getrennte Domains, die sich über diesen Anbieter anmelden dürfen. Leer lassen, um jede bestätigte E-Mail-Adresse zuzulassen."
+  },
+  "passwordSignIn": {
+    "title": "Anmeldung mit E-Mail und Passwort",
+    "description": "Sobald mindestens ein Anmeldeanbieter eingerichtet ist, können Sie die Anmeldung mit E-Mail und Passwort deaktivieren, damit sich alle per SSO anmelden.",
+    "disableLabel": "Anmeldung mit E-Mail und Passwort deaktivieren",
+    "disableHint": "Blendet das Passwort-Anmeldeformular aus und blockiert Anmeldungen mit E-Mail und Passwort.",
+    "requiresProvider": "Richten Sie zuerst Microsoft, Google oder OpenID Connect ein, bevor Sie die Anmeldung mit E-Mail und Passwort deaktivieren.",
+    "recoveryHint": "Falls Ihr SSO-Anbieter nicht erreichbar ist, aktivieren Sie Passwörter auf dem Server mit node apps/server/src/enable-password-sign-in-cli.ts oder durch DISABLE_PASSWORD_SIGN_IN=false in der Server-Umgebung wieder.",
+    "statusDisabled": "Die Anmeldung mit E-Mail und Passwort ist deaktiviert.",
+    "statusEnabled": "Die Anmeldung mit E-Mail und Passwort ist aktiviert."
   },
   "publicAddress": {
     "label": "Öffentliche Adresse",

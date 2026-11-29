@@ -224,6 +224,7 @@
   },
   "start": {
     "icebreaker": "Mit einer Eisbrecher-Frage beginnen",
+    "private": "Nur für Teammitglieder",
     "label": "Retrospektive starten",
     "placeholder": "z. B. Retrospektive zu Sprint 12",
     "submit": "Starten",

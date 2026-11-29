@@ -7,9 +7,9 @@ It follows the "Squad Health Check" model that Spotify made popular. Like the ot
 ## Starting a health check
 
 1. On the **Health checks** page, under **Start a health check**, enter a name such as "Health check, Q4".
-2. If your organisation uses [teams](./accounts-and-organisations#teams), choose the team it is for.
+2. If your organisation uses [teams](./accounts-and-organisations#teams), choose the team it is for. If you are in that team, you can also tick **Private to team members** to restrict it to members of that team (pre-selected when turned on in [team settings](./accounts-and-organisations#team-settings)), or switch privacy on or off later from the **⋯** menu.
 3. Choose **Start**.
-4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
+4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation (or only members of the team, for a [private health check](./accounts-and-organisations#private-meetings)) can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
 
 The meeting bar, at the top of a health check's page and edged in the health check's green, works as in [planning poker](./planning-poker#meeting-bar): where you are and the health check's name, who [hosts](#facilitating-a-health-check) it, **Summary** once it is being discussed, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 

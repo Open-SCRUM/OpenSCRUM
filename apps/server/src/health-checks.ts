@@ -15,6 +15,7 @@ import {
   healthVerdict,
   healthVoteSchema,
   MAX_HEALTH_AREAS,
+  meetingPrivacySchema,
   meetingTeamSchema,
   orderHealthAreas,
   selectHealthAreaSchema,
@@ -65,7 +66,15 @@ import { fail } from './http.ts';
 import { checkMeetingQuota } from './quotas.ts';
 import { areaName, english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
-import { chosenTeam, teamFilter } from './teams.ts';
+import { meetingDefaults } from './team-settings.ts';
+import {
+  canAccessPrivateMeeting,
+  canChangeMeetingPrivacy,
+  chosenTeam,
+  isTeamMember,
+  privateMeetingFilter,
+  teamFilter,
+} from './teams.ts';
 import { actionItemPayload, emit, meetingPayload } from './webhooks.ts';
 import {
   healthCheckActions,
@@ -134,6 +143,8 @@ export type NewHealthCheck = {
   organizationId: string;
   name: string;
   teamId: string | null;
+  /** Whether only members of `teamId` (and invited guests) can see and join it. */
+  isPrivate?: boolean;
   /** Who started it, and facilitates it; null when nobody did, as for a scheduled one whose scheduler has gone. */
   createdBy: string | null;
   facilitated?: boolean;
@@ -297,7 +308,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   const channelFor = (organizationId: string, healthCheckId: string) =>
     meetingChannel('health-check', organizationId, healthCheckId);
 
-  /** The health check and the user's role, if it is in this organisation and the user is still a member of it. */
+  /** The health check and the user's role, if it is in this organisation and the user may see it. */
   async function findHealthCheck(organizationId: string, id: string, userId: string) {
     if (!isUuid(id)) return undefined;
     const [row] = await db
@@ -308,6 +319,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         and(eq(members.organizationId, healthChecks.organizationId), eq(members.userId, userId)),
       )
       .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)));
+    if (!row) return undefined;
+    if (!(await canAccessPrivateMeeting(organizationId, row.healthCheck, userId))) return undefined;
     return row;
   }
 
@@ -364,7 +377,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
    * is the one before this one among the same team's (or among the
    * organisation-wide ones), as retrospectives find theirs.
    */
-  async function previousOf(healthCheck: HealthCheck) {
+  async function previousOf(healthCheck: HealthCheck, userId: string) {
     const [previous] = await db
       .select()
       .from(healthChecks)
@@ -374,6 +387,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           healthCheck.teamId
             ? eq(healthChecks.teamId, healthCheck.teamId)
             : isNull(healthChecks.teamId),
+          privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, healthCheck.organizationId, userId),
           eq(healthChecks.phase, 'discuss'),
           lt(healthChecks.createdAt, healthCheck.createdAt),
         ),
@@ -423,7 +437,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .from(healthCheckVotes)
       .where(eq(healthCheckVotes.healthCheckId, healthCheck.id));
 
-    const previousCheck = revealed && !guest ? await previousOf(healthCheck) : undefined;
+    const previousCheck = revealed && !guest ? await previousOf(healthCheck, viewerId) : undefined;
     const results = revealed
       ? await resultsOf(previousCheck ? [healthCheck.id, previousCheck.id] : [healthCheck.id])
       : new Map<string, HealthAreaResult>();
@@ -449,6 +463,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     });
 
     const participants = presence.list(channelFor(organizationId, healthCheck.id));
+    const canChangePrivacy =
+      !guest && (await canChangeMeetingPrivacy(organizationId, healthCheck, viewerId, role));
     return {
       id: healthCheck.id,
       name: healthCheck.name,
@@ -476,7 +492,9 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       actions: await actionsOf(healthCheck.id),
       // The series is the members' to see and change.
       seriesId: guest ? null : await seriesShownFor(healthCheck),
-      ...(await meetingActions('health-check', healthCheck, guest)),
+      isPrivate: Boolean(healthCheck.isPrivate && healthCheck.teamId),
+      canChangePrivacy,
+      ...(await meetingActions('health-check', healthCheck, guest, guest ? undefined : viewerId)),
       sendTo: guest ? [] : await actionTargets(organizationId, healthCheck.teamId),
       ...(await guestStateOf(
         'health-check',
@@ -498,6 +516,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         createdAt: healthChecks.createdAt,
         archivedAt: healthChecks.archivedAt,
         teamId: healthChecks.teamId,
+        isPrivate: healthChecks.isPrivate,
       })
       .from(healthChecks)
       .where(
@@ -506,6 +525,12 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           request.query.archived === 'true'
             ? isNotNull(healthChecks.archivedAt)
             : isNull(healthChecks.archivedAt),
+          privateMeetingFilter(
+            healthChecks.teamId,
+            healthChecks.isPrivate,
+            request.org!.organizationId,
+            request.org!.user.id,
+          ),
           teamFilter(
             healthChecks.teamId,
             request.org!.organizationId,
@@ -517,19 +542,43 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .orderBy(desc(healthChecks.archivedAt), desc(healthChecks.createdAt), desc(healthChecks.id)),
   );
 
+  app.get<{ Querystring: { team?: string } }>('/api/health-checks/start-defaults', async (request) => {
+    const { organizationId } = request.org!;
+    const teamId = request.query.team ? await chosenTeam(organizationId, { teamId: request.query.team }) : null;
+    const defaults = await meetingDefaults(organizationId, teamId);
+    return { isPrivate: defaults.privateHealthChecks };
+  });
+
   app.post('/api/health-checks', async (request) => {
     const body = createHealthCheckSchema.safeParse(request.body);
     if (!body.success) fail(400, 'A health check needs a name.');
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
+    const defaults = await meetingDefaults(organizationId, teamId);
+    const isPrivate = body.data.isPrivate ?? (teamId ? defaults.privateHealthChecks : false);
+    if (isPrivate && !teamId) {
+      fail(400, 'Choose a team to start a private health check.');
+    }
+    if (isPrivate && teamId && !(await isTeamMember(organizationId, teamId, user.id))) {
+      fail(403, 'Only members of the team can start a private health check for it.');
+    }
     const id = await db.transaction((tx) =>
       insertHealthCheck(
-        { organizationId, name: body.data.name, teamId, createdBy: user.id, areas: DEFAULT_HEALTH_AREAS },
+        {
+          organizationId,
+          name: body.data.name,
+          teamId,
+          isPrivate,
+          createdBy: user.id,
+          areas: DEFAULT_HEALTH_AREAS,
+        },
         tx,
       ),
     );
-    await emit(organizationId, 'meeting.created', () => meetingPayload(organizationId, 'health_check', id!));
+    if (!isPrivate) {
+      await emit(organizationId, 'meeting.created', () => meetingPayload(organizationId, 'health_check', id!));
+    }
     return { id };
   });
 
@@ -539,7 +588,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
    * Only revealed health checks count, and only their totals are sent.
    */
   app.get<{ Querystring: { team?: string } }>('/api/health-checks/history', async (request) => {
-    const { organizationId } = request.org!;
+    const { organizationId, user } = request.org!;
     const teamId = await chosenTeam(organizationId, { teamId: request.query.team ?? null });
     const checks = (
       await db
@@ -549,6 +598,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           and(
             eq(healthChecks.organizationId, organizationId),
             teamId ? eq(healthChecks.teamId, teamId) : isNull(healthChecks.teamId),
+            privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, organizationId, user.id),
             eq(healthChecks.phase, 'discuss'),
           ),
         )
@@ -667,11 +717,31 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
 
   // Anyone who can rename a health check can move it to another team, or to the whole organisation.
   // Its action items move to the other team's list with it.
-  action('POST', '/team', meetingTeamSchema, async ({ healthCheck, body }) => {
+  action('POST', '/team', meetingTeamSchema, async ({ healthCheck, body, userId }) => {
     const teamId = await chosenTeam(healthCheck.organizationId, body);
-    await db.update(healthChecks).set({ teamId }).where(eq(healthChecks.id, healthCheck.id));
+    if (healthCheck.isPrivate && teamId && !(await isTeamMember(healthCheck.organizationId, teamId, userId))) {
+      fail(403, 'You must be a member of that team to move a private health check to it.');
+    }
+    await db
+      .update(healthChecks)
+      .set({ teamId, ...(teamId === null && { isPrivate: false }) })
+      .where(eq(healthChecks.id, healthCheck.id));
     pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
     pubsub.publish(teamActionsChannel(healthCheck.organizationId, teamId), 'changed');
+  });
+
+  // Turns team-only privacy on or off. Only a team's health check can be private,
+  // and only someone in the team who created it, hosts it, or administers the team or organisation.
+  action('POST', '/privacy', meetingPrivacySchema, async ({ healthCheck, body, userId, role }) => {
+    if (!healthCheck.teamId) fail(400, 'Only a team’s health check can be private.');
+    if (!(await canChangeMeetingPrivacy(healthCheck.organizationId, healthCheck, userId, role))) {
+      fail(403, 'Only whoever started the health check, the host, a team admin, an owner or an admin in the team can do that.');
+    }
+    await db
+      .update(healthChecks)
+      .set({ isPrivate: body.isPrivate })
+      .where(eq(healthChecks.id, healthCheck.id));
+    pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
   });
 
   // The facilitator or an owner or admin can turn facilitation on or off.
@@ -714,9 +784,11 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .set({ archivedAt: new Date() })
       .where(eq(healthChecks.id, healthCheck.id));
     await removeMeetingGuests('health-check', healthCheck.id);
-    await emit(healthCheck.organizationId, 'meeting.archived', () =>
-      meetingPayload(healthCheck.organizationId, 'health_check', healthCheck.id),
-    );
+    if (!healthCheck.isPrivate) {
+      await emit(healthCheck.organizationId, 'meeting.archived', () =>
+        meetingPayload(healthCheck.organizationId, 'health_check', healthCheck.id),
+      );
+    }
   });
 
   action(
@@ -938,9 +1010,11 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         })
         .returning({ id: healthCheckActions.id });
       pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
-      await emit(healthCheck.organizationId, 'action_item.created', () =>
-        actionItemPayload(healthCheck.organizationId, 'health_check', created!.id),
-      );
+      if (!healthCheck.isPrivate) {
+        await emit(healthCheck.organizationId, 'action_item.created', () =>
+          actionItemPayload(healthCheck.organizationId, 'health_check', created!.id),
+        );
+      }
     },
     { guestsAllowed: true },
   );
@@ -1105,37 +1179,50 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           .catch(() => socket.terminate());
       };
 
-      // Ping the connection so one that silently died is dropped from presence.
-      keepAlive(socket);
-      const unsubscribe = pubsub.subscribe(channel, sendState);
-      // A member also sees the team's open action items, which change from its other meetings and its list.
+      let closed = false;
+      let joined = false;
+      let unsubscribe = () => {};
       let unsubscribeTeam = () => {};
-      if (viewer.guestOf === null) {
-        void db
-          .select({ teamId: healthChecks.teamId })
-          .from(healthChecks)
-          .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)))
-          .then(([found]) => {
-            if (found && socket.readyState === socket.OPEN) {
-              unsubscribeTeam = pubsub.subscribe(teamActionsChannel(organizationId, found.teamId), sendState);
-            }
-          }, () => {});
-      }
-      const leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
-      // A guest's time is up when their identity expires, even if nothing is sent.
-      const expiry = request.meetingGuest
-        ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
-        : undefined;
-      // Reaches this connection too, which gives it its first snapshot.
-      presenceChanged(pubsub, channel);
+      let leave = () => {};
+      let expiry: ReturnType<typeof setTimeout> | undefined;
 
       socket.on('close', () => {
+        closed = true;
         clearTimeout(expiry);
         unsubscribe();
         unsubscribeTeam();
         leave();
-        presenceChanged(pubsub, channel);
+        if (joined) presenceChanged(pubsub, channel);
       });
+
+      void findHealthCheckFor(viewer, id).then(
+        (found) => {
+          if (closed || socket.readyState !== socket.OPEN) return;
+          if (!found) {
+            socket.terminate();
+            return;
+          }
+          // Ping the connection so one that silently died is dropped from presence.
+          keepAlive(socket);
+          unsubscribe = pubsub.subscribe(channel, sendState);
+          // A member also sees the team's open action items, which change from its other meetings and its list.
+          if (viewer.guestOf === null) {
+            unsubscribeTeam = pubsub.subscribe(
+              teamActionsChannel(organizationId, found.healthCheck.teamId),
+              sendState,
+            );
+          }
+          leave = presence.join(channel, { userId: viewer.id, name: viewer.name });
+          joined = true;
+          // A guest's time is up when their identity expires, even if nothing is sent.
+          expiry = request.meetingGuest
+            ? setTimeout(() => socket.terminate(), request.meetingGuest.expiresAt.getTime() - Date.now())
+            : undefined;
+          // Reaches this connection too, which gives it its first snapshot.
+          presenceChanged(pubsub, channel);
+        },
+        () => socket.terminate(),
+      );
     },
   );
 };

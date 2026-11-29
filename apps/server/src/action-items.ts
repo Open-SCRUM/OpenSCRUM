@@ -43,7 +43,7 @@ import { emailTemplates } from './emails/index.ts';
 import { fail } from './http.ts';
 import { jobs, type Job } from './jobs.ts';
 import type { PubSub } from './realtime/pubsub.ts';
-import { chosenTeam } from './teams.ts';
+import { canAccessPrivateMeeting, chosenTeam, privateMeetingFilter } from './teams.ts';
 import { actionTracker } from './trackers/index.ts';
 import { TrackerError } from './trackers/tracker.ts';
 
@@ -93,6 +93,8 @@ type Filter = {
   status?: ActionItemStatus;
   /** A person's items, or with null those nobody owns. */
   ownerId?: string | null;
+  /** When set, items from private team meetings are excluded unless this user is in that team. */
+  viewerId?: string;
 };
 
 /** The columns a filter is applied to, which each kind of meeting has under its own names. */
@@ -164,15 +166,20 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
       .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveActions.retrospectiveId))
       .leftJoin(users, eq(users.id, retrospectiveActions.ownerId))
       .where(
-        conditions(filter, {
-          organizationId: retrospectiveActions.organizationId,
-          itemId: retrospectiveActions.id,
-          meetingId: retrospectiveActions.retrospectiveId,
-          teamId: retrospectives.teamId,
-          ownerId: retrospectiveActions.ownerId,
-          doneAt: retrospectiveActions.doneAt,
-          droppedAt: retrospectiveActions.droppedAt,
-        }),
+        and(
+          conditions(filter, {
+            organizationId: retrospectiveActions.organizationId,
+            itemId: retrospectiveActions.id,
+            meetingId: retrospectiveActions.retrospectiveId,
+            teamId: retrospectives.teamId,
+            ownerId: retrospectiveActions.ownerId,
+            doneAt: retrospectiveActions.doneAt,
+            droppedAt: retrospectiveActions.droppedAt,
+          }),
+          filter.viewerId
+            ? privateMeetingFilter(retrospectives.teamId, retrospectives.isPrivate, filter.organizationId, filter.viewerId)
+            : undefined,
+        ),
       );
   }
   if (kind === 'health-check') {
@@ -199,15 +206,20 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
       .innerJoin(healthChecks, eq(healthChecks.id, healthCheckActions.healthCheckId))
       .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
       .where(
-        conditions(filter, {
-          organizationId: healthCheckActions.organizationId,
-          itemId: healthCheckActions.id,
-          meetingId: healthCheckActions.healthCheckId,
-          teamId: healthChecks.teamId,
-          ownerId: healthCheckActions.ownerId,
-          doneAt: healthCheckActions.doneAt,
-          droppedAt: healthCheckActions.droppedAt,
-        }),
+        and(
+          conditions(filter, {
+            organizationId: healthCheckActions.organizationId,
+            itemId: healthCheckActions.id,
+            meetingId: healthCheckActions.healthCheckId,
+            teamId: healthChecks.teamId,
+            ownerId: healthCheckActions.ownerId,
+            doneAt: healthCheckActions.doneAt,
+            droppedAt: healthCheckActions.droppedAt,
+          }),
+          filter.viewerId
+            ? privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, filter.organizationId, filter.viewerId)
+            : undefined,
+        ),
       );
   }
   return db
@@ -289,6 +301,7 @@ export async function meetingActions(
   kind: ActionItemKind,
   meeting: { id: string; organizationId: string; teamId: string | null },
   guest: boolean,
+  viewerId?: string,
 ) {
   const { organizationId, teamId } = meeting;
   return {
@@ -296,15 +309,20 @@ export async function meetingActions(
     actionItems: await listActionItems({ organizationId, meetingId: meeting.id }, [kind]),
     teamActions: guest
       ? []
-      : await listActionItems({ organizationId, teamId, exceptMeetingId: meeting.id, status: 'open' }),
+      : await listActionItems({ organizationId, teamId, exceptMeetingId: meeting.id, status: 'open', viewerId }),
     actionOwners: guest ? [] : await actionOwnersOf(organizationId, teamId),
   };
 }
 
 /** An item of the organisation, with the team whose list it is on, or undefined. */
-export async function findActionItem(organizationId: string, kind: ActionItemKind, id: string) {
+export async function findActionItem(
+  organizationId: string,
+  kind: ActionItemKind,
+  id: string,
+  viewerId?: string,
+) {
   if (!isUuid(id)) return undefined;
-  const [row] = await rowsOf(kind, { organizationId, itemId: id });
+  const [row] = await rowsOf(kind, { organizationId, itemId: id, viewerId });
   return row && { ...toItem(kind, row), organizationId, teamId: row.teamId };
 }
 
@@ -712,12 +730,31 @@ jobs.register(actionRemindersJob);
 // ── Routes ──────────────────────────────────────────────────────────────────
 
 /** The team of a meeting of the organisation (null for an organisation-wide one), or a 404. */
-async function meetingTeam(kind: ActionItemKind, organizationId: string, id: string) {
-  const table = kind === 'retrospective' ? retrospectives : kind === 'health-check' ? healthChecks : standups;
+async function meetingTeam(kind: ActionItemKind, organizationId: string, id: string, userId: string) {
+  if (kind === 'retrospective') {
+    const [meeting] = await db
+      .select({ teamId: retrospectives.teamId, isPrivate: retrospectives.isPrivate })
+      .from(retrospectives)
+      .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)));
+    if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) {
+      fail(404, 'Meeting not found.');
+    }
+    return meeting.teamId;
+  }
+  if (kind === 'health-check') {
+    const [meeting] = await db
+      .select({ teamId: healthChecks.teamId, isPrivate: healthChecks.isPrivate })
+      .from(healthChecks)
+      .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)));
+    if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) {
+      fail(404, 'Meeting not found.');
+    }
+    return meeting.teamId;
+  }
   const [meeting] = await db
-    .select({ teamId: table.teamId })
-    .from(table)
-    .where(and(eq(table.id, id), eq(table.organizationId, organizationId)));
+    .select({ teamId: standups.teamId })
+    .from(standups)
+    .where(and(eq(standups.id, id), eq(standups.organizationId, organizationId)));
   return meeting ? meeting.teamId : fail(404, 'Meeting not found.');
 }
 
@@ -748,17 +785,18 @@ export const actionItemRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (a
   // A team's list, or the organisation-wide one, filtered by owner and status,
   // with who can own its items. `?kind=&meeting=` gives one meeting's items.
   app.get('/api/action-items', async (request): Promise<ActionItemList> => {
-    const { organizationId } = request.org!;
+    const { organizationId, user } = request.org!;
     const query = listQuerySchema.safeParse(request.query);
     if (!query.success) fail(400, 'Invalid request.');
     const { team, owner, status, kind, meeting } = query.data;
     const filter: Filter = {
       organizationId,
+      viewerId: user.id,
       status: status === 'all' ? undefined : status,
       ownerId: owner === undefined ? undefined : owner === 'none' ? null : owner,
     };
     if (kind && meeting) {
-      const teamId = await meetingTeam(kind, organizationId, meeting);
+      const teamId = await meetingTeam(kind, organizationId, meeting, user.id);
       return {
         items: await listActionItems({ ...filter, meetingId: meeting }, [kind]),
         owners: await actionOwnersOf(organizationId, teamId),
@@ -773,9 +811,9 @@ export const actionItemRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (a
 
   // Changes an item's status, owner or due day, wherever it came from.
   app.post<{ Params: { kind: string; id: string } }>('/api/action-items/:kind/:id', async (request, reply) => {
-    const { organizationId } = request.org!;
+    const { organizationId, user } = request.org!;
     const item =
-      (await findActionItem(organizationId, kindOf(request.params.kind), request.params.id)) ??
+      (await findActionItem(organizationId, kindOf(request.params.kind), request.params.id, user.id)) ??
       fail(404, 'Action item not found.');
     const change = updateActionItemSchema.safeParse(request.body ?? {});
     if (!change.success) fail(400, 'Invalid request.');

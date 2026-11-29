@@ -14,7 +14,8 @@
   "start": {
     "label": "Start a health check",
     "placeholder": "e.g. Health check, Q4",
-    "submit": "Start"
+    "submit": "Start",
+    "private": "Private to team members"
   },
   "list": {
     "history": "History",

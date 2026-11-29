@@ -13,11 +13,15 @@ export type RecurringSettings =
       facilitated: boolean;
       /** Whether each one opens with an icebreaker; a new question is picked each time. */
       icebreaker: boolean;
+      /** Whether each one is private to the team's members. */
+      isPrivate?: boolean;
     }
   | {
       kind: 'health-check';
       areas: { name: string; green: string; red: string }[];
       facilitated: boolean;
+      /** Whether each one is private to the team's members. */
+      isPrivate?: boolean;
     };
 
 /**

@@ -30,6 +30,9 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `SMTP_URL` | No | — | Send email through your own [SMTP server](#email). |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` | No | — | Let people [sign in with Microsoft](#sign-in-with-microsoft). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | Let people [sign in with Google](#sign-in-with-google). |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | No | — | Let people [sign in with OpenID Connect (OIDC)](#sign-in-with-oidc) (Keycloak, Authentik, Okta or any custom provider). |
+| `OIDC_DISPLAY_NAME`, `OIDC_SCOPES`, `OIDC_ALLOWED_DOMAINS` | No | `SSO`, `openid email profile`, any domain | Optional label, scopes and comma-separated email domain allowlist for [OpenID Connect](#sign-in-with-oidc). |
+| `DISABLE_PASSWORD_SIGN_IN` | No | `false` | Set to `true` to [disable email and password sign-in](#disable-password-sign-in) once an SSO provider is configured (`false` overrides a saved setting). |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | No | — | Offer **Connect with Linear** in [issue tracker settings](#connect-with-linear-and-jira). |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | Offer **Connect with Jira** (Jira Cloud) in [issue tracker settings](#connect-with-linear-and-jira). |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | Offer **Connect with GitHub**, through your [GitHub App](#connect-with-github). |
@@ -199,6 +202,53 @@ For example, `https://scrum.example.com/api/auth/callback/google`.
 4. Copy the **Client ID** into `GOOGLE_CLIENT_ID` and the **Client secret** into `GOOGLE_CLIENT_SECRET`.
 5. So that organisations can connect their Google Workspace, enable the **Admin SDK API** for the project under **APIs & Services**, and add the scopes `https://www.googleapis.com/auth/admin.directory.domain.readonly`, `https://www.googleapis.com/auth/admin.directory.customer.readonly` and `https://www.googleapis.com/auth/admin.directory.user.readonly` under **Data Access**. OpenSCRUM uses them only while an administrator connects, to read the Workspace's domains, or [imports people](/features/accounts-and-organisations#importing-people), to read its users. Google may ask you to verify an **External** app that uses these scopes before people outside your own Workspace can grant them.
 
+#### OpenID Connect (OIDC) {#sign-in-with-oidc}
+
+OpenSCRUM can connect to any standard OpenID Connect identity provider — including **Keycloak**, **Authentik**, **Okta**, **Zitadel**, **Authelia** and **Pocket ID** — through environment variables or **Instance settings** without restarting.
+
+Register a confidential OIDC client with your provider and add this **redirect URI**:
+
+```text
+PUBLIC_URL/api/auth/callback/oidc
+```
+
+For example, `https://scrum.example.com/api/auth/callback/oidc`. OpenSCRUM uses Authorization Code flow with PKCE and verifies ID tokens against the provider's OpenID discovery document (`/.well-known/openid-configuration`) and JWKS endpoint.
+
+| Setting | Required | Default | Purpose |
+|---|---|---|---|
+| `OIDC_ISSUER_URL` | Yes | — | The provider's issuer URL (such as `https://idp.example.com/realms/acme`) or full `/.well-known/openid-configuration` URL. Must use `https://`. |
+| `OIDC_CLIENT_ID` | Yes | — | Client ID registered with the provider. |
+| `OIDC_CLIENT_SECRET` | Yes | — | Client secret registered with the provider. Encrypted at rest when saved in Instance settings. |
+| `OIDC_DISPLAY_NAME` | No | `SSO` | Label shown on the sign-in button (e.g. `Keycloak`, `Authentik`, `Okta`). |
+| `OIDC_SCOPES` | No | `openid email profile` | Space-separated scopes to request (`openid` is always included). |
+| `OIDC_ALLOWED_DOMAINS` | No | Any domain | Comma-separated email domains allowed to sign in (e.g. `example.com, corp.example.com`). |
+
+Accounts are automatically linked to an existing account with the same verified email address, or created automatically when the provider returns `email_verified: true` and the address matches `OIDC_ALLOWED_DOMAINS` (if set).
+
+Provider notes:
+
+- **Keycloak:** Create an OpenID Connect client with **Client authentication** enabled and **Standard flow** on. Set `OIDC_ISSUER_URL` to `https://keycloak.example.com/realms/<your-realm>`. Ensure your realm verifies email addresses (`email_verified` claim).
+- **Authentik:** Create an **OAuth2/OpenID Provider** (Confidential client) and attach an Application. Set `OIDC_ISSUER_URL` to the provider's OpenID Configuration URL (`https://authentik.example.com/application/o/<slug>/`).
+- **Okta:** Create a **Web Application** OIDC integration. Set `OIDC_ISSUER_URL` to your Okta domain or authorisation server issuer (e.g. `https://your-org.okta.com/oauth2/default`).
+
+#### Disabling email and password sign-in {#disable-password-sign-in}
+
+Once at least one sign-in provider (Microsoft, Google or OpenID Connect) is configured, you can disable email and password sign-in so everyone signs in through SSO:
+
+- In **Instance settings** under **Sign-in providers**, tick **Disable email and password sign-in** and save; or
+- Set `DISABLE_PASSWORD_SIGN_IN=true` in the server's environment.
+
+OpenSCRUM refuses to disable password sign-in unless at least one sign-in provider is configured. During first-run setup on an empty install, the setup wizard remains available until the first account is created.
+
+**Emergency recovery:** If your SSO provider becomes unavailable or misconfigured while password sign-in is disabled, re-enable email and password sign-in from the server:
+
+```bash
+docker compose exec app node apps/server/src/enable-password-sign-in-cli.ts
+docker compose restart app
+```
+
+Without Docker, run `pnpm --filter @openscrum/server enable-password-sign-in` and restart the server. If `DISABLE_PASSWORD_SIGN_IN=true` was set in `.env`, set `DISABLE_PASSWORD_SIGN_IN=false` (or remove it) and restart instead. You can then also generate a one-time [password reset link](/features/accounts-and-organisations#when-no-administrator-can-sign-in) if needed.
+
 ## Connect with Linear and Jira {#connect-with-linear-and-jira}
 
 By default an owner or admin connects Jira or Linear by pasting a token. If you register an OAuth app with a tracker, OpenSCRUM also offers a **Connect with Linear** or **Connect with Jira** button, which sends them through the tracker's own consent screen instead. Each tracker is optional and independent, and needs both its client ID and its secret: setting only one of the two stops the server starting. With neither, that tracker is connected by token only and nothing else about [Settings](/features/issue-trackers) changes.
@@ -269,7 +319,7 @@ Instance administrators can set these in the app instead of in the environment. 
 | Section | What you can set |
 |---|---|
 | Email | Send with Resend or an SMTP server, and who to send from (`EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL`). **Send a test email** sends to your own address and, if it fails, says why. |
-| Sign-in providers | The client ID and secret of your Microsoft and Google apps, with the redirect addresses to give each provider ready to copy. |
+| Sign-in providers | Microsoft, Google and generic OpenID Connect (OIDC) credentials with copyable redirect addresses, plus the option to disable email and password sign-in once SSO is configured. |
 | Tracker apps | The client ID and secret of your Linear and Jira apps, with the redirect address for each. |
 | Public address | Shows [`PUBLIC_URL`](#public-url), and warns you if it is not the address you opened the page at. |
 | Instance webhooks | Addresses to tell when an organisation is created or someone signs up, for a Slack channel or a CRM. They are signed, retried and logged like an organisation's webhooks, and only instance administrators see them. See [Instance webhooks](/features/webhooks#instance-webhooks). |
@@ -333,6 +383,7 @@ If you run the app container yourself rather than through the provided `docker-c
 | `ERROR_ALERT_THRESHOLD`, `ERROR_ALERT_WINDOW_MINUTES` | No | As above | As above. |
 | `EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL` | No | — | As above. |
 | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | No | — | As above. |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_DISPLAY_NAME`, `OIDC_SCOPES`, `OIDC_ALLOWED_DOMAINS`, `DISABLE_PASSWORD_SIGN_IN` | No | — | As above. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | As above. |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | As above. |
 | `NODE_EXTRA_CA_CERTS` | No | — | Path to a PEM file of extra certificate authorities to trust, for [private CAs](#network-access). |

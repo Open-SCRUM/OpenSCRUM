@@ -33,6 +33,10 @@ export const teamSettings = pgTable(
     /** A built-in retrospective template. */
     retroTemplate: text('retro_template'),
     retroVotes: integer('retro_votes'),
+    /** Whether new retrospectives for this team start private to its members by default. */
+    privateRetrospectives: boolean('private_retrospectives').notNull().default(false),
+    /** Whether new health checks for this team start private to its members by default. */
+    privateHealthChecks: boolean('private_health_checks').notNull().default(false),
     /**
      * Where the team imports stories from and sends action items to in the
      * organisation's connection: a Linear team, a Jira project and issue type,

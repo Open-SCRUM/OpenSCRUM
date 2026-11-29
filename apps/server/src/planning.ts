@@ -18,6 +18,7 @@ import {
   meetingTeamSchema,
   MAX_BULK_STORIES,
   moveStorySchema,
+  pinReferenceStorySchema,
   planningRoleSchema,
   renameSessionSchema,
   renameStorySchema,
@@ -29,6 +30,8 @@ import {
   trackerNames,
   type PlanningAsyncState,
   type PlanningState,
+  type ReferenceStoriesInfo,
+  type ReferenceStory,
   type RefreshResult,
   type SendEstimatesResult,
   type StoryDetails,
@@ -87,6 +90,11 @@ import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { summarise, summaryCsv } from './summary.ts';
+import {
+  canManageReferenceStories,
+  insertReferenceStory,
+  listReferenceStories,
+} from './reference-stories.ts';
 import { meetingDefaults } from './team-settings.ts';
 import { chosenTeam, teamFilter } from './teams.ts';
 import { emit, estimatePayload, meetingPayload } from './webhooks.ts';
@@ -1049,6 +1057,65 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         .where(eq(planningStories.id, story.id));
     },
     { facilitatorOnly: true },
+  );
+
+  // Lists the reference (anchor) stories relevant to this planning session:
+  // the session's team's references, falling back to the organisation's.
+  // Guests in the session can read them while voting too.
+  app.get<{ Params: { id: string } }>(
+    '/api/planning/sessions/:id/reference-stories',
+    { config: { guestsAllowed: true } satisfies GuestsConfig },
+    async (request): Promise<ReferenceStoriesInfo> => {
+      const viewer = viewerOf(request);
+      const found =
+        (await findSessionFor(viewer, request.params.id)) ?? fail(404, 'Session not found.');
+      const { session, role } = found;
+      const { stories, inherited } = await listReferenceStories(
+        session.organizationId,
+        session.teamId,
+        { fallback: true },
+      );
+      const canManage =
+        viewer.guestSession === null &&
+        (await canManageReferenceStories(session.organizationId, session.teamId, viewer.id, role));
+      return { stories, canManage, inherited };
+    },
+  );
+
+  // Pins an already-estimated story from this session as a reference story for
+  // its team (or for the organisation if the session has no team).
+  app.post<{ Params: { id: string; storyId: string } }>(
+    '/api/planning/sessions/:id/stories/:storyId/pin-reference',
+    async (request): Promise<ReferenceStory> => {
+      const { user, organizationId, role } = request.org!;
+      const found =
+        (await findSession(organizationId, request.params.id, user.id)) ??
+        fail(404, 'Session not found.');
+      const { session } = found;
+      if (!(await canManageReferenceStories(organizationId, session.teamId, user.id, role))) {
+        fail(403, 'Only an owner, an admin or a team admin can pin reference stories.');
+      }
+      const story = await storyIn(session, request.params.storyId);
+      if (!story.estimate) {
+        fail(409, 'Agree an estimate for this story before pinning it as a reference.');
+      }
+      const parsed = pinReferenceStorySchema.safeParse(request.body ?? {});
+      if (!parsed.success) {
+        fail(400, parsed.error.issues[0]?.message ?? 'Invalid request.');
+      }
+      const created = await insertReferenceStory({
+        organizationId,
+        teamId: session.teamId,
+        cardValue: story.estimate,
+        title: story.title,
+        notes: parsed.data.notes ?? '',
+        issueKey: story.externalKey,
+        issueUrl: story.externalUrl,
+        createdBy: user.id,
+      });
+      pubsub.publish(channelFor(organizationId, session.id), 'changed');
+      return created;
+    },
   );
 
   // Moves a story up or down a place, or in front of another story. The move

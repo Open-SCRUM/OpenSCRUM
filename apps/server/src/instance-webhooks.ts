@@ -76,7 +76,7 @@ export const announceOrganisation = (
 /** How an account was made, as far as whoever made it knows. */
 export type SignUpRoute =
   /** By Better Auth: with a password, or by signing in with a provider for the first time. */
-  | { provider: SignInProvider | 'password' | undefined }
+  | { provider: SignInProvider | 'oidc' | 'password' | undefined }
   /** By an admin importing people from a directory into an organisation. */
   | { importedInto: string };
 
@@ -109,12 +109,13 @@ async function invitationFor(tx: Tx, user: { id: string; email: string }) {
 }
 
 /** How someone with an account signs in, from the sign-in methods it has: a provider's, or a password. */
-async function providerOf(tx: Tx, userId: string): Promise<SignInProvider | 'password'> {
+async function providerOf(tx: Tx, userId: string): Promise<SignInProvider | 'oidc' | 'password'> {
+  const known = [...SIGN_IN_PROVIDERS, 'oidc'] as const;
   const rows = await tx
     .select({ providerId: accounts.providerId })
     .from(accounts)
-    .where(and(eq(accounts.userId, userId), inArray(accounts.providerId, [...SIGN_IN_PROVIDERS])));
-  return SIGN_IN_PROVIDERS.find((provider) => rows.some((row) => row.providerId === provider)) ?? 'password';
+    .where(and(eq(accounts.userId, userId), inArray(accounts.providerId, [...known])));
+  return known.find((provider) => rows.some((row) => row.providerId === provider)) ?? 'password';
 }
 
 /**

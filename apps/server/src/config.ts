@@ -1,9 +1,21 @@
 import { z } from 'zod';
+import { parseAllowedDomains, validateOidcIssuerUrl } from './sign-in/oidc.ts';
 import { DEFAULT_TRUSTED_PROXIES, parseTrustedProxies } from './trusted-proxies.ts';
 
 /** An optional setting, where an empty value (as Docker Compose passes on) means unset. */
 const optional = <T extends z.ZodType>(type: T) =>
   z.preprocess((value) => (value === '' ? undefined : value), type.optional());
+
+/** An optional boolean string ('true' or 'false'), kept as a string so it matches instance settings. */
+const optionalBoolString = () =>
+  z.preprocess(
+    (value) => {
+      if (typeof value !== 'string') return value;
+      const trimmed = value.trim().toLowerCase();
+      return trimmed === '' ? undefined : trimmed;
+    },
+    z.enum(['true', 'false']).optional(),
+  );
 
 // All configuration comes from environment variables so the server stays
 // stateless and can run as one instance (self-hosted) or many (hosted).
@@ -68,6 +80,17 @@ const schema = z.object({
   MICROSOFT_CLIENT_SECRET: optional(z.string()),
   GOOGLE_CLIENT_ID: optional(z.string()),
   GOOGLE_CLIENT_SECRET: optional(z.string()),
+  // Optional generic OpenID Connect (OIDC) sign-in (Keycloak, Authentik, Okta
+  // and custom providers). Needs issuer URL, client ID and client secret.
+  OIDC_ISSUER_URL: optional(z.string()),
+  OIDC_CLIENT_ID: optional(z.string()),
+  OIDC_CLIENT_SECRET: optional(z.string()),
+  OIDC_DISPLAY_NAME: optional(z.string()),
+  OIDC_SCOPES: optional(z.string()),
+  OIDC_ALLOWED_DOMAINS: optional(z.string()),
+  // Set to 'true' to disable email/password sign-in once SSO is configured, or
+  // 'false' to force password sign-in on (overriding a saved instance setting).
+  DISABLE_PASSWORD_SIGN_IN: optionalBoolString(),
   // Optional "Connect with" buttons for the issue trackers, instead of pasting
   // a token. Each needs both its client ID and its secret, from an OAuth app
   // registered with that tracker. Without them people paste a token.
@@ -123,6 +146,27 @@ export const parseConfig = (env: Record<string, string | undefined>) =>
           ctx.addIssue({
             code: 'custom',
             message: `Set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET, or neither.`,
+          });
+        }
+      }
+      const oidcCore = [value.OIDC_ISSUER_URL, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET].filter(Boolean).length;
+      const oidcExtras = [value.OIDC_DISPLAY_NAME, value.OIDC_SCOPES, value.OIDC_ALLOWED_DOMAINS].some(Boolean);
+      if ((oidcCore > 0 && oidcCore < 3) || (oidcCore === 0 && oidcExtras)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Set OIDC_ISSUER_URL, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET together, or leave all OIDC settings empty.',
+        });
+      }
+      if (value.OIDC_ISSUER_URL) {
+        const issuerProblem = validateOidcIssuerUrl(value.OIDC_ISSUER_URL);
+        if (issuerProblem) ctx.addIssue({ code: 'custom', message: issuerProblem });
+      }
+      if (value.OIDC_ALLOWED_DOMAINS) {
+        const { invalid } = parseAllowedDomains(value.OIDC_ALLOWED_DOMAINS);
+        if (invalid.length > 0) {
+          ctx.addIssue({
+            code: 'custom',
+            message: `OIDC_ALLOWED_DOMAINS takes domain names separated by commas, not: ${invalid.join(', ')}.`,
           });
         }
       }

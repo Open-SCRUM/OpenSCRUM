@@ -45,6 +45,8 @@ export const healthChecks = pgTable(
     facilitatorId: uuid('facilitator_id').references(() => users.id, { onDelete: 'set null' }),
     /** The team the health check belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Whether only members of `teamId` (and invited guests) can see and join it. */
+    isPrivate: boolean('is_private').notNull().default(false),
     /** When it was archived: hidden from the main list and read-only. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** When the votes were revealed; null until then. */

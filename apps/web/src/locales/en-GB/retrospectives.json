@@ -224,6 +224,7 @@
   },
   "start": {
     "icebreaker": "Start with an icebreaker question",
+    "private": "Private to team members",
     "label": "Start a retrospective",
     "placeholder": "e.g. Sprint 12 retrospective",
     "submit": "Start",

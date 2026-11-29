@@ -1,11 +1,16 @@
 import type { HealthCheckSummary as HealthCheckListItem } from '@openscrum/shared';
+import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { ScheduledList } from '../../components/ScheduleNext.tsx';
 import { api, errorMessage } from '../../api.ts';
+import { useOrganisation } from '../../organisation.ts';
 import { InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
 import { actionListPath } from '../actions/TeamActions.tsx';
@@ -28,10 +33,15 @@ export function HealthChecks() {
   const archived = useSearchParams()[0].has('archived');
   // Set when coming here because a meeting was deleted.
   const notice = (useLocation().state as { notice?: string } | null)?.notice;
+  const { user } = useOrganisation();
   // undefined while loading.
   const [meetings, setMeetings] = useState<(HealthCheckListItem & InTeam)[]>();
+  const [isPrivate, setIsPrivate] = useState(false);
   const { teams, defaultTeamId } = useTeams();
   const [startIn, setStartIn] = useStartTeam(defaultTeamId);
+  const canStartPrivate = Boolean(
+    startIn && teams.find((team) => team.id === startIn)?.members.some((member) => member.userId === user.id),
+  );
   const teamFilter = useTeamFilter(teams);
   const teamLabel = useTeamLabel(teams);
 
@@ -45,6 +55,14 @@ export function HealthChecks() {
   useEffect(() => {
     if (!archived) load();
   }, [archived, load]);
+
+  useEffect(() => {
+    if (archived) return;
+    api<{ isPrivate?: boolean }>('GET', `/api/health-checks/start-defaults?team=${startIn}`).then(
+      (result) => setIsPrivate(Boolean(result.isPrivate)),
+      () => {},
+    );
+  }, [archived, startIn]);
 
   const moveTo = async (id: string, teamId: string | null) => {
     await errorMessage(api('POST', `/api/health-checks/${id}/team`, { teamId }));
@@ -79,6 +97,7 @@ export function HealthChecks() {
             try {
               const meeting = await api<{ id: string }>('POST', '/api/health-checks', {
                 name,
+                isPrivate: canStartPrivate ? isPrivate : false,
                 ...startTeam(startIn),
               });
               navigate(`/health-checks/${meeting.id}`);
@@ -88,6 +107,18 @@ export function HealthChecks() {
           }}
         >
           <TeamPicker id="health-check-team" teams={teams} value={startIn} onChange={setStartIn} />
+          {canStartPrivate && (
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="health-check-private"
+                checked={isPrivate}
+                onCheckedChange={(checked) => setIsPrivate(checked === true)}
+              />
+              <Label htmlFor="health-check-private" className="text-sm font-normal text-muted-foreground">
+                {t('start.private')}
+              </Label>
+            </div>
+          )}
         </InlineForm>
       </PageHeader>
 
@@ -140,6 +171,14 @@ export function HealthChecks() {
                 key={meeting.id}
                 to={`/health-checks/${meeting.id}`}
                 name={meeting.name}
+                badges={
+                  meeting.isPrivate ? (
+                    <Badge variant="secondary" className="gap-1">
+                      <Lock aria-hidden className="size-3" />
+                      {t('privacy.badge', { ns: 'meeting' })}
+                    </Badge>
+                  ) : undefined
+                }
                 date={{ at: meeting.createdAt }}
                 team={teamLabel(meeting.teamId)}
                 action={

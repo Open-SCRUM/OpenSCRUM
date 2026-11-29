@@ -13,7 +13,15 @@ import { api } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections } from '../../ui.tsx';
 import { Webhooks } from '../Webhooks.tsx';
 import { PasswordResetLinks } from './PasswordResetLinks.tsx';
-import { AppSettings, AzureDevOpsSettings, EmailSection, GitHubAppSettings, PublicAddress } from './sections.tsx';
+import {
+  AppSettings,
+  AzureDevOpsSettings,
+  EmailSection,
+  GitHubAppSettings,
+  OidcSettings,
+  PasswordSignInSettings,
+  PublicAddress,
+} from './sections.tsx';
 
 /**
  * What an instance administrator uses to set up email, sign-in and tracker
@@ -86,6 +94,8 @@ export function InstanceSettings() {
         >
           <div id="sign-in" className="-scroll-mt-12 space-y-10">
             {signIn}
+            <OidcSettings view={view} onSaved={setView} />
+            <PasswordSignInSettings view={view} onSaved={setView} />
           </div>
         </Section>
         <Section

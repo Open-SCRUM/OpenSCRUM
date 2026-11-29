@@ -1,7 +1,7 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware, isAPIError } from 'better-auth/api';
-import { haveIBeenPwned, organization } from 'better-auth/plugins';
+import { genericOAuth, haveIBeenPwned, organization } from 'better-auth/plugins';
 import {
   accentColorSchema,
   localeSchema,
@@ -11,6 +11,7 @@ import {
   signInProviderNames,
   type SignInMethod,
   type SignInProvider,
+  type SsoProvider,
 } from '@openscrum/shared';
 import { and, asc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -20,7 +21,13 @@ import * as schema from './db/schema.ts';
 import { recordEmailOutcome } from './operator-dashboard.ts';
 import { createSendEmail, linkEmail, savedLocaleOf, type SendEmail } from './email.ts';
 import { emailTemplates } from './emails/index.ts';
-import { followSettings, isListedAdmin, signInProviderApps } from './instance-settings.ts';
+import {
+  followSettings,
+  isListedAdmin,
+  oidcProviderConfig,
+  passwordSignInDisabled,
+  signInProviderApps,
+} from './instance-settings.ts';
 import { announceOrganisation, announceSignUp, forgetAccount } from './instance-webhooks.ts';
 import {
   countOne,
@@ -36,6 +43,12 @@ import {
 import { setupGate, type SetupGate } from './setup.ts';
 import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { domainOf, findClaim, type DomainClaim } from './sign-in/claims.ts';
+import {
+  buildOidcGenericOAuthConfig,
+  isOidcDomainAllowed,
+  OIDC_PROVIDER_ID,
+  type OidcProviderConfig,
+} from './sign-in/oidc.ts';
 
 /** A pending, unexpired invitation, or undefined. */
 export async function findPendingInvitation(id: string) {
@@ -74,11 +87,12 @@ async function isInvited(email: string) {
  * first sign-in with a provider (its callback, or an ID token sent to sign-in).
  */
 function signUpProvider(ctx: { path?: string; params?: unknown; body?: unknown } | null | undefined) {
-  if (ctx?.path === '/sign-up/email') return 'password';
+  if (ctx?.path === '/sign-up/email') return 'password' as const;
   const named = [
     (ctx?.params as Record<string, unknown> | undefined)?.id,
     (ctx?.body as Record<string, unknown> | undefined)?.provider,
   ];
+  if (named.includes(OIDC_PROVIDER_ID)) return OIDC_PROVIDER_ID;
   return SIGN_IN_PROVIDERS.find((provider) => named.includes(provider));
 }
 
@@ -184,6 +198,8 @@ export function createAuth({
   multiTenant,
   sendEmail,
   providers = {},
+  oidc,
+  disablePasswordSignIn = false,
   setup,
   limits: limitSettings,
   breachCheck = breachCheckSetting,
@@ -193,6 +209,10 @@ export function createAuth({
   sendEmail?: SendEmail;
   /** The apps for signing in with Microsoft or Google. Each provider is offered only if given. */
   providers?: Partial<Record<SignInProvider, ProviderApp>>;
+  /** Optional generic OpenID Connect (OIDC) provider configured for this instance. */
+  oidc?: OidcProviderConfig;
+  /** Disables email/password sign-in once at least one SSO provider is configured. */
+  disablePasswordSignIn?: boolean;
   /** Asks for the setup code before the very first account is created. Without it, no code is needed. */
   setup?: SetupGate;
   /** Limits to use instead of the environment's (see rate-limits.ts), as tests do. */
@@ -201,6 +221,17 @@ export function createAuth({
   breachCheck?: boolean;
 }) {
   const limits = limitsFor(multiTenant, limitSettings);
+  const ssoProviders: SsoProvider[] = oidc
+    ? [{ id: oidc.id, protocol: oidc.protocol, name: oidc.name }]
+    : [];
+  const hasAnySsoProvider =
+    SIGN_IN_PROVIDERS.some((id) => Boolean(providers[id])) || ssoProviders.length > 0;
+  if (disablePasswordSignIn && !hasAnySsoProvider) {
+    console.warn(
+      'DISABLE_PASSWORD_SIGN_IN is true, but no sign-in provider is configured; keeping email and password sign-in enabled to prevent lockout.',
+    );
+  }
+  const passwordSignInEnabled = !(disablePasswordSignIn && hasAnySsoProvider);
 
   /**
    * Counts an invitation about to be sent against the daily caps of the person
@@ -365,6 +396,38 @@ export function createAuth({
     },
     user: {
       modelName: 'users',
+      // Enforces OIDC domain restrictions, claimed-domain priority, and verified
+      // email requirements across sign-in, account linking, and account creation.
+      validateUserInfo: async ({ user, source }) => {
+        if (source.method === 'oauth' && source.oauth?.providerId === OIDC_PROVIDER_ID && oidc) {
+          const email = user.email;
+          if (!email) {
+            return {
+              error: 'email_not_found',
+              errorDescription: 'The provider did not return an email address.',
+            };
+          }
+          const claim = await claimFor(email);
+          if (claim) {
+            return {
+              error: 'domain_not_allowed',
+              errorDescription: `Addresses at ${domainOf(email)} sign in with ${signInProviderNames[claim.provider]}.`,
+            };
+          }
+          if (!isOidcDomainAllowed(email, oidc.allowedDomains)) {
+            return {
+              error: 'domain_not_allowed',
+              errorDescription: `Signing in with ${oidc.name} is not allowed for ${domainOf(email)}.`,
+            };
+          }
+          if (!user.emailVerified) {
+            return {
+              error: 'email_not_verified',
+              errorDescription: 'Your identity provider has not verified this email address.',
+            };
+          }
+        }
+      },
       // The language someone chose, which the app and the emails sent to them
       // are written in. Sign-up sets it from the language the page was in.
       additionalFields: {
@@ -385,9 +448,23 @@ export function createAuth({
       },
     },
     session: { modelName: 'sessions' },
-    account: { modelName: 'accounts' },
+    account: {
+      modelName: 'accounts',
+      // On a self-hosted install without email, existing password accounts have
+      // no way to verify their address in OpenSCRUM; once SSO is configured
+      // (and the IdP verifies the address), allow linking to those accounts so
+      // administrators do not lock themselves out when disabling passwords.
+      ...(!multiTenant && !sendEmail && {
+        accountLinking: { requireLocalEmailVerified: false },
+      }),
+    },
     verification: { modelName: 'verifications' },
     plugins: [
+      // Always included as a fixed tuple element (empty when OIDC is unset) so
+      // Better Auth keeps inferring plugin fields such as activeOrganizationId.
+      genericOAuth({
+        config: oidc ? [buildOidcGenericOAuthConfig(oidc, { requireEmailVerification: Boolean(sendEmail) })] : [],
+      }),
       // A new password (signing up, resetting or changing it) must not be one
       // known from a data breach. Only the first 5 characters of its SHA-1
       // hash go to Have I Been Pwned, which answers with every breached
@@ -472,6 +549,26 @@ export function createAuth({
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
         const { email, invitationId } = (ctx.body ?? {}) as Record<string, unknown>;
+        // When an instance administrator disables email/password sign-in (with
+        // at least one SSO provider active), block password authentication and
+        // sign-up endpoints — while keeping initial first-run setup open.
+        if (
+          !passwordSignInEnabled &&
+          (ctx.path === '/sign-in/email' ||
+            ctx.path === '/sign-up/email' ||
+            ctx.path === '/request-password-reset' ||
+            ctx.path === '/forget-password')
+        ) {
+          const isInitialSetup =
+            ctx.path === '/sign-up/email' && Boolean(setup) && (await setup!.isOpen());
+          if (!isInitialSetup) {
+            throw new APIError('FORBIDDEN', {
+              code: 'PASSWORD_SIGN_IN_DISABLED',
+              message:
+                'Email and password sign-in is disabled on this instance. Sign in with single sign-on instead.',
+            });
+          }
+        }
         // After too many failed sign-ins for one address, from anywhere, the
         // next has to wait, however right its password (see rate-limits.ts).
         if (ctx.path === '/sign-in/email' && typeof email === 'string' && limits.signInFailures.max > 0) {
@@ -572,6 +669,18 @@ export function createAuth({
               ) {
                 return;
               }
+            } else if (ctx?.params?.id === OIDC_PROVIDER_ID && oidc) {
+              // Generic OIDC automatically provisions an account when the
+              // identity provider verifies the email address and its domain is
+              // permitted (on self-hosted installs, or whenever sign-up is open
+              // or the address has a pending invitation).
+              if (
+                user.emailVerified &&
+                isOidcDomainAllowed(user.email, oidc.allowedDomains) &&
+                (!multiTenant || (await isSignUpOpen()) || (await isInvited(user.email)))
+              ) {
+                return;
+              }
             } else if (ctx?.path === '/sign-up/email' || (await isSignUpOpen())) {
               return;
             }
@@ -628,6 +737,10 @@ export function createAuth({
     sendsEmail: Boolean(sendEmail),
     /** The providers people can sign in with, besides a password. */
     signInProviders: SIGN_IN_PROVIDERS.filter((id) => providers[id]),
+    /** Custom single sign-on providers (OIDC, and SAML 2.0 in future) offered by this instance. */
+    ssoProviders,
+    /** Whether email and password sign-in is enabled on this instance. */
+    passwordSignInEnabled,
     /** The apps registered with those providers. */
     providerApps: providers,
     /** How someone with this address signs in: with a provider, or with a password. */
@@ -647,7 +760,14 @@ export type Auth = ReturnType<typeof createAuth>;
  */
 export const createLiveAuth = (multiTenant: boolean, setup?: SetupGate) =>
   followSettings(() =>
-    createAuth({ multiTenant, sendEmail: recordEmailOutcome(createSendEmail()), providers: signInProviderApps(), setup }),
+    createAuth({
+      multiTenant,
+      sendEmail: recordEmailOutcome(createSendEmail()),
+      providers: signInProviderApps(),
+      oidc: oidcProviderConfig(),
+      disablePasswordSignIn: passwordSignInDisabled(),
+      setup,
+    }),
   );
 
 export const auth = createLiveAuth(config.MULTI_TENANT, setupGate);

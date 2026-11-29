@@ -278,6 +278,8 @@ export const teamSchema = z.object({
 export const teamMemberSchema = z.object({ role: z.enum(['member', 'admin']).default('member') });
 /** Which team a meeting belongs to: a team's id, or null for the whole organisation. */
 export const meetingTeamSchema = z.object({ teamId: z.uuid().nullable() });
+/** Whether a team meeting is restricted to members of its team. */
+export const meetingPrivacySchema = z.object({ isPrivate: z.boolean() });
 
 export type Team = {
   id: string;
@@ -688,6 +690,19 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 // ── Signing in with Microsoft and Google ────────────────────────────────────
 
+/** Protocols supported for custom single sign-on providers. Leaves room for SAML 2.0 alongside OIDC. */
+export const SSO_PROTOCOLS = ['oidc', 'saml'] as const;
+export type SsoProtocol = (typeof SSO_PROTOCOLS)[number];
+
+/** A custom single sign-on provider offered by this instance, as the sign-in pages need to show it. */
+export type SsoProvider = {
+  /** Identifier used in sign-in routes and callbacks (e.g. 'oidc'). */
+  id: string;
+  protocol: SsoProtocol;
+  /** Display name shown on the sign-in button (e.g. 'Keycloak', 'Authentik', 'Okta', 'SSO'). */
+  name: string;
+};
+
 /** The providers people can sign in with, besides a password. */
 export const SIGN_IN_PROVIDERS = ['microsoft', 'google'] as const;
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
@@ -757,6 +772,13 @@ export const INSTANCE_SETTINGS = {
   MICROSOFT_CLIENT_SECRET: { secret: true },
   GOOGLE_CLIENT_ID: { secret: false },
   GOOGLE_CLIENT_SECRET: { secret: true },
+  OIDC_ISSUER_URL: { secret: false },
+  OIDC_CLIENT_ID: { secret: false },
+  OIDC_CLIENT_SECRET: { secret: true },
+  OIDC_DISPLAY_NAME: { secret: false },
+  OIDC_SCOPES: { secret: false },
+  OIDC_ALLOWED_DOMAINS: { secret: false },
+  DISABLE_PASSWORD_SIGN_IN: { secret: false },
   LINEAR_CLIENT_ID: { secret: false },
   LINEAR_CLIENT_SECRET: { secret: true },
   JIRA_CLIENT_ID: { secret: false },
@@ -789,6 +811,8 @@ export type InstanceSettingsView = {
   redirectUrls: {
     microsoft: string[];
     google: string[];
+    /** Callback URL for the generic OpenID Connect (OIDC) provider. */
+    oidc: string[];
     linear: string[];
     jira: string[];
     /** The GitHub App's callback URL, which is its setup URL too. */
@@ -867,7 +891,7 @@ export const instanceWebhookEvents = Object.keys(INSTANCE_WEBHOOK_EVENTS) as [
 /** How an organisation came to be: in the setup wizard of a self-hosted install, or by someone who signed up to the hosted service. */
 export type OrganisationCreationMethod = 'setup' | 'sign_up';
 /** How someone's account was made. `invitation` is an account made to accept one, whichever way they sign in. */
-export type SignUpMethod = 'password' | 'microsoft' | 'google' | 'invitation' | 'import';
+export type SignUpMethod = 'password' | 'microsoft' | 'google' | 'oidc' | 'invitation' | 'import';
 
 /** What instance administrators send to make or change an instance webhook. */
 export const instanceWebhookSchema = webhookSchema.extend({
@@ -1089,6 +1113,8 @@ export type HomeMeeting = {
   startedAt: string;
   /** A retrospective's step; null for the other kinds. */
   phase: RetroPhase | null;
+  /** Whether this meeting is private to members of its team. */
+  isPrivate: boolean;
 } & AsyncListed;
 
 /** A meeting someone is in right now. */
@@ -1243,3 +1269,5 @@ export type ActionItemList = {
 /** Whether the viewer gets an email on the day their action items are due. */
 export const actionRemindersSchema = z.object({ on: z.boolean() });
 export type ActionReminders = z.infer<typeof actionRemindersSchema>;
+
+export * from './reference-stories.ts';

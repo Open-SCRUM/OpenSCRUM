@@ -83,9 +83,15 @@
     "title": "Invite people",
     "members": "Anyone in {{organisation}} can join with this link.",
     "membersAnonymous": "Anyone in your organisation can join with this link.",
+    "teamMembers": "Only members of this team can join with this link.",
     "memberLink": "Link for members",
     "copy": "Copy link",
     "copyByHand": "Your browser would not copy the link, so it is selected for you. Copy it with Ctrl+C, or ⌘C on a Mac."
+  },
+  "privacy": {
+    "badge": "Team only",
+    "makePrivate": "Make private to team",
+    "makePublic": "Make visible to organisation"
   },
   "timer": {
     "startTitle": "Start a timer",

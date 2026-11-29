@@ -9,7 +9,7 @@ import {
   type AsyncListed,
   type RetrospectiveSummary,
 } from '@openscrum/shared';
-import { Plus, X } from 'lucide-react';
+import { Lock, Plus, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
@@ -22,6 +22,7 @@ import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { ScheduledList } from '../../components/ScheduleNext.tsx';
 import { TemplatePicker } from './TemplatePicker.tsx';
 import { api, errorMessage } from '../../api.ts';
+import { useOrganisation } from '../../organisation.ts';
 import { Button, InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
 import { AsyncBadge, useAsyncStart } from './AsyncMeeting.tsx';
@@ -54,11 +55,16 @@ export function Retrospectives() {
   const [template, setTemplate] = useState<string>(DEFAULT_RETRO_TEMPLATE);
   const [custom, setCustom] = useState([{ name: '', prompt: '' }, { name: '', prompt: '' }]);
   const isCustom = template === 'custom';
+  const { user } = useOrganisation();
   // An icebreaker is chosen for each retrospective; it is not a team default.
   const [icebreaker, setIcebreaker] = useState(false);
+  const [isPrivate, setIsPrivate] = useState(false);
 
   const { teams, defaultTeamId } = useTeams();
   const [startIn, setStartIn] = useStartTeam(defaultTeamId);
+  const canStartPrivate = Boolean(
+    startIn && teams.find((team) => team.id === startIn)?.members.some((member) => member.userId === user.id),
+  );
   const teamFilter = useTeamFilter(teams);
   const teamLabel = useTeamLabel(teams);
   const asyncStart = useAsyncStart();
@@ -79,16 +85,17 @@ export function Retrospectives() {
     load();
   };
 
-  // The board and votes of the team where it has its own, otherwise the organisation's.
+  // The board, votes and privacy of the team where it has its own, otherwise the organisation's.
   useEffect(() => {
     if (archived) return;
-    api<{ template: string; votes: number }>(
+    api<{ template: string; votes: number; isPrivate?: boolean }>(
       'GET',
       `/api/retrospectives/start-defaults?team=${startIn}`,
     ).then(
       (result) => {
         setTemplate(result.template);
         setVotes(result.votes);
+        setIsPrivate(Boolean(result.isPrivate));
       },
       () => {},
     );
@@ -132,6 +139,7 @@ export function Retrospectives() {
                 votesPerPerson: votes,
                 template,
                 icebreaker,
+                isPrivate: canStartPrivate ? isPrivate : false,
                 ...startTeam(startIn),
                 ...asyncStart.body,
                 ...(isCustom ? { columns: custom } : {}),
@@ -169,6 +177,18 @@ export function Retrospectives() {
               {t('start.icebreaker')}
             </Label>
           </div>
+          {canStartPrivate && (
+            <div className="flex items-center gap-2 pt-1">
+              <Checkbox
+                id="retro-private"
+                checked={isPrivate}
+                onCheckedChange={(checked) => setIsPrivate(checked === true)}
+              />
+              <Label htmlFor="retro-private" className="text-sm font-normal text-muted-foreground">
+                {t('start.private')}
+              </Label>
+            </div>
+          )}
           <div className="space-y-2 pt-1">
             <TemplatePicker label={t('start.board')} value={template} onChange={setTemplate} />
             {isCustom && (
@@ -268,6 +288,12 @@ export function Retrospectives() {
                 badges={
                   <>
                     <Badge variant="secondary">{text.phase(retrospective.phase)}</Badge>
+                    {retrospective.isPrivate && (
+                      <Badge variant="secondary" className="gap-1">
+                        <Lock aria-hidden className="size-3" />
+                        {t('privacy.badge', { ns: 'meeting' })}
+                      </Badge>
+                    )}
                     <AsyncBadge
                       endsAt={retrospective.asyncEndsAt}
                       revealedAt={retrospective.asyncRevealedAt}

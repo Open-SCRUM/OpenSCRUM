@@ -95,6 +95,12 @@
       "description": "Wie viele Stimmen jede Person in den neuen Retrospektiven des Teams hat.",
       "label": "Stimmen pro Person für das Team"
     },
+    "privacy": {
+      "title": "Vertraulichkeit von Meetings",
+      "description": "Legen Sie fest, ob neue Retrospektiven und Health-Checks dieses Teams standardmäßig nur für Teammitglieder sichtbar sind. Bestehende Meetings bleiben unverändert.",
+      "retrospectives": "Neue Retrospektiven auf dieses Team beschränken",
+      "healthChecks": "Neue Health-Checks auf dieses Team beschränken"
+    },
     "trackers": {
       "descriptionAll": "Woher das Team Stories importiert und wohin es Aktionspunkte aus Retrospektiven sendet, und woher seine Stand-ups und Kapazitätspläne Issues und Sprints lesen. Es nutzt die Verbindung der Organisation; nur der Ort darin ist die eigene Wahl des Teams. In Azure DevOps beschränkt die Wahl eines Teams auf dessen Bereichspfade und Iterationen.",
       "title": "Issue-Tracker",

@@ -38,6 +38,7 @@ type Row = {
   phase: string | null;
   async_ends_at: Date | string | null;
   async_revealed_at: Date | string | null;
+  is_private: boolean;
 };
 
 /**
@@ -50,20 +51,21 @@ const everyMeeting = sql`(
     ${planningSessions.teamId} as team_id, ${planningSessions.createdAt} as started_at,
     null as phase, ${planningSessions.asyncEndsAt} as async_ends_at,
     ${planningSessions.asyncRevealedAt} as async_revealed_at,
+    false as is_private,
     ${planningSessions.organizationId} as organization_id, ${planningSessions.archivedAt} as archived_at
   from ${planningSessions}
   union all
   select 'refinement', ${refinements.id}, ${refinements.name}, ${refinements.teamId},
-    ${refinements.createdAt}, null, null, null, ${refinements.organizationId}, ${refinements.archivedAt}
+    ${refinements.createdAt}, null, null, null, false, ${refinements.organizationId}, ${refinements.archivedAt}
   from ${refinements}
   union all
   select 'retrospective', ${retrospectives.id}, ${retrospectives.name}, ${retrospectives.teamId},
     ${retrospectives.createdAt}, ${retrospectives.phase}, ${retrospectives.asyncEndsAt},
-    ${retrospectives.asyncRevealedAt}, ${retrospectives.organizationId}, ${retrospectives.archivedAt}
+    ${retrospectives.asyncRevealedAt}, ${retrospectives.isPrivate}, ${retrospectives.organizationId}, ${retrospectives.archivedAt}
   from ${retrospectives}
   union all
   select 'health-check', ${healthChecks.id}, ${healthChecks.name}, ${healthChecks.teamId},
-    ${healthChecks.createdAt}, null, null, null, ${healthChecks.organizationId}, ${healthChecks.archivedAt}
+    ${healthChecks.createdAt}, null, null, null, ${healthChecks.isPrivate}, ${healthChecks.organizationId}, ${healthChecks.archivedAt}
   from ${healthChecks}
   union all
   select 'standup', ${standups.id}, ${standups.name}, ${standups.teamId},
@@ -71,7 +73,7 @@ const everyMeeting = sql`(
       (select max(${standupDays.createdAt}) from ${standupDays} where ${standupDays.standupId} = ${standups.id}),
       ${standups.createdAt}
     ),
-    null, null, null, ${standups.organizationId}, ${standups.archivedAt}
+    null, null, null, false, ${standups.organizationId}, ${standups.archivedAt}
   from ${standups}
 ) as meeting`;
 
@@ -86,6 +88,7 @@ const toMeeting = (row: Row): HomeMeeting => ({
   phase: (row.phase as RetroPhase | null) ?? null,
   asyncEndsAt: row.async_ends_at === null ? null : iso(row.async_ends_at),
   asyncRevealedAt: row.async_revealed_at === null ? null : iso(row.async_revealed_at),
+  isPrivate: Boolean(row.is_private && row.team_id !== null),
 });
 
 const uuids = (ids: string[]) => sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
@@ -114,14 +117,16 @@ export const homeRoutes: FastifyPluginAsync<{ presence: Presence }> = async (app
         [
           sql`organization_id = ${organizationId}::uuid`,
           sql`archived_at is null`,
-          ...(teamIds.length > 0 ? [sql`(team_id is null or team_id in (${uuids(teamIds)}))`] : []),
+          ...(teamIds.length > 0
+            ? [sql`(team_id is null or team_id in (${uuids(teamIds)}))`]
+            : [sql`(not is_private or team_id is null)`]),
           ...conditions,
         ],
         sql` and `,
       );
     const find = (conditions: SQL[], limit: number) =>
       db.execute(sql`
-        select type, id, name, team_id, started_at, phase, async_ends_at, async_revealed_at
+        select type, id, name, team_id, started_at, phase, async_ends_at, async_revealed_at, is_private
         from ${everyMeeting}
         where ${visible(conditions)}
         order by started_at desc, id

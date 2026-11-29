@@ -16,6 +16,8 @@ export type MeetingDefaults = {
   cards: string[];
   retroTemplate: RetroTemplateId;
   retroVotes: number;
+  privateRetrospectives: boolean;
+  privateHealthChecks: boolean;
 };
 
 /** The organisation's own defaults, which a team without its own setting falls back to. */
@@ -29,6 +31,8 @@ export async function organisationDefaults(organizationId: string): Promise<Meet
     cards: organisation?.cards ?? [...DEFAULT_CARDS],
     retroTemplate: template?.id ?? DEFAULT_RETRO_TEMPLATE,
     retroVotes: DEFAULT_RETRO_VOTES,
+    privateRetrospectives: false,
+    privateHealthChecks: false,
   };
 }
 
@@ -55,6 +59,8 @@ export async function meetingDefaults(
     cards: own?.cards ?? fallback.cards,
     retroTemplate: template?.id ?? fallback.retroTemplate,
     retroVotes: own?.retroVotes ?? fallback.retroVotes,
+    privateRetrospectives: own?.privateRetrospectives ?? false,
+    privateHealthChecks: own?.privateHealthChecks ?? false,
   };
 }
 

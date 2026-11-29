@@ -55,6 +55,8 @@ export const retrospectives = pgTable(
     /** When it was archived: hidden from the main list and read-only. */
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Whether only members of `teamId` (and invited guests) can see and join it. */
+    isPrivate: boolean('is_private').notNull().default(false),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /**
      * For a retrospective started as async: when writing ends and the board

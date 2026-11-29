@@ -20,6 +20,7 @@ import { previewAccent } from '../theme.ts';
 import { ConfirmDialog, ErrorMessage, PageHeader, Section } from '../ui.tsx';
 import { OrganisationApiTokens } from './ApiTokens.tsx';
 import { CardsPicker } from './CardsPicker.tsx';
+import { ReferenceStoriesManager } from './planning/ReferenceStories.tsx';
 import { RetentionSetting } from './Retention.tsx';
 import { SignInConnections } from './SignInConnections.tsx';
 import { Trackers } from './Trackers.tsx';
@@ -436,6 +437,7 @@ export function Settings() {
               <DefaultCards />
             </Section>,
           ],
+          ['reference-stories', <ReferenceStoriesManager teamId={null} />],
           [
             'retrospective-board',
             <Section title={t('retroBoard.title')} description={t('retroBoard.description')}>

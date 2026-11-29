@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -300,6 +301,7 @@ const DOCS = 'https://docs.open-scrum.com/self-hosting/configuration';
 const APP_DOCS = {
   MICROSOFT: `${DOCS}#sign-in-with-microsoft`,
   GOOGLE: `${DOCS}#sign-in-with-google`,
+  OIDC: `${DOCS}#sign-in-with-oidc`,
   LINEAR: `${DOCS}#connect-with-linear`,
   JIRA: `${DOCS}#connect-with-jira`,
   GITHUB: `${DOCS}#connect-with-github`,
@@ -381,6 +383,165 @@ export function AppSettings({
           </>
         )}
       </SettingsForm>
+    </div>
+  );
+}
+
+/** Generic OpenID Connect (OIDC) sign-in configuration (Keycloak, Authentik, Okta and custom IdPs). */
+export function OidcSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{t('oidc.title')}</h3>
+      <p className="text-sm text-muted-foreground">{t('oidc.description')}</p>
+      <p className="text-sm text-muted-foreground">
+        <a className="text-brand-text underline underline-offset-4" href={APP_DOCS.OIDC} target="_blank" rel="noreferrer">
+          {t('oidc.guide')}
+        </a>
+      </p>
+      {view.redirectUrls.oidc.map((url) => (
+        <CopyValue key={url} label={t('app.redirectAddress')} value={url} />
+      ))}
+      <SettingsForm
+        view={view}
+        keys={[
+          'OIDC_ISSUER_URL',
+          'OIDC_CLIENT_ID',
+          'OIDC_CLIENT_SECRET',
+          'OIDC_DISPLAY_NAME',
+          'OIDC_SCOPES',
+          'OIDC_ALLOWED_DOMAINS',
+        ]}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field('OIDC_ISSUER_URL', {
+              label: t('oidc.issuerUrl'),
+              placeholder: 'https://idp.example.com/realms/acme',
+              hint: t('oidc.issuerHint'),
+            })}
+            {field('OIDC_CLIENT_ID', { label: t('app.clientId') })}
+            {field('OIDC_CLIENT_SECRET', { label: t('app.clientSecret') })}
+            {field('OIDC_DISPLAY_NAME', {
+              label: t('oidc.displayName'),
+              placeholder: t('oidc.displayNamePlaceholder'),
+              hint: t('oidc.displayNameHint'),
+            })}
+            {field('OIDC_SCOPES', {
+              label: t('oidc.scopes'),
+              placeholder: 'openid email profile',
+              hint: t('oidc.scopesHint'),
+            })}
+            {field('OIDC_ALLOWED_DOMAINS', {
+              label: t('oidc.allowedDomains'),
+              placeholder: 'example.com, corp.example.com',
+              hint: t('oidc.allowedDomainsHint'),
+            })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/** Instance-level toggle to disable email and password sign-in once at least one SSO provider is configured. */
+export function PasswordSignInSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  const state = view.settings.DISABLE_PASSWORD_SIGN_IN;
+  const savedDisabled = state.value === 'true';
+  const [disabled, setDisabled] = useState(savedDisabled);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+
+  const hasMicrosoft = Boolean(view.settings.MICROSOFT_CLIENT_ID.source && view.settings.MICROSOFT_CLIENT_SECRET.source);
+  const hasGoogle = Boolean(view.settings.GOOGLE_CLIENT_ID.source && view.settings.GOOGLE_CLIENT_SECRET.source);
+  const hasOidc = Boolean(
+    view.settings.OIDC_ISSUER_URL.source &&
+      view.settings.OIDC_CLIENT_ID.source &&
+      view.settings.OIDC_CLIENT_SECRET.source,
+  );
+  const hasAnySso = hasMicrosoft || hasGoogle || hasOidc;
+  const dirty = disabled !== savedDisabled;
+
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{t('passwordSignIn.title')}</h3>
+      <p className="text-sm text-muted-foreground">{t('passwordSignIn.description')}</p>
+      {state.source === 'environment' ? (
+        <div className="space-y-1.5">
+          <p className="text-sm font-medium">
+            {savedDisabled ? t('passwordSignIn.statusDisabled') : t('passwordSignIn.statusEnabled')}
+          </p>
+          <p className="text-sm text-muted-foreground">{t('form.fromEnvironment')}</p>
+        </div>
+      ) : (
+        <form
+          className="space-y-4"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPending(true);
+            try {
+              const next = await api<InstanceSettingsView>('PUT', '/api/instance/settings', {
+                values: { DISABLE_PASSWORD_SIGN_IN: disabled ? 'true' : null },
+              });
+              onSaved(next);
+              setError(undefined);
+              setSaved(true);
+            } catch (failure) {
+              setError((failure as Error).message);
+              setSaved(false);
+            }
+            setPending(false);
+          }}
+        >
+          <div className="flex items-start gap-3">
+            <Checkbox
+              id="disable-password-sign-in"
+              checked={disabled}
+              disabled={!hasAnySso && !savedDisabled}
+              onCheckedChange={(checked) => {
+                setDisabled(checked === true);
+                setSaved(false);
+              }}
+            />
+            <div className="space-y-1">
+              <Label htmlFor="disable-password-sign-in" className="cursor-pointer">
+                {t('passwordSignIn.disableLabel')}
+              </Label>
+              <p className="text-sm text-muted-foreground">
+                {hasAnySso ? t('passwordSignIn.disableHint') : t('passwordSignIn.requiresProvider')}
+              </p>
+            </div>
+          </div>
+          {disabled && (
+            <Alert>
+              <TriangleAlert />
+              <AlertDescription>{t('passwordSignIn.recoveryHint')}</AlertDescription>
+            </Alert>
+          )}
+          <ErrorMessage>{error}</ErrorMessage>
+          <div className="flex items-center gap-3">
+            <Button type="submit" disabled={pending || !dirty}>
+              {t('form.save')}
+            </Button>
+            {saved && <span className="text-sm text-muted-foreground">{t('form.saved')}</span>}
+          </div>
+        </form>
+      )}
     </div>
   );
 }

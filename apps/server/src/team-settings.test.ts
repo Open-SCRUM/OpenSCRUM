@@ -129,6 +129,8 @@ const settings = (own: Partial<TeamSettingsInput> = {}): TeamSettingsInput => ({
   cards: null,
   retroTemplate: null,
   retroVotes: null,
+  privateRetrospectives: false,
+  privateHealthChecks: false,
   linear: null,
   jira: null,
   github: null,
@@ -225,7 +227,7 @@ describe("team settings", () => {
       (
         await owner("GET", `/api/retrospectives/start-defaults?team=${team}`)
       ).json(),
-      { template: "sailboat", votes: 5 },
+      { template: "sailboat", votes: 5, isPrivate: false },
     );
 
     // A meeting for no team still uses the organisation's.
@@ -237,7 +239,7 @@ describe("team settings", () => {
     assert.equal((await retroOf(owner, await startRetro(owner))).votesPerPerson, 3);
     assert.deepEqual(
       (await owner("GET", "/api/retrospectives/start-defaults")).json(),
-      { template: "start-stop-continue", votes: 3 },
+      { template: "start-stop-continue", votes: 3, isPrivate: false },
     );
 
     // The person starting a meeting can still choose otherwise for that one.

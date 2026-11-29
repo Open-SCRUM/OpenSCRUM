@@ -95,6 +95,12 @@
       "description": "How many votes each person has in the team's new retrospectives.",
       "label": "Votes per person for the team"
     },
+    "privacy": {
+      "title": "Meeting privacy",
+      "description": "Choose whether this team’s new retrospectives and health checks are visible only to team members by default. Existing meetings are unchanged.",
+      "retrospectives": "Make new retrospectives private to this team",
+      "healthChecks": "Make new health checks private to this team"
+    },
     "trackers": {
       "descriptionAll": "Where the team imports stories from and sends retrospective action items, and where its stand-ups and capacity plans read issues and sprints from. It uses the organisation's connection; only the place in it is the team's own. In Azure DevOps, choosing a team narrows it to that team's area paths and iterations.",
       "title": "Issue trackers",

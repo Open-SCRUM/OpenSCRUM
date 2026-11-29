@@ -1,4 +1,5 @@
 import type { HomeInfo, HomeMeeting, LiveMeeting, OnboardingInfo } from '@openscrum/shared';
+import { Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation } from 'react-router';
@@ -52,12 +53,19 @@ function useDuration() {
   };
 }
 
-/** A meeting's status: a retrospective's step, and whether it is async. */
+/** A meeting's status: a retrospective's step, privacy, and whether it is async. */
 function Badges({ meeting }: { meeting: HomeMeeting }) {
+  const { t } = useTranslation('meeting');
   const text = useRetroText();
   return (
     <>
       {meeting.phase && <Badge variant="secondary">{text.phase(meeting.phase)}</Badge>}
+      {meeting.isPrivate && (
+        <Badge variant="secondary" className="gap-1">
+          <Lock aria-hidden className="size-3" />
+          {t('privacy.badge')}
+        </Badge>
+      )}
       <AsyncBadge endsAt={meeting.asyncEndsAt} revealedAt={meeting.asyncRevealedAt} />
     </>
   );

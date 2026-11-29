@@ -4,10 +4,11 @@ import { Trans, useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.ts';
 import { authClient } from '../auth-client.ts';
-import { continueWith, ProviderButton } from '../components/SignInProviders.tsx';
+import { continueWith, ProviderButton, SignInProviders } from '../components/SignInProviders.tsx';
 import { currentLocale } from '../i18n/index.ts';
+import { useInstance } from '../instance.ts';
 import { AgreeToTerms, checkYourEmail } from './SignUp.tsx';
-import { AuthPage, Button, ErrorMessage, Field, Form, NewPasswordField, newPasswordError } from '../ui.tsx';
+import { AuthPage, Button, Divider, ErrorMessage, Field, Form, NewPasswordField, newPasswordError } from '../ui.tsx';
 
 type InvitationDetails = {
   email: string;
@@ -23,6 +24,7 @@ export function Invitation() {
   const { t } = useTranslation('auth');
   const id = useParams().id!;
   const navigate = useNavigate();
+  const instance = useInstance();
   const { data: session } = authClient.useSession();
   // undefined while loading, null if the invitation is not valid.
   const [invitation, setInvitation] = useState<InvitationDetails | null>();
@@ -73,39 +75,73 @@ export function Invitation() {
   }
 
   if (!session) {
+    const passwordSignInEnabled = instance?.passwordSignInEnabled ?? true;
+    const ssoProviders = instance?.ssoProviders ?? [];
+    const back = `/invitations/${id}`;
     return (
       <AuthPage title={title} description={t('invitation.createToAccept')}>
-        <Form
-          submitLabel={t('invitation.createAndJoin')}
-          action={async ({ name = '', password = '' }) => {
-            const { data, error } = await authClient.signUp.email({
-              name,
-              email: invitation.email,
-              password,
-              // The emails to this account are written in the language this page is in.
-              locale: currentLocale(),
-              callbackURL: signIn,
-              // Proves to the server that this sign-up was invited.
-              invitationId: id,
-            } as Parameters<typeof authClient.signUp.email>[0]);
-            if (error) return newPasswordError(error);
-            // Without a session, the address has to be confirmed first.
-            if (data.token) return accept();
-            await checkYourEmail(navigate, invitation.email, signIn);
-          }}
-        >
-          <Field label={t('email', { ns: 'common' })} type="email" value={invitation.email} readOnly />
-          <Field label={t('name', { ns: 'common' })} name="name" autoComplete="name" required />
-          <NewPasswordField label={t('password', { ns: 'common' })} />
-        </Form>
+        {!passwordSignInEnabled ? (
+          <>
+            <Field label={t('email', { ns: 'common' })} type="email" value={invitation.email} readOnly />
+            <SignInProviders
+              providers={instance?.signInProviders ?? []}
+              ssoProviders={ssoProviders}
+              signUp
+              email={invitation.email}
+              redirect={back}
+              back={back}
+            />
+          </>
+        ) : (
+          <>
+            {ssoProviders.length > 0 && (
+              <>
+                <SignInProviders
+                  providers={[]}
+                  ssoProviders={ssoProviders}
+                  signUp
+                  email={invitation.email}
+                  redirect={back}
+                  back={back}
+                />
+                <Divider>{t('signUp.withPassword')}</Divider>
+              </>
+            )}
+            <Form
+              submitLabel={t('invitation.createAndJoin')}
+              action={async ({ name = '', password = '' }) => {
+                const { data, error } = await authClient.signUp.email({
+                  name,
+                  email: invitation.email,
+                  password,
+                  // The emails to this account are written in the language this page is in.
+                  locale: currentLocale(),
+                  callbackURL: signIn,
+                  // Proves to the server that this sign-up was invited.
+                  invitationId: id,
+                } as Parameters<typeof authClient.signUp.email>[0]);
+                if (error) return newPasswordError(error);
+                // Without a session, the address has to be confirmed first.
+                if (data.token) return accept();
+                await checkYourEmail(navigate, invitation.email, signIn);
+              }}
+            >
+              <Field label={t('email', { ns: 'common' })} type="email" value={invitation.email} readOnly />
+              <Field label={t('name', { ns: 'common' })} name="name" autoComplete="name" required />
+              <NewPasswordField label={t('password', { ns: 'common' })} />
+            </Form>
+          </>
+        )}
         <AgreeToTerms />
-        <p className="text-sm text-muted-foreground">
-          <Trans
-            t={t}
-            i18nKey="signUp.alreadyHaveAccount"
-            components={{ a: <Link className={linkClass} to={signIn} /> }}
-          />
-        </p>
+        {passwordSignInEnabled && (
+          <p className="text-sm text-muted-foreground">
+            <Trans
+              t={t}
+              i18nKey="signUp.alreadyHaveAccount"
+              components={{ a: <Link className={linkClass} to={signIn} /> }}
+            />
+          </p>
+        )}
       </AuthPage>
     );
   }

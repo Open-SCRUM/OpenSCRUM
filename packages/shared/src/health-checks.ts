@@ -96,7 +96,11 @@ export const DEFAULT_HEALTH_AREAS: readonly HealthAreaDefinition[] = [
   },
 ];
 
-export const createHealthCheckSchema = z.object({ name: z.string().trim().min(1).max(100) });
+export const createHealthCheckSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: z.boolean().optional(),
+});
 
 export const healthAreaSchema = z.object({
   name: z.string().trim().min(1).max(MAX_HEALTH_AREA_NAME_LENGTH),
@@ -128,6 +132,8 @@ export type HealthCheckSummary = {
   createdAt: string;
   /** When the health check was archived; null while it is in use. */
   archivedAt: string | null;
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: boolean;
 };
 
 /** How many people chose each rating (or each trend) on one area. Never who. */
@@ -246,6 +252,10 @@ export type HealthCheckState = {
   actions: HealthActionState[];
   /** The recurring series this health check belongs to or was scheduled from; null for a guest. */
   seriesId: string | null;
+  /** Whether only members of its team (and invited guests) can see and join it. */
+  isPrivate: boolean;
+  /** Whether the viewer may turn team-only privacy on or off. */
+  canChangePrivacy: boolean;
 };
 
 /** How one area went in each of a team's past health checks, oldest first. */

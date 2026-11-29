@@ -36,7 +36,7 @@ import { meetingCount } from './quotas.ts';
 import { limitsFor } from './rate-limits.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { insertRetrospective, seriesShownFor } from './retrospectives.ts';
-import { teamFilter } from './teams.ts';
+import { canAccessPrivateMeeting, teamFilter } from './teams.ts';
 import { emit, meetingPayload } from './webhooks.ts';
 
 type Series = typeof recurringMeetings.$inferSelect;
@@ -91,19 +91,20 @@ function stateOf(series: Series, userId: string, role: string): RecurringSeries 
 }
 
 /** What the next meetings copy from this one: its board or areas, and how it is run. */
-async function settingsOf(kind: RecurringKind, organizationId: string, meetingId: string) {
+async function settingsOf(kind: RecurringKind, organizationId: string, meetingId: string, userId: string) {
   if (kind === 'retrospective') {
     const [meeting] = await db
       .select()
       .from(retrospectives)
       .where(and(eq(retrospectives.id, meetingId), eq(retrospectives.organizationId, organizationId)));
-    if (!meeting) return undefined;
+    if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) return undefined;
     const settings: RecurringSettings = {
       kind,
       columns: meeting.columns,
       votesPerPerson: meeting.votesPerPerson,
       facilitated: meeting.facilitated,
       icebreaker: meeting.icebreaker !== null,
+      isPrivate: Boolean(meeting.isPrivate && meeting.teamId),
     };
     return { teamId: meeting.teamId, seriesId: meeting.seriesId, settings };
   }
@@ -111,13 +112,18 @@ async function settingsOf(kind: RecurringKind, organizationId: string, meetingId
     .select()
     .from(healthChecks)
     .where(and(eq(healthChecks.id, meetingId), eq(healthChecks.organizationId, organizationId)));
-  if (!meeting) return undefined;
+  if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) return undefined;
   const areas = await db
     .select({ name: healthCheckAreas.name, green: healthCheckAreas.greenText, red: healthCheckAreas.redText })
     .from(healthCheckAreas)
     .where(eq(healthCheckAreas.healthCheckId, meeting.id))
     .orderBy(asc(healthCheckAreas.position), asc(healthCheckAreas.id));
-  const settings: RecurringSettings = { kind, areas, facilitated: meeting.facilitated };
+  const settings: RecurringSettings = {
+    kind,
+    areas,
+    facilitated: meeting.facilitated,
+    isPrivate: Boolean(meeting.isPrivate && meeting.teamId),
+  };
   return { teamId: meeting.teamId, seriesId: meeting.seriesId, settings };
 }
 
@@ -171,10 +177,12 @@ export async function createNextMeeting(seriesId: string, now = new Date()) {
           .from(members)
           .where(and(eq(members.organizationId, series.organizationId), eq(members.userId, series.createdBy)))
       : [];
+    const isPrivate = Boolean(series.settings.isPrivate && series.teamId);
     const common = {
       organizationId: series.organizationId,
       name: series.name,
       teamId: series.teamId,
+      isPrivate,
       createdBy: scheduler?.userId ?? null,
       seriesId: series.id,
       scheduledFor: at,
@@ -196,9 +204,9 @@ export async function createNextMeeting(seriesId: string, now = new Date()) {
             { ...common, areas: settings.areas, facilitated: settings.facilitated && scheduler !== undefined },
             tx,
           );
-    return id ? { id, kind: series.kind, organizationId: series.organizationId } : undefined;
+    return id ? { id, kind: series.kind, organizationId: series.organizationId, isPrivate } : undefined;
   });
-  if (created) {
+  if (created && !created.isPrivate) {
     await emit(created.organizationId, 'meeting.created', () =>
       meetingPayload(
         created.organizationId,
@@ -256,13 +264,23 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
   }
 
   async function findSeries(request: FastifyRequest<{ Params: { id: string } }>) {
-    const { organizationId } = request.org!;
+    const { organizationId, user } = request.org!;
     if (!isUuid(request.params.id)) fail(404, 'Scheduled meeting not found.');
     const [series] = await db
       .select()
       .from(recurringMeetings)
       .where(and(eq(recurringMeetings.id, request.params.id), eq(recurringMeetings.organizationId, organizationId)));
-    return series ?? fail(404, 'Scheduled meeting not found.');
+    if (
+      !series ||
+      !(await canAccessPrivateMeeting(
+        organizationId,
+        { teamId: series.teamId, isPrivate: Boolean(series.settings.isPrivate) },
+        user.id,
+      ))
+    ) {
+      fail(404, 'Scheduled meeting not found.');
+    }
+    return series;
   }
 
   /** Only whoever scheduled it, an owner or an admin can pause or stop it. */
@@ -290,7 +308,19 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
         ),
       )
       .orderBy(asc(recurringMeetings.nextAt), asc(recurringMeetings.id));
-    return rows.map((series) => stateOf(series, user.id, role));
+    const visible: Series[] = [];
+    for (const series of rows) {
+      if (
+        await canAccessPrivateMeeting(
+          organizationId,
+          { teamId: series.teamId, isPrivate: Boolean(series.settings.isPrivate) },
+          user.id,
+        )
+      ) {
+        visible.push(series);
+      }
+    }
+    return visible.map((series) => stateOf(series, user.id, role));
   });
 
   // Schedules the next meeting like this one.
@@ -304,7 +334,7 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
     if (!isTimeZone(timeZone)) fail(400, 'That time zone is not known.');
     const startsAt = new Date(body.data.startsAt);
     if (startsAt.getTime() <= Date.now()) fail(400, 'Choose a time in the future.');
-    const from = isUuid(meetingId) ? await settingsOf(kind, organizationId, meetingId) : undefined;
+    const from = isUuid(meetingId) ? await settingsOf(kind, organizationId, meetingId, user.id) : undefined;
     if (!from) fail(404, 'Meeting not found.');
     // One of a repeating series already has its next one; so does one that
     // has been scheduled from. One created by a series that is over has not.
