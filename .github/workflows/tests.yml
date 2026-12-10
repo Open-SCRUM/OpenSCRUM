@@ -1,8 +1,9 @@
-# Checks the code: types, the server tests (against a real PostgreSQL) and
-# that the web app still builds.
+# Checks the code: types, unit tests, migration/translation/CSP checks,
+# server tests (sharded against PostgreSQL), web & docs builds, and
+# accessibility checks (sharded by Playwright project).
 #
-# Runs on every pull request, and as the first stage of the release pipeline
-# in deploy.yml, which is what covers pushes to main.
+# Runs on every pull request, and as part of the release pipeline in
+# deploy.yml, which is what covers pushes to main.
 name: Tests
 
 on:
@@ -11,10 +12,40 @@ on:
   workflow_dispatch:
 
 jobs:
-  test:
+  checks:
+    name: Checks & builds
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the pnpm version named in package.json.
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm --filter @openscrum/web test
+      - run: pnpm --filter @openscrum/mcp test
+      - run: pnpm check:migrations
+      - run: pnpm check:translations
+      - run: pnpm check:csp
+      - run: pnpm build
+      - run: pnpm docs:build
+
+  server-tests:
+    name: Server tests (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
 
     services:
       postgres:
@@ -38,11 +69,11 @@ jobs:
       # A throwaway value for this job's temporary database. Not used anywhere real.
       AUTH_SECRET: tests-only-secret-not-used-anywhere-real
       PUBLIC_URL: http://localhost:3000
+      TEST_CONCURRENCY: '3'
 
     steps:
       - uses: actions/checkout@v7
 
-      # Installs the pnpm version named in package.json.
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -50,20 +81,23 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
+      - run: pnpm --filter @openscrum/server test --test-shard=${{ matrix.shard }}/4
 
   # The accessibility suite (pnpm test:a11y): axe, for serious and critical
   # violations of WCAG 2.2 A and AA, and keyboard, reflow and motion checks,
-  # on every page and meeting in both themes, on a desktop and a phone. It runs
-  # the built app on the real server against a throwaway database it seeds
-  # itself (see e2e/global-setup.ts). Kept apart from the job above so that
-  # the workspace's own checks stay quick. See docs/features/accessibility.md.
+  # on every page and meeting in both themes, on a desktop and a phone. Each
+  # project runs in its own runner against a fresh seeded database (see
+  # e2e/global-setup.ts) so all four run in parallel while keeping workers: 1
+  # within each run. See docs/features/accessibility.md.
   accessibility:
+    name: Accessibility (${{ matrix.project }})
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop-dark, desktop-light, phone-dark, phone-light]
 
     services:
       postgres:
@@ -96,13 +130,20 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('pnpm-lock.yaml') }}
+
       - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm test:a11y
+      - run: pnpm test:a11y --project=${{ matrix.project }}
 
       # The report, with a trace of anything that failed, to look at afterwards.
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() }}
         with:
-          name: accessibility-report
+          name: accessibility-report-${{ matrix.project }}
           path: e2e/results/
           retention-days: 14

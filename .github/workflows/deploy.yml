@@ -1,13 +1,17 @@
-# The release pipeline. Each stage only runs if the one before it succeeded.
+# The release pipeline. Tests, the multi-arch image build (tagged only with
+# :sha-<commit>), and the documentation build run in parallel. Release tags
+# (:main, :1.2.3, :1.2, :latest) and deployment only run once all tests pass.
 #
-#   1. Test     the same checks that run on pull requests
-#   2. Image    build the Docker image and publish it to ghcr.io/<owner>/<repository>
-#   3. Deploy   have the server back up its database, pull the new image and
-#               restart onto it (or, with DEPLOY_STRATEGY=bluegreen, start it
-#               beside the old one and switch)
+#   1. Test          the same checks that run on pull requests (sharded in parallel)
+#      Image         build the Docker image and push :sha-<commit> to ghcr.io
+#      Docs          build the VitePress documentation site (when DOCS_URL is set)
+#   2. Publish tags  point :main / semver tags at the tested :sha-<commit> digest
+#   3. Deploy        have the server back up its database, pull the new image and
+#                    restart onto it (or, with DEPLOY_STRATEGY=bluegreen, start it
+#                    beside the old one and switch)
 #
-#   push to main        -> all three stages; the image is tagged :main and :sha-<commit>
-#   tag such as v1.2.3  -> test and image only; tagged :1.2.3, :1.2 and :latest
+#   push to main        -> all stages; the image is tagged :main and :sha-<commit>
+#   tag such as v1.2.3  -> test, image and publish tags only; tagged :1.2.3, :1.2 and :latest
 #
 # The deploy stage is skipped until a server is configured. It needs these
 # repository settings (Settings -> Secrets and variables -> Actions):
@@ -41,16 +45,17 @@ jobs:
 
   image:
     name: Image
-    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v7
 
-      # Lets the image be built for ARM servers as well as the usual x86 ones.
-      - uses: docker/setup-qemu-action@v4
+      # Multi-stage Dockerfile builds on $BUILDPLATFORM, so no QEMU is needed
+      # to publish both linux/amd64 and linux/arm64 images.
       - uses: docker/setup-buildx-action@v4
 
       - name: Sign in to the GitHub Container Registry
@@ -60,18 +65,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Work out the image name and tags
+      - name: Work out the commit image tag
         id: meta
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: |
-            type=ref,event=branch
             type=sha
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
 
-      - name: Build and publish
+      - name: Build and push commit image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -83,11 +86,82 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+  docs:
+    name: Docs
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != '' && vars.DOCS_URL != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - name: Build the documentation
+        run: pnpm install --frozen-lockfile --filter @openscrum/docs && pnpm docs:build
+      - uses: actions/upload-artifact@v6
+        with:
+          name: docs-site
+          path: docs/.vitepress/dist
+          retention-days: 1
+
+  publish-tags:
+    name: Publish tags
+    needs: [test, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Sign in to the GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Work out the release tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+
+      - name: Tag tested image
+        if: steps.meta.outputs.tags != ''
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@${DIGEST}"
+          args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && args+=(-t "$tag")
+          done <<< "$TAGS"
+          if [ "${#args[@]}" -gt 0 ]; then
+            docker buildx imagetools create "${args[@]}" "$image"
+          fi
+
   deploy:
     name: Deploy
-    needs: image
-    # Only from main, and only once a server has been configured.
-    if: github.ref == 'refs/heads/main' && vars.DEPLOY_HOST != ''
+    needs: [test, image, publish-tags, docs]
+    # Only from main, only once a server is configured, and only if test,
+    # image and publish-tags succeeded (docs may be skipped when DOCS_URL is empty).
+    if: >-
+      always()
+      && needs.test.result == 'success'
+      && needs.image.result == 'success'
+      && needs.publish-tags.result == 'success'
+      && (needs.docs.result == 'success' || needs.docs.result == 'skipped')
+      && github.ref == 'refs/heads/main'
+      && vars.DEPLOY_HOST != ''
     runs-on: ubuntu-latest
     # Shows deployments on the repository page, and allows requiring an
     # approval before each one (Settings -> Environments -> production).
@@ -137,17 +211,14 @@ jobs:
           # shellcheck disable=SC2029
           ssh "$SERVER" "test -e '$DIR/Caddyfile.upstream'" || scp Caddyfile.upstream "$SERVER:$DIR/"
 
-      # The documentation, when the server is set up to serve it.
-      - if: vars.DOCS_URL != ''
-        uses: pnpm/action-setup@v6
-      - if: vars.DOCS_URL != ''
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - name: Build the documentation
+      # The documentation, built in parallel with tests above.
+      - name: Download the built documentation
         if: vars.DOCS_URL != ''
-        run: pnpm install --frozen-lockfile --filter @openscrum/docs && pnpm docs:build
+        uses: actions/download-artifact@v8
+        with:
+          name: docs-site
+          path: docs/.vitepress/dist
+
       - name: Copy the documentation to the server
         if: vars.DOCS_URL != ''
         run: |
