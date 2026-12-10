@@ -1,4 +1,8 @@
 **/node_modules
 **/dist
+docs/.vitepress/cache
+docs/.vitepress/dist
+e2e/results
 .git
 .env
+.env.*
