@@ -14,6 +14,7 @@ import {
   planningSessions,
   refinements,
   retrospectives,
+  sprintReviews,
   standupDays,
   standups,
   teamMembers,
@@ -75,6 +76,10 @@ const everyMeeting = sql`(
     ),
     null, null, null, false, ${standups.organizationId}, ${standups.archivedAt}
   from ${standups}
+  union all
+  select 'sprint-review', ${sprintReviews.id}, ${sprintReviews.name}, ${sprintReviews.teamId},
+    ${sprintReviews.createdAt}, null, null, null, false, ${sprintReviews.organizationId}, ${sprintReviews.archivedAt}
+  from ${sprintReviews}
 ) as meeting`;
 
 const iso = (value: Date | string) => new Date(value).toISOString();

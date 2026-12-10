@@ -52,6 +52,7 @@ import { SkipLink } from './SkipLink.tsx';
 const sections: { type: MeetingType; label: string }[] = [
   { type: 'planning', label: 'planning' },
   { type: 'refinement', label: 'refinement' },
+  { type: 'sprint-review', label: 'sprintReviews' },
   { type: 'retrospective', label: 'retrospectives' },
   { type: 'health-check', label: 'healthChecks' },
   { type: 'standup', label: 'standups' },

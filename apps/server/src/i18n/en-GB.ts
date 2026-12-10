@@ -164,12 +164,42 @@ export const enGB: SummaryTemplates = {
     notDone: 'not done',
   },
 
+  sprintReview: {
+    title: (name) => (/sprint review\s*$/i.test(name) ? name : `${name} – sprint review`),
+    sprint: (name) => `Sprint: ${name}`,
+    goalHeading: 'Sprint goal',
+    goalOutcome: { met: 'Met', 'partially-met': 'Partially met', missed: 'Missed' },
+    goalNotRecorded: 'Outcome not recorded',
+    demoedHeading: 'Demo agenda',
+    noItems: '(no items)',
+    noItemsMarkdown: '_No demo items._',
+    presenter: (name) => `Presenter: ${name}`,
+    demoed: 'demoed',
+    notDemoed: 'not demoed',
+    reactions: {
+      celebrate: 'Celebrate',
+      'thumbs-up': 'Like',
+      question: 'Question',
+      concern: 'Concern',
+    },
+    feedbackHeading: 'Feedback',
+    promotedToAction: 'added to action items',
+    promotedToIssue: (tracker, key) => `created in ${tracker} as ${key}`,
+    actionItemsHeading: 'Action items',
+    open: 'open',
+    done: 'done',
+    sentTo: (status, tracker, key) => `${status}, sent to ${tracker} as ${key}`,
+    none: '(none)',
+    noneMarkdown: '_None._',
+  },
+
   chat: {
     meetingTypes: {
       planning: 'Planning poker',
       retrospective: 'Retrospective',
       refinement: 'Refinement',
       health_check: 'Health check',
+      sprint_review: 'Sprint review',
     },
     started: (type, name) => `${type} started: ${name}`,
     join: 'Join the meeting',
@@ -184,6 +214,19 @@ export const enGB: SummaryTemplates = {
     healthCheck: ({ areas, people, actionItems }) =>
       `${plural(areas, 'area', 'areas')} rated by ${plural(people, 'person', 'people')}, ` +
       plural(actionItems, 'action item', 'action items'),
+    sprintReview: ({ demoed, items, feedback, actionItems, outcome }) => {
+      const outcomeText = outcome
+        ? { met: 'Goal met', 'partially-met': 'Goal partially met', missed: 'Goal missed' }[outcome]
+        : null;
+      return [
+        outcomeText,
+        `${demoed} of ${plural(items, 'item', 'items')} demoed`,
+        plural(feedback, 'feedback note', 'feedback notes'),
+        plural(actionItems, 'action item', 'action items'),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    },
     test: (team) => `This is a test message from OpenSCRUM. Messages about ${team}'s meetings will appear here.`,
     openApp: 'Open OpenSCRUM',
   },

@@ -35,6 +35,7 @@ import { recurringRoutes } from './recurring-meetings.ts';
 import { retentionRoutes } from './retention.ts';
 import { retrospectiveRoutes } from './retrospectives.ts';
 import { setupRoutes } from './setup.ts';
+import { sprintReviewRoutes } from './sprint-reviews.ts';
 import { teamRoutes } from './teams.ts';
 import { directoriesFor } from './sign-in/directories.ts';
 import { directoryImportRoutes } from './sign-in/people.ts';
@@ -221,6 +222,11 @@ export async function buildApp(
   });
 
   await app.register(standupRoutes, {
+    pubsub: realtime.pubsub,
+    presence: realtime.presence,
+  });
+
+  await app.register(sprintReviewRoutes, {
     pubsub: realtime.pubsub,
     presence: realtime.presence,
   });

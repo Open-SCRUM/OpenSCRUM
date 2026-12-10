@@ -24,6 +24,8 @@ import {
   retrospectiveGuests,
   retrospectives,
   retrospectiveVotes,
+  sprintReviewGuests,
+  sprintReviews,
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { clientAddress } from './live-limits.ts';
@@ -139,13 +141,19 @@ async function findLinkedSession(link: string) {
 /** The meetings besides planning poker that take guests. */
 export type MeetingKind = Exclude<GuestMeetingKind, 'planning'>;
 
-const MEETING_KINDS = ['retrospective', 'refinement', 'health-check'] as const satisfies readonly MeetingKind[];
+const MEETING_KINDS = [
+  'retrospective',
+  'refinement',
+  'health-check',
+  'sprint-review',
+] as const satisfies readonly MeetingKind[];
 
 /** Each kind's meetings and the guests who joined them. */
 const tablesOf = {
   retrospective: { meetings: retrospectives, guests: retrospectiveGuests },
   refinement: { meetings: refinements, guests: refinementGuests },
   'health-check': { meetings: healthChecks, guests: healthCheckGuests },
+  'sprint-review': { meetings: sprintReviews, guests: sprintReviewGuests },
 } as const;
 
 /** The channel a meeting's changes are published on, which its page listens to. */

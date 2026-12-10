@@ -15,6 +15,7 @@ import {
   cardNumber,
   isoDateOf,
   type ClosedSprint,
+  type SprintIssue,
   type SprintListing,
   type SprintPoints,
   type TrackerBoard,
@@ -360,7 +361,9 @@ type SprintApi = {
   /** Every field the site has, to find the story points one in. */
   fields(): Promise<Record<string, { name?: string; schema?: { type?: string } }>>;
   /** Every issue in a sprint, with these fields. */
-  issues(sprintId: string, fields: string[]): Promise<{ fields: Record<string, unknown> }[]>;
+  issues(sprintId: string, fields: string[]): Promise<{ id: string; key: string; fields: Record<string, unknown> }[]>;
+  /** Web link to a Jira issue by key. */
+  issueUrl(key: string): string;
   /** Puts issues (by id) in a sprint. */
   move(sprintId: string, issueIds: string[]): Promise<void>;
 };
@@ -403,7 +406,7 @@ const pointsOf = (fields: Record<string, unknown>, pointFields: string[]) => {
  */
 function jiraSprints(
   withApi: <Result>(use: (api: SprintApi) => Promise<Result>) => Promise<Result>,
-): Pick<Tracker, 'listSprints' | 'sprintPoints' | 'closedSprintVelocity' | 'addToSprint'> {
+): Pick<Tracker, 'listSprints' | 'listSprintIssues' | 'sprintPoints' | 'closedSprintVelocity' | 'addToSprint'> {
   /** The scrum board to use: the one asked for, or a project's only one. */
   async function findBoard(
     api: SprintApi,
@@ -445,21 +448,46 @@ function jiraSprints(
         const board = await findBoard(api, scope);
         if ('message' in board) return { kind: 'none', provider: 'jira', message: board.message };
         if ('boards' in board) return { kind: 'choose-board', provider: 'jira', boards: board.boards };
-        const found = await sprintsOf(api, board.boardId, 'active,future');
+        const found = await sprintsOf(api, board.boardId, scope.includeClosed ? 'active,future,closed' : 'active,future');
         if (typeof found === 'string') return { kind: 'none', provider: 'jira', message: found };
-        const sprints = found.map(
-          (sprint): TrackerSprint => ({
-            id: String(sprint.id),
-            name: sprint.name,
-            state: sprint.state === 'active' ? 'active' : 'future',
-            startDate: dayOf(sprint.startDate),
-            endDate: dayOf(sprint.endDate),
-          }),
-        );
-        // Active first, then in the order Jira has them.
-        sprints.sort((a, b) => Number(b.state === 'active') - Number(a.state === 'active'));
-        return { kind: 'sprints', provider: 'jira', boardId: board.boardId, sprints };
+        const toSprint = (sprint: RawSprint): TrackerSprint => ({
+          id: String(sprint.id),
+          name: sprint.name,
+          state: sprint.state === 'active' ? 'active' : sprint.state === 'closed' ? 'closed' : 'future',
+          startDate: dayOf(sprint.startDate),
+          endDate: dayOf(sprint.endDate),
+        });
+        const finished = (sprint: RawSprint) =>
+          new Date(sprint.completeDate ?? sprint.endDate ?? sprint.startDate ?? 0).getTime();
+        const active = found.filter((sprint) => sprint.state === 'active').map(toSprint);
+        const closed = scope.includeClosed
+          ? found
+              .filter((sprint) => sprint.state === 'closed')
+              .sort((a, b) => finished(b) - finished(a))
+              .slice(0, 10)
+              .map(toSprint)
+          : [];
+        const future = found.filter((sprint) => sprint.state !== 'active' && sprint.state !== 'closed').map(toSprint);
+        return { kind: 'sprints', provider: 'jira', boardId: board.boardId, sprints: [...active, ...closed, ...future] };
       }),
+
+    listSprintIssues: async (sprintId) => {
+      if (!isNumericId(sprintId)) throw new TrackerError('invalid', 'Unknown Jira sprint.');
+      return withApi(async (api): Promise<SprintIssue[]> => {
+        const issues = await api.issues(sprintId, ['summary', 'status']);
+        return issues.map((issue) => {
+          const status = issue.fields.status as Record<string, unknown> | null;
+          return {
+            id: issue.id,
+            key: issue.key,
+            title: String(issue.fields.summary ?? issue.key),
+            url: api.issueUrl(issue.key),
+            status: nameOf(status, 'name'),
+            completed: nameOf(status?.statusCategory, 'key') === 'done',
+          };
+        });
+      });
+    },
 
     sprintPoints: async (sprintId) => {
       if (!isNumericId(sprintId)) throw new TrackerError('invalid', 'Unknown Jira sprint.');
@@ -712,19 +740,26 @@ export function jiraTracker(
           fields: async () =>
             Object.fromEntries((await platform.issueFields.getFields(options())).map((field) => [field.id ?? '', field])),
           issues: async (sprintId, fields) => {
-            const found: { fields: Record<string, unknown> }[] = [];
+            const found: { id: string; key: string; fields: Record<string, unknown> }[] = [];
             let nextPageToken: string | undefined;
             for (let page = 0; page < MAX_PAGES; page++) {
               const result = await agile.sprint.getIssuesForSprint(
                 { sprintId: Number(sprintId), fields, maxResults: 100, nextPageToken },
                 options(),
               );
-              found.push(...result.issues.map((issue) => ({ fields: (issue.fields ?? {}) as Record<string, unknown> })));
+              found.push(
+                ...result.issues.map((issue) => ({
+                  id: String(issue.id),
+                  key: issue.key,
+                  fields: (issue.fields ?? {}) as Record<string, unknown>,
+                })),
+              );
               if (result.isLast || !result.nextPageToken) break;
               nextPageToken = result.nextPageToken;
             }
             return found;
           },
+          issueUrl: (key) => `${siteUrl}/browse/${key}`,
           move: (sprintId, issueIds) =>
             agile.sprint.moveIssuesToSprintAndRank({ sprintId: Number(sprintId), issues: issueIds }, options()),
         });
@@ -1030,18 +1065,25 @@ export function jiraDataCenterTracker(credentials: { siteUrl: string; token: str
           fields: async () =>
             Object.fromEntries((await jira.issueFields.getFields(options)).map((field) => [field.id ?? '', field])),
           issues: async (sprintId, fields) => {
-            const found: { fields: Record<string, unknown> }[] = [];
+            const found: { id: string; key: string; fields: Record<string, unknown> }[] = [];
             for (let page = 0; page < MAX_PAGES; page++) {
               const result = await jira.sprint.getIssuesForSprint(
                 { sprintId: Number(sprintId), fields, startAt: found.length, maxResults: 100 },
                 options,
               );
               const issues = result.issues ?? [];
-              found.push(...issues.map((issue) => ({ fields: (issue.fields ?? {}) as Record<string, unknown> })));
+              found.push(
+                ...issues.map((issue) => ({
+                  id: String(issue.id),
+                  key: issue.key ?? '',
+                  fields: (issue.fields ?? {}) as Record<string, unknown>,
+                })),
+              );
               if (issues.length === 0 || (result.total !== undefined && found.length >= result.total)) break;
             }
             return found;
           },
+          issueUrl: (key) => `${siteUrl}/browse/${key}`,
           move: (sprintId, issueIds) =>
             jira.sprint.moveIssuesToSprint({ sprintId: Number(sprintId), issues: issueIds }, options),
         }),

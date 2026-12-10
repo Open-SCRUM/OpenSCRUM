@@ -1,0 +1,138 @@
+{
+  "noun": "Sprint review",
+  "cancel": "Cancel",
+  "restore": "Restore",
+  "deleted": "That Sprint review was deleted.",
+  "deleteDescription": "This permanently removes the Sprint review, its demo agenda, stakeholder feedback, reactions and action items.",
+  "notFound": "Sprint review not found",
+  "notFoundDescription": "It may have been deleted, or the link may have expired.",
+  "peopleHere": "People in this Sprint review",
+  "linkedSprint": "{{tracker}}: {{sprint}}",
+  "archivedNotice": "This Sprint review is archived and read-only.",
+  "connectionLost": "Connection lost. Reconnecting…",
+  "guestBadge": "Guest",
+  "sprintState": {
+    "active": "active",
+    "closed": "closed",
+    "future": "upcoming"
+  },
+  "list": {
+    "title": "Sprint reviews",
+    "description": "Demo completed stories, gather live stakeholder feedback and record the sprint goal outcome.",
+    "heading": "Active Sprint reviews",
+    "all": "All Sprint reviews",
+    "archived": "Archived",
+    "archivedTitle": "Archived Sprint reviews",
+    "archivedEmpty": "No archived Sprint reviews.",
+    "empty": "No Sprint reviews yet. Start one above to demo completed work.",
+    "emptyTeam": "No Sprint reviews for this team yet.",
+    "startLabel": "Start a Sprint review",
+    "startPlaceholder": "Sprint 42 review",
+    "start": "Start",
+    "goalLabel": "Sprint goal (optional)",
+    "goalPlaceholder": "Ship self-serve billing and reduce checkout drop-off",
+    "trackerLabel": "Link a sprint (optional)",
+    "noSprint": "No linked sprint",
+    "trackerOption": "{{tracker}} ({{project}})",
+    "boardLabel": "Board",
+    "chooseBoard": "Choose a board",
+    "sprintLabel": "Sprint, cycle or milestone",
+    "chooseSprint": "Choose a sprint",
+    "sprintOption": "{{name}} ({{state}})"
+  },
+  "guests": {
+    "description": "Anyone with this link can join as a stakeholder without an account, watch the demo, react and leave feedback.",
+    "kept": "Their feedback stays in the review summary even after their 24-hour guest session ends."
+  },
+  "agenda": {
+    "heading": "Demo agenda",
+    "progress": "{{demoed}} of {{total}} demoed",
+    "empty": "No demo items yet. Import completed sprint issues or add an item below.",
+    "demoed": "Demoed",
+    "notDemoed": "Not demoed",
+    "presenterLabel": "Presenter: {{name}}",
+    "feedbackCount_one": "{{count}} feedback note",
+    "feedbackCount_other": "{{count}} feedback notes",
+    "moveUp": "Move “{{title}}” up",
+    "moveDown": "Move “{{title}}” down",
+    "remove": "Remove “{{title}}”",
+    "addLabel": "Add a demo item",
+    "addPlaceholder": "Demo checkout flow improvements",
+    "add": "Add"
+  },
+  "import": {
+    "button": "Import sprint",
+    "title": "Import sprint issues",
+    "description": "Choose completed issues from a connected sprint, cycle, milestone or iteration to add to the demo agenda.",
+    "needsTeam": "Move this Sprint review into a team with a tracker default to import sprint issues.",
+    "noTrackers": "This team has no connected tracker default. Set one in team settings to import sprint issues.",
+    "chooseTracker": "Choose a tracker",
+    "loading": "Loading sprint issues…",
+    "showIncomplete": "Include incomplete issues",
+    "selectedCount_one": "{{count}} issue selected",
+    "selectedCount_other": "{{count}} issues selected",
+    "noCompleted": "No completed issues found in this sprint. Tick “Include incomplete issues” to see all sprint items.",
+    "alreadyAdded": "Already in agenda",
+    "importing": "Importing…",
+    "submit_one": "Import {{count}} issue",
+    "submit_other": "Import {{count}} issues"
+  },
+  "stage": {
+    "emptyTitle": "Ready to demo",
+    "emptyDescription": "Import completed issues from your sprint or add items to build the demo agenda.",
+    "markDemoed": "Mark demoed",
+    "markedDemoed": "Demoed",
+    "nextItem": "Next item",
+    "presenter": "Presenter",
+    "unassigned": "Unassigned"
+  },
+  "reactions": {
+    "heading": "Reactions",
+    "celebrate": "Celebrate",
+    "thumbs-up": "Like",
+    "question": "Question",
+    "concern": "Concern"
+  },
+  "feedback": {
+    "heading": "Stakeholder feedback",
+    "placeholder": "Share feedback, questions or follow-ups on this story…",
+    "post": "Post",
+    "empty": "No feedback on this item yet.",
+    "delete": "Delete feedback",
+    "promoteAction": "Add to actions",
+    "addedToActions": "Added to action items",
+    "createIssue": "Create tracker issue",
+    "createIssueTitle": "Create issue in {{tracker}}",
+    "createIssueDescription": "Turn this feedback into a tracker issue: “{{text}}”",
+    "createIssueSubmit": "Create issue",
+    "createdInTracker": "{{tracker}}: {{key}}"
+  },
+  "goal": {
+    "heading": "Sprint goal outcome",
+    "goalLabel": "Sprint goal",
+    "noGoal": "No sprint goal recorded.",
+    "outcomeLabel": "Outcome",
+    "notRecorded": "Outcome not recorded",
+    "outcomes": {
+      "met": "Met",
+      "partially-met": "Partially met",
+      "missed": "Missed"
+    },
+    "notesLabel": "Outcome notes",
+    "notesPlaceholder": "Key takeaways, stakeholder decisions or carried-over work…",
+    "save": "Save outcome"
+  },
+  "actions": {
+    "heading": "Action items",
+    "viewAll": "All team actions",
+    "addLabel": "Add an action item",
+    "addPlaceholder": "Follow up on billing copy with design",
+    "add": "Add",
+    "empty": "No action items yet. Promote stakeholder feedback or add one above."
+  },
+  "summary": {
+    "title": "Summary",
+    "back": "Back to Sprint review",
+    "sprint": "Sprint: {{name}}"
+  }
+}

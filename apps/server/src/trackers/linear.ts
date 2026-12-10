@@ -10,6 +10,7 @@ import {
   cardNumber,
   isoDateOf,
   type ClosedSprint,
+  type SprintIssue,
   type SprintListing,
   type SprintPoints,
   type TrackerStatus,
@@ -113,6 +114,15 @@ const cycleIssuesQuery = `
   query cycleIssues($filter: IssueFilter, $after: String) {
     issues(filter: $filter, first: 100, after: $after) {
       nodes { id estimate cycle { id } }
+      pageInfo { hasNextPage endCursor }
+    }
+  }
+`;
+
+const cycleIssuesDetailQuery = `
+  query cycleIssuesDetail($filter: IssueFilter, $after: String) {
+    issues(filter: $filter, first: 100, after: $after) {
+      nodes { id identifier title url state { name type } }
       pageInfo { hasNextPage endCursor }
     }
   }
@@ -481,17 +491,23 @@ export function linearTracker({ token, oauth = false }: { token: string; oauth?:
       });
     },
 
-    async listSprints({ projectId }): Promise<SprintListing> {
+    async listSprints({ projectId, includeClosed }): Promise<SprintListing> {
       if (!isUuid(projectId)) throw new TrackerError('invalid', 'Unknown Linear team.');
       const now = Date.now();
-      const nodes = await run(async (linear) => {
-        const { data } = await linear.client.rawRequest<
+      const [upcoming, past] = await run(async (linear) => {
+        const current = await linear.client.rawRequest<
           { cycles: { nodes: CycleNode[] } },
           { filter: LinearDocument.CycleFilter }
         >(cyclesQuery, { filter: { team: { id: { eq: projectId } }, isPast: { eq: false } } });
-        return data?.cycles.nodes ?? [];
+        const closed = includeClosed
+          ? await linear.client.rawRequest<
+              { cycles: { nodes: CycleNode[] } },
+              { filter: LinearDocument.CycleFilter }
+            >(cyclesQuery, { filter: { team: { id: { eq: projectId } }, isPast: { eq: true } } })
+          : undefined;
+        return [current.data?.cycles.nodes ?? [], closed?.data?.cycles.nodes ?? []] as const;
       });
-      const sprints = nodes
+      const activeAndFuture = upcoming
         // One that has ended but was not closed is not one to plan.
         .filter((cycle) => Date.parse(cycle.endsAt) > now)
         .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
@@ -502,7 +518,60 @@ export function linearTracker({ token, oauth = false }: { token: string; oauth?:
           startDate: isoDateOf(new Date(cycle.startsAt)),
           endDate: lastDayOf(cycle.endsAt),
         }));
-      return { kind: 'sprints', provider: 'linear', boardId: null, sprints };
+      const closedSprints = includeClosed
+        ? past
+            .sort((a, b) => Date.parse(b.endsAt) - Date.parse(a.endsAt))
+            .slice(0, 10)
+            .map((cycle) => ({
+              id: cycle.id,
+              name: cycleName(cycle),
+              state: 'closed' as const,
+              startDate: isoDateOf(new Date(cycle.startsAt)),
+              endDate: lastDayOf(cycle.endsAt),
+            }))
+        : [];
+      const active = activeAndFuture.filter((s) => s.state === 'active');
+      const future = activeAndFuture.filter((s) => s.state === 'future');
+      return { kind: 'sprints', provider: 'linear', boardId: null, sprints: [...active, ...closedSprints, ...future] };
+    },
+
+    async listSprintIssues(cycleId): Promise<SprintIssue[]> {
+      if (!isUuid(cycleId)) throw new TrackerError('invalid', 'Unknown Linear cycle.');
+      type DetailNode = {
+        id: string;
+        identifier: string;
+        title: string;
+        url: string;
+        state: { name: string; type: string } | null;
+      };
+      return run(async (linear) => {
+        const found: SprintIssue[] = [];
+        let after: string | undefined;
+        for (let page = 0; page < MAX_ISSUE_PAGES; page++) {
+          const { data } = await linear.client.rawRequest<
+            { issues: { nodes: DetailNode[]; pageInfo: { hasNextPage: boolean; endCursor?: string | null } } },
+            { filter: LinearDocument.IssueFilter; after?: string }
+          >(cycleIssuesDetailQuery, {
+            filter: { cycle: { id: { eq: cycleId } }, state: { type: { nin: ['canceled'] } } },
+            after,
+          });
+          const batch = data?.issues;
+          if (!batch) break;
+          for (const issue of batch.nodes) {
+            found.push({
+              id: issue.id,
+              key: issue.identifier,
+              title: issue.title,
+              url: issue.url,
+              status: issue.state?.name ?? null,
+              completed: issue.state?.type === 'completed',
+            });
+          }
+          if (!batch.pageInfo.hasNextPage || !batch.pageInfo.endCursor) break;
+          after = batch.pageInfo.endCursor;
+        }
+        return found;
+      });
     },
 
     async sprintPoints(cycleId): Promise<SprintPoints> {

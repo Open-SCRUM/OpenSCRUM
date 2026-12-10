@@ -24,6 +24,7 @@ export default defineConfig({
           { text: 'Getting started', link: '/features/getting-started' },
           { text: 'Planning poker', link: '/features/planning-poker' },
           { text: 'Refinement', link: '/features/refinement' },
+          { text: 'Sprint reviews', link: '/features/sprint-reviews' },
           { text: 'Retrospectives', link: '/features/retrospectives' },
           { text: 'Team health checks', link: '/features/health-checks' },
           { text: 'Action items', link: '/features/action-items' },

@@ -27,6 +27,8 @@ import { Refinement } from './pages/refinement/Refinement.tsx';
 import { Refinements } from './pages/refinement/Refinements.tsx';
 import { Retrospective } from './pages/retrospectives/Retrospective.tsx';
 import { Retrospectives } from './pages/retrospectives/Retrospectives.tsx';
+import { SprintReview } from './pages/sprint-reviews/SprintReview.tsx';
+import { SprintReviews } from './pages/sprint-reviews/SprintReviews.tsx';
 import { ScheduledMeeting } from './components/ScheduleNext.tsx';
 import { Setup } from './pages/setup/Setup.tsx';
 import { useSetupOpen } from './pages/setup/useSetupOpen.ts';
@@ -83,6 +85,7 @@ export function App() {
         <Route path="/guest/retrospectives/:id" element={<GuestSession kind="retrospective" />} />
         <Route path="/guest/refinement/:id" element={<GuestSession kind="refinement" />} />
         <Route path="/guest/health-checks/:id" element={<GuestSession kind="health-check" />} />
+        <Route path="/guest/sprint-reviews/:id" element={<GuestSession kind="sprint-review" />} />
       </Route>
       {/* The first run's invite step, after naming a new organisation, is shown on its own. */}
       <Route path="/welcome" element={forMembers(<InviteStep />)} />
@@ -100,6 +103,8 @@ export function App() {
         <Route path="/planning/:id" element={<PlanningSession />} />
         <Route path="/refinement" element={<Refinements />} />
         <Route path="/refinement/:id" element={<Refinement />} />
+        <Route path="/sprint-reviews" element={<SprintReviews />} />
+        <Route path="/sprint-reviews/:id" element={<SprintReview />} />
         <Route path="/retrospectives" element={<Retrospectives />} />
         <Route path="/retrospectives/:id" element={<Retrospective />} />
         <Route path="/health-checks" element={<HealthChecks />} />

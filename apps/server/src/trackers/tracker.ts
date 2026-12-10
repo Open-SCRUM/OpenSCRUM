@@ -3,6 +3,7 @@ import type {
   AzureEstimateField,
   ClosedSprint,
   GitHubEstimateField,
+  SprintIssue,
   SprintListing,
   SprintPoints,
   TrackerIssue,
@@ -87,13 +88,17 @@ export interface Tracker {
    */
   listInProgressFor(email: string, scope: string | null, githubUserId?: string | null): Promise<TrackerIssue[]>;
   /**
-   * The sprints (Jira) or cycles (Linear) that are active or still to come, for
-   * planning. Jira sprints belong to a scrum board: with `scope.boardId` that
-   * board is used, otherwise the project's only scrum board; a project with
-   * several is answered with the boards to choose between, and one with only a
-   * kanban board (which has no sprints) with a plain message saying so.
+   * The sprints (Jira), cycles (Linear), milestones (GitHub) or iterations
+   * (Azure DevOps) that are active or still to come, plus recently closed ones
+   * when `scope.includeClosed` is set (for Sprint reviews). Jira sprints belong
+   * to a scrum board: with `scope.boardId` that board is used, otherwise the
+   * project's only scrum board; a project with several is answered with the
+   * boards to choose between, and one with only a kanban board (which has no
+   * sprints) with a plain message saying so.
    */
   listSprints(scope: SprintScope): Promise<SprintListing>;
+  /** The issues in a sprint, cycle, milestone or iteration, with whether each is completed. */
+  listSprintIssues(sprintId: string): Promise<SprintIssue[]>;
   /** The points of the issues in a sprint or cycle, as the issues' estimates say. */
   sprintPoints(sprintId: string): Promise<SprintPoints>;
   /**
@@ -118,7 +123,7 @@ export interface Tracker {
 }
 
 /** Where a team's sprints are: a Linear team or Jira project, and for Jira the scrum board if one was chosen. */
-export type SprintScope = { projectId: string; boardId?: string | null };
+export type SprintScope = { projectId: string; boardId?: string | null; includeClosed?: boolean };
 
 /** An issue to create, from a retrospective action item or a story. */
 export type NewIssue = {

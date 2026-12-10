@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** The kinds of meeting that can have a timer. */
-export const TIMER_KINDS = ['planning', 'retrospective', 'refinement', 'standup'] as const;
+export const TIMER_KINDS = ['planning', 'retrospective', 'refinement', 'standup', 'sprint-review'] as const;
 export type TimerKind = (typeof TIMER_KINDS)[number];
 
 /** The longest a timer can be set for, and the longest it can be extended to. */

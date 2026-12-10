@@ -5,6 +5,7 @@ import {
   Layers,
   ListChecks,
   MessagesSquare,
+  Presentation,
   type LucideIcon,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -13,6 +14,7 @@ import type { MeetingType } from './meeting-types.ts';
 const icons: Record<MeetingType, LucideIcon> = {
   planning: Layers,
   refinement: ListChecks,
+  'sprint-review': Presentation,
   retrospective: MessagesSquare,
   'health-check': HeartPulse,
   standup: CalendarCheck,

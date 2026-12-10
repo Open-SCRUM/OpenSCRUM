@@ -213,7 +213,7 @@ export const GUEST_LINK_EXPIRIES = [1, 7, 30] as const;
 export const guestLinkSchema = z.object({ expiresInDays: z.literal(GUEST_LINK_EXPIRIES).optional() });
 
 /** The kinds of meeting a guest link can open. */
-export const GUEST_MEETING_KINDS = ['planning', 'retrospective', 'refinement', 'health-check'] as const;
+export const GUEST_MEETING_KINDS = ['planning', 'retrospective', 'refinement', 'health-check', 'sprint-review'] as const;
 export type GuestMeetingKind = (typeof GUEST_MEETING_KINDS)[number];
 
 /**
@@ -837,7 +837,7 @@ export type WebhookEvent = keyof typeof WEBHOOK_EVENTS;
 export const webhookEvents = Object.keys(WEBHOOK_EVENTS) as [WebhookEvent, ...WebhookEvent[]];
 
 /** The kinds of meeting that the meeting events are about. */
-export const WEBHOOK_MEETING_TYPES = ['planning', 'retrospective', 'refinement', 'health_check'] as const;
+export const WEBHOOK_MEETING_TYPES = ['planning', 'retrospective', 'refinement', 'health_check', 'sprint_review'] as const;
 export type WebhookMeetingType = (typeof WEBHOOK_MEETING_TYPES)[number];
 
 /** What owners and admins send to make or change a webhook. */
@@ -1099,7 +1099,7 @@ export const localeSchema = z.enum(LOCALES);
 // ── Home ────────────────────────────────────────────────────────────────────
 
 /** The kinds of meeting the home page lists. Capacity plans are not meetings. */
-export const HOME_MEETING_TYPES = ['planning', 'refinement', 'retrospective', 'health-check', 'standup'] as const;
+export const HOME_MEETING_TYPES = ['planning', 'refinement', 'retrospective', 'health-check', 'standup', 'sprint-review'] as const;
 export type HomeMeetingType = (typeof HOME_MEETING_TYPES)[number];
 
 /** One meeting on the home page. */
@@ -1207,7 +1207,7 @@ export const ACTION_ITEM_STATUSES = ['open', 'done', 'dropped'] as const;
 export type ActionItemStatus = (typeof ACTION_ITEM_STATUSES)[number];
 
 /** The meetings action items are agreed in. Each item belongs to one. */
-export const ACTION_ITEM_KINDS = ['retrospective', 'health-check', 'standup'] as const;
+export const ACTION_ITEM_KINDS = ['retrospective', 'health-check', 'standup', 'sprint-review'] as const;
 export type ActionItemKind = (typeof ACTION_ITEM_KINDS)[number];
 
 /** One action item, as the team's list and the meetings show it. */
@@ -1271,3 +1271,4 @@ export const actionRemindersSchema = z.object({ on: z.boolean() });
 export type ActionReminders = z.infer<typeof actionRemindersSchema>;
 
 export * from './reference-stories.ts';
+export * from './sprint-reviews.ts';

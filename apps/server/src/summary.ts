@@ -14,6 +14,9 @@ import {
   retrospectiveCards,
   retrospectiveVotes,
   retrospectives,
+  sprintReviewFeedback,
+  sprintReviewReactions,
+  sprintReviews,
   standupAnswers,
   standupBlockers,
   standupDays,
@@ -201,7 +204,14 @@ export function summaryCsv(rows: readonly SummaryRow[], templates: SummaryTempla
 // whoever may not see it there cannot see it here either, and what a summary
 // leaves out (who wrote a retrospective card, who voted what) stays out.
 
-export const MEETING_TYPES = ['planning', 'retrospective', 'refinement', 'health-check', 'standup'] as const;
+export const MEETING_TYPES = [
+  'planning',
+  'retrospective',
+  'refinement',
+  'health-check',
+  'standup',
+  'sprint-review',
+] as const;
 export type MeetingType = (typeof MEETING_TYPES)[number];
 
 /** Where each kind of meeting's routes are, with `:id` for the meeting. Its summary is at `/summary`. */
@@ -211,6 +221,7 @@ export const MEETING_PATHS: Record<MeetingType, string> = {
   refinement: '/api/refinements/:id',
   'health-check': '/api/health-checks/:id',
   standup: '/api/standups/:id',
+  'sprint-review': '/api/sprint-reviews/:id',
 };
 
 /** One line of a summary: a • bullet or plain text, indented `depth` steps. */
@@ -341,7 +352,7 @@ async function participantsOf(type: MeetingType, id: string, dayId: string | nul
       .where(eq(healthCheckVotes.healthCheckId, id));
     return row?.count ?? 0;
   }
-  // Retrospectives and stand-ups: whoever wrote or voted on something, counted once.
+  // Retrospectives, sprint reviews and stand-ups: whoever contributed or reacted, counted once.
   const people =
     type === 'retrospective'
       ? sql`select coalesce(${retrospectiveCards.authorId}, ${retrospectiveCards.guestAuthorId}) as person
@@ -349,7 +360,13 @@ async function participantsOf(type: MeetingType, id: string, dayId: string | nul
             union
             select coalesce(${retrospectiveVotes.userId}, ${retrospectiveVotes.guestId})
               from ${retrospectiveVotes} where ${retrospectiveVotes.retrospectiveId} = ${id}`
-      : sql`select ${standupAnswers.userId} as person from ${standupAnswers} where ${standupAnswers.dayId} = ${dayId}
+      : type === 'sprint-review'
+        ? sql`select coalesce(${sprintReviewFeedback.authorId}, ${sprintReviewFeedback.guestAuthorId}) as person
+                from ${sprintReviewFeedback} where ${sprintReviewFeedback.sprintReviewId} = ${id}
+              union
+              select coalesce(${sprintReviewReactions.userId}, ${sprintReviewReactions.guestId})
+                from ${sprintReviewReactions} where ${sprintReviewReactions.sprintReviewId} = ${id}`
+        : sql`select ${standupAnswers.userId} as person from ${standupAnswers} where ${standupAnswers.dayId} = ${dayId}
             union
             select ${standupBlockers.userId} from ${standupBlockers} where ${standupBlockers.dayId} = ${dayId}`;
   const rows = await db.execute<{ count: number }>(
@@ -366,6 +383,7 @@ async function meetingOf(type: MeetingType, organizationId: string, id: string) 
     refinement: refinements,
     'health-check': healthChecks,
     standup: standups,
+    'sprint-review': sprintReviews,
   }[type];
   // A scheduled retrospective or health check is made the day before it is held.
   const scheduledFor =

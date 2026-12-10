@@ -11,6 +11,7 @@ User and self-hosting documentation lives in [`docs/`](docs) and is built as a w
 - [Feature overview](docs/features/index.md)
 - [Planning poker](docs/features/planning-poker.md)
 - [Refinement](docs/features/refinement.md)
+- [Sprint reviews](docs/features/sprint-reviews.md)
 - [Retrospectives](docs/features/retrospectives.md)
 - [Daily stand-ups](docs/features/standups.md)
 - [Capacity planning](docs/features/capacity.md)

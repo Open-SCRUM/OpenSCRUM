@@ -61,6 +61,7 @@ import { LG, MD, SM, useMediaQuery } from './useMediaQuery.ts';
 const sectionNames: Record<MeetingType, string> = {
   planning: 'nav.planning',
   refinement: 'nav.refinement',
+  'sprint-review': 'nav.sprintReviews',
   retrospective: 'nav.retrospectives',
   'health-check': 'nav.healthChecks',
   standup: 'nav.standups',

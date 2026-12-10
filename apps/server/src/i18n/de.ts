@@ -179,12 +179,42 @@ export const de: SummaryTemplates = {
     notDone: 'nicht erledigt',
   },
 
+  sprintReview: {
+    title: (name) => (/sprint[- ]review\s*$/i.test(name) ? name : `${name} – Sprint-Review`),
+    sprint: (name) => `Sprint: ${name}`,
+    goalHeading: 'Sprint-Ziel',
+    goalOutcome: { met: 'Erreicht', 'partially-met': 'Teilweise erreicht', missed: 'Verfehlt' },
+    goalNotRecorded: 'Ergebnis nicht erfasst',
+    demoedHeading: 'Demo-Agenda',
+    noItems: '(keine Einträge)',
+    noItemsMarkdown: '_Keine Demo-Einträge._',
+    presenter: (name) => `Vorstellung: ${name}`,
+    demoed: 'gezeigt',
+    notDemoed: 'nicht gezeigt',
+    reactions: {
+      celebrate: 'Gefeiert',
+      'thumbs-up': 'Gefällt mir',
+      question: 'Frage',
+      concern: 'Bedenken',
+    },
+    feedbackHeading: 'Feedback',
+    promotedToAction: 'zu Aktionspunkten hinzugefügt',
+    promotedToIssue: (tracker, key) => `in ${tracker} erstellt als ${key}`,
+    actionItemsHeading: 'Aktionspunkte',
+    open: 'offen',
+    done: 'erledigt',
+    sentTo: (status, tracker, key) => `${status}, an ${tracker} gesendet als ${key}`,
+    none: '(keine)',
+    noneMarkdown: '_Keine._',
+  },
+
   chat: {
     meetingTypes: {
       planning: 'Planning Poker',
       retrospective: 'Retrospektive',
       refinement: 'Refinement',
       health_check: 'Health Check',
+      sprint_review: 'Sprint-Review',
     },
     started: (type, name) => `${type} gestartet: ${name}`,
     join: 'Teilnehmen',
@@ -199,6 +229,19 @@ export const de: SummaryTemplates = {
     healthCheck: ({ areas, people, actionItems }) =>
       `${plural(areas, 'Bereich', 'Bereiche')} bewertet von ${plural(people, 'Person', 'Personen')}, ` +
       plural(actionItems, 'Aktionspunkt', 'Aktionspunkte'),
+    sprintReview: ({ demoed, items, feedback, actionItems, outcome }) => {
+      const outcomeText = outcome
+        ? { met: 'Ziel erreicht', 'partially-met': 'Ziel teilweise erreicht', missed: 'Ziel verfehlt' }[outcome]
+        : null;
+      return [
+        outcomeText,
+        `${demoed} von ${plural(items, 'Eintrag', 'Einträgen')} gezeigt`,
+        plural(feedback, 'Feedback-Notiz', 'Feedback-Notizen'),
+        plural(actionItems, 'Aktionspunkt', 'Aktionspunkte'),
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    },
     test: (team) =>
       `Dies ist eine Testnachricht von OpenSCRUM. Nachrichten zu den Meetings von ${team} erscheinen hier.`,
     openApp: 'OpenSCRUM öffnen',

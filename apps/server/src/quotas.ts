@@ -7,6 +7,7 @@ import {
   refinements,
   refinementStories,
   retrospectives,
+  sprintReviews,
   standups,
 } from './db/schema.ts';
 import { fail } from './http.ts';
@@ -31,7 +32,7 @@ const total = async (counts: SQL[], executor: Executor) => {
 /** How many meetings of every kind the organisation has, archived ones included. */
 export const meetingCount = (organizationId: string, executor: Executor = db) =>
   total(
-    [planningSessions, retrospectives, refinements, healthChecks, standups].map(
+    [planningSessions, retrospectives, refinements, healthChecks, standups, sprintReviews].map(
       (table) => sql`(select count(*) from ${table} where ${table.organizationId} = ${organizationId})`,
     ),
     executor,

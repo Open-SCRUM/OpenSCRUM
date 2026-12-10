@@ -12,6 +12,7 @@ import { MeetingLoading } from './meeting/MeetingHeader.tsx';
 import { PlanningSession } from './PlanningSession.tsx';
 import { Refinement } from './refinement/Refinement.tsx';
 import { Retrospective } from './retrospectives/Retrospective.tsx';
+import { SprintReview } from './sprint-reviews/SprintReview.tsx';
 
 /** Where a guest opens the meeting they joined, outside the app: `/guest/…`. */
 const guestPath = (kind: GuestMeetingKind, id: string) =>
@@ -20,6 +21,7 @@ const guestPath = (kind: GuestMeetingKind, id: string) =>
     retrospective: `/guest/retrospectives/${id}`,
     refinement: `/guest/refinement/${id}`,
     'health-check': `/guest/health-checks/${id}`,
+    'sprint-review': `/guest/sprint-reviews/${id}`,
   })[kind];
 
 /** What the page says about each kind of meeting besides planning poker, which has the original words. */
@@ -27,6 +29,7 @@ const joining = {
   retrospective: { description: 'guest.descriptionRetrospective', hint: 'guest.hintRetrospective' },
   refinement: { description: 'guest.descriptionRefinement', hint: 'guest.hintRefinement' },
   'health-check': { description: 'guest.descriptionHealthCheck', hint: 'guest.hintHealthCheck' },
+  'sprint-review': { description: 'guest.descriptionSprintReview', hint: 'guest.hintSprintReview' },
 } as const;
 
 /**
@@ -139,6 +142,7 @@ export function GuestSession({ kind = 'planning' }: { kind?: GuestMeetingKind } 
     retrospective: <Retrospective onLeave={setLeft} />,
     refinement: <Refinement onLeave={setLeft} />,
     'health-check': <HealthCheck onLeave={setLeft} />,
+    'sprint-review': <SprintReview onLeave={setLeft} />,
   }[kind];
 
   return (

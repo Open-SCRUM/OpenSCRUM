@@ -161,7 +161,7 @@ export function sprintFit(capacity: number | null, inSprint: number): SprintFit 
 export type TrackerSprint = {
   id: string;
   name: string;
-  state: 'future' | 'active';
+  state: 'future' | 'active' | 'closed';
   /** Dates as 2025-11-21; null while the tracker has none (a Jira sprint not yet scheduled). */
   startDate: string | null;
   endDate: string | null;

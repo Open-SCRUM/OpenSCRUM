@@ -6,6 +6,7 @@ describe('meetingOfPath', () => {
   test("finds the meeting on each kind of meeting's own page", () => {
     assert.equal(meetingOfPath('/planning/3f2a'), 'planning');
     assert.equal(meetingOfPath('/refinement/3f2a'), 'refinement');
+    assert.equal(meetingOfPath('/sprint-reviews/3f2a'), 'sprint-review');
     assert.equal(meetingOfPath('/retrospectives/3f2a'), 'retrospective');
     assert.equal(meetingOfPath('/health-checks/3f2a'), 'health-check');
     assert.equal(meetingOfPath('/standups/3f2a'), 'standup');
@@ -18,6 +19,7 @@ describe('meetingOfPath', () => {
       '/',
       '/planning',
       '/refinement',
+      '/sprint-reviews',
       '/retrospectives',
       '/health-checks',
       '/health-checks/history',
@@ -37,6 +39,8 @@ describe('sectionOfPath', () => {
     assert.equal(sectionOfPath('/planning'), 'planning');
     assert.equal(sectionOfPath('/planning/3f2a'), 'planning');
     assert.equal(sectionOfPath('/refinement'), 'refinement');
+    assert.equal(sectionOfPath('/sprint-reviews'), 'sprint-review');
+    assert.equal(sectionOfPath('/sprint-reviews/3f2a'), 'sprint-review');
     assert.equal(sectionOfPath('/health-checks/history'), 'health-check');
     assert.equal(sectionOfPath('/standups/3f2a/2026-11-23'), 'standup');
     assert.equal(sectionOfPath('/capacity/3f2a'), 'capacity');

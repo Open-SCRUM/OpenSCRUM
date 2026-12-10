@@ -4,6 +4,7 @@
 export const meetingTypes = [
   'planning',
   'refinement',
+  'sprint-review',
   'retrospective',
   'health-check',
   'standup',
@@ -16,6 +17,7 @@ export type MeetingType = (typeof meetingTypes)[number];
 export const meetingSections: Record<MeetingType, string> = {
   planning: '/planning',
   refinement: '/refinement',
+  'sprint-review': '/sprint-reviews',
   retrospective: '/retrospectives',
   'health-check': '/health-checks',
   standup: '/standups',
@@ -26,6 +28,7 @@ export const meetingSections: Record<MeetingType, string> = {
 const meetingPages: [prefix: string, type: MeetingType][] = [
   ['planning', 'planning'],
   ['refinement', 'refinement'],
+  ['sprint-reviews', 'sprint-review'],
   ['retrospectives', 'retrospective'],
   ['health-checks', 'health-check'],
   ['standups', 'standup'],

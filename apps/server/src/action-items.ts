@@ -30,6 +30,8 @@ import {
   members,
   retrospectiveActions,
   retrospectives,
+  sprintReviewActions,
+  sprintReviews,
   standupActionDetails,
   standupActions,
   standups,
@@ -65,6 +67,7 @@ const meetingPaths: Record<ActionItemKind, string> = {
   retrospective: '/retrospectives',
   'health-check': '/health-checks',
   standup: '/standups',
+  'sprint-review': '/sprint-reviews',
 };
 
 /** The live channel of a meeting, as each meeting's own routes name it. */
@@ -220,6 +223,41 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
             ? privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, filter.organizationId, filter.viewerId)
             : undefined,
         ),
+      );
+  }
+  if (kind === 'sprint-review') {
+    return db
+      .select({
+        id: sprintReviewActions.id,
+        title: sprintReviewActions.title,
+        ownerId: sprintReviewActions.ownerId,
+        ownerName: users.name,
+        doneAt: sprintReviewActions.doneAt,
+        droppedAt: sprintReviewActions.droppedAt,
+        dueOn: sprintReviewActions.dueOn,
+        createdAt: sprintReviewActions.createdAt,
+        meetingId: sprintReviews.id,
+        meetingName: sprintReviews.name,
+        meetingCreatedAt: sprintReviews.createdAt,
+        teamId: sprintReviews.teamId,
+        sentProvider: sprintReviewActions.sentProvider,
+        sentIssueKey: sprintReviewActions.sentIssueKey,
+        sentIssueUrl: sprintReviewActions.sentIssueUrl,
+        sendError: sprintReviewActions.sendError,
+      })
+      .from(sprintReviewActions)
+      .innerJoin(sprintReviews, eq(sprintReviews.id, sprintReviewActions.sprintReviewId))
+      .leftJoin(users, eq(users.id, sprintReviewActions.ownerId))
+      .where(
+        conditions(filter, {
+          organizationId: sprintReviewActions.organizationId,
+          itemId: sprintReviewActions.id,
+          meetingId: sprintReviewActions.sprintReviewId,
+          teamId: sprintReviews.teamId,
+          ownerId: sprintReviewActions.ownerId,
+          doneAt: sprintReviewActions.doneAt,
+          droppedAt: sprintReviewActions.droppedAt,
+        }),
       );
   }
   return db
@@ -403,6 +441,10 @@ export async function changeActionItem(item: FoundActionItem, change: UpdateActi
     await db.update(healthCheckActions).set(set).where(eq(healthCheckActions.id, item.id));
     return;
   }
+  if (item.kind === 'sprint-review') {
+    await db.update(sprintReviewActions).set(set).where(eq(sprintReviewActions.id, item.id));
+    return;
+  }
   // A stand-up's item keeps when it was closed and its owner itself, and the rest alongside.
   if (Object.keys(own).length > 0) {
     await db.update(standupActions).set(own).where(eq(standupActions.id, item.id));
@@ -481,6 +523,7 @@ export async function chooseActionDestination(
 const sendable = {
   retrospective: { items: retrospectiveActions, meetings: retrospectives, meetingId: retrospectiveActions.retrospectiveId },
   'health-check': { items: healthCheckActions, meetings: healthChecks, meetingId: healthCheckActions.healthCheckId },
+  'sprint-review': { items: sprintReviewActions, meetings: sprintReviews, meetingId: sprintReviewActions.sprintReviewId },
 };
 
 /**
@@ -525,11 +568,13 @@ export async function sendActionItem(
       issueTypeId: destination.issueTypeId,
       title: claimed.title,
       actionItem: true,
-      // A retrospective has a description of the trackers' own; a health check
-      // is linked to in Markdown, which each tracker turns into its own format.
+      // A retrospective has a description of the trackers' own; health checks
+      // and sprint reviews are linked to in Markdown, which each tracker turns into its own format.
       ...(kind === 'retrospective'
         ? { retrospective: { name: source?.name ?? 'Retrospective', url } }
-        : { description: `From the health check [${(source?.name ?? 'Health check').replace(/[[\]]/g, '')}](${url}).` }),
+        : kind === 'sprint-review'
+          ? { description: `From the sprint review [${(source?.name ?? 'Sprint review').replace(/[[\]]/g, '')}](${url}).` }
+          : { description: `From the health check [${(source?.name ?? 'Health check').replace(/[[\]]/g, '')}](${url}).` }),
       assigneeEmail: owner?.email ?? null,
     });
     await db
@@ -631,6 +676,21 @@ async function dueOn(kind: ActionItemKind, day: string) {
       .innerJoin(users, eq(users.id, healthCheckActions.ownerId))
       .where(owned(healthCheckActions));
   }
+  if (kind === 'sprint-review') {
+    return db
+      .select({
+        id: sprintReviewActions.id,
+        organizationId: sprintReviewActions.organizationId,
+        title: sprintReviewActions.title,
+        meeting: sprintReviews.name,
+        teamId: sprintReviews.teamId,
+        ...person,
+      })
+      .from(sprintReviewActions)
+      .innerJoin(sprintReviews, eq(sprintReviews.id, sprintReviewActions.sprintReviewId))
+      .innerJoin(users, eq(users.id, sprintReviewActions.ownerId))
+      .where(owned(sprintReviewActions));
+  }
   return db
     .select({
       id: standupActions.id,
@@ -671,11 +731,17 @@ async function claimReminder(kind: ActionItemKind, id: string, day: string) {
             .set({ remindedOn: day })
             .where(and(eq(healthCheckActions.id, id), unreminded(healthCheckActions.remindedOn)))
             .returning({ id: healthCheckActions.id })
-        : await db
-            .update(standupActionDetails)
-            .set({ remindedOn: day })
-            .where(and(eq(standupActionDetails.actionId, id), unreminded(standupActionDetails.remindedOn)))
-            .returning({ id: standupActionDetails.actionId });
+        : kind === 'sprint-review'
+          ? await db
+              .update(sprintReviewActions)
+              .set({ remindedOn: day })
+              .where(and(eq(sprintReviewActions.id, id), unreminded(sprintReviewActions.remindedOn)))
+              .returning({ id: sprintReviewActions.id })
+          : await db
+              .update(standupActionDetails)
+              .set({ remindedOn: day })
+              .where(and(eq(standupActionDetails.actionId, id), unreminded(standupActionDetails.remindedOn)))
+              .returning({ id: standupActionDetails.actionId });
   return claimed.length > 0;
 }
 
@@ -750,6 +816,13 @@ async function meetingTeam(kind: ActionItemKind, organizationId: string, id: str
       fail(404, 'Meeting not found.');
     }
     return meeting.teamId;
+  }
+  if (kind === 'sprint-review') {
+    const [meeting] = await db
+      .select({ teamId: sprintReviews.teamId })
+      .from(sprintReviews)
+      .where(and(eq(sprintReviews.id, id), eq(sprintReviews.organizationId, organizationId)));
+    return meeting ? meeting.teamId : fail(404, 'Meeting not found.');
   }
   const [meeting] = await db
     .select({ teamId: standups.teamId })
