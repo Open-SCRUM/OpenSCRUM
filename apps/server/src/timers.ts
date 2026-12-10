@@ -17,6 +17,7 @@ import {
   planningSessions,
   refinements,
   retrospectives,
+  sprintReviews,
   standups,
   users,
 } from './db/schema.ts';
@@ -30,12 +31,13 @@ const isUuid = (value: string) => z.uuid().safeParse(value).success;
 
 const MINUTE = 60_000;
 
-/** The table each kind of meeting lives in. All four have the columns used below. */
+/** The table each kind of meeting lives in. All five have the columns used below. */
 const meetingTables = {
   planning: planningSessions,
   retrospective: retrospectives,
   refinement: refinements,
   standup: standups,
+  'sprint-review': sprintReviews,
 } as const;
 
 const isKind = (value: string): value is TimerKind =>
@@ -53,8 +55,8 @@ type Stored = { endsAt: Date | null; remainingMs: number | null };
  * rules about who may see the meeting and who may run it are the meetings' own.
  */
 export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, { pubsub }) => {
-  // Members may do everything. A guest of a planning session, a retrospective
-  // or a refinement meeting may see its timer (the routes marked
+  // Members may do everything. A guest of a planning session, a retrospective,
+  // a refinement meeting or a sprint review may see its timer (the routes marked
   // `guestsAllowed`) but never change it.
   app.decorateRequest('guest', null);
   app.decorateRequest('meetingGuest', null);
@@ -64,7 +66,7 @@ export const timerRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app, {
     if ((request.routeOptions.config as { guestsAllowed?: boolean }).guestsAllowed) {
       const { kind } = request.params as Params;
       request.guest = (await guestOf(request)) ?? null;
-      if (!request.guest && (kind === 'retrospective' || kind === 'refinement')) {
+      if (!request.guest && (kind === 'retrospective' || kind === 'refinement' || kind === 'sprint-review')) {
         request.meetingGuest = (await meetingGuestOf(request, kind)) ?? null;
       }
       if (request.guest || request.meetingGuest) return;

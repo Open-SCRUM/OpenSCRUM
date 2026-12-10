@@ -26,6 +26,8 @@ import {
   healthCheckActions,
   healthCheckAreas,
   retrospectives,
+  sprintReviewActions,
+  sprintReviews,
   teamChatChannels,
   users,
   webhookDeliveries,
@@ -587,6 +589,7 @@ const meetingPaths: Record<WebhookMeetingType, string> = {
   retrospective: '/retrospectives',
   refinement: '/refinement',
   health_check: '/health-checks',
+  sprint_review: '/sprint-reviews',
 };
 
 /** A link to a meeting in the app. */
@@ -617,6 +620,11 @@ export async function meetingPayload(organizationId: string, type: WebhookMeetin
           .select({ name: healthChecks.name, teamId: healthChecks.teamId })
           .from(healthChecks)
           .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId))),
+      sprint_review: () =>
+        db
+          .select({ name: sprintReviews.name, teamId: sprintReviews.teamId })
+          .from(sprintReviews)
+          .where(and(eq(sprintReviews.id, id), eq(sprintReviews.organizationId, organizationId))),
     } satisfies Record<WebhookMeetingType, () => Promise<{ name: string; teamId: string | null }[]>>
   )[type]();
   if (!meeting) throw new Error(`The ${type} meeting ${id} does not exist`);
@@ -646,7 +654,7 @@ export async function estimatePayload(organizationId: string, storyId: string) {
 /** What `action_item.created` says: the item and who it is for, never who wrote any card. */
 export async function actionItemPayload(
   organizationId: string,
-  type: 'retrospective' | 'health_check',
+  type: 'retrospective' | 'health_check' | 'sprint_review',
   actionId: string,
 ) {
   const found =
@@ -666,23 +674,39 @@ export async function actionItemPayload(
               eq(retrospectiveActions.organizationId, organizationId),
             ),
           )
-      : await db
-          .select({
-            meetingId: healthCheckActions.healthCheckId,
-            title: healthCheckActions.title,
-            ownerId: healthCheckActions.ownerId,
-            ownerName: users.name,
-            area: healthCheckAreas.name,
-          })
-          .from(healthCheckActions)
-          .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
-          .leftJoin(healthCheckAreas, eq(healthCheckAreas.id, healthCheckActions.areaId))
-          .where(
-            and(
-              eq(healthCheckActions.id, actionId),
-              eq(healthCheckActions.organizationId, organizationId),
-            ),
-          );
+      : type === 'sprint_review'
+        ? await db
+            .select({
+              meetingId: sprintReviewActions.sprintReviewId,
+              title: sprintReviewActions.title,
+              ownerId: sprintReviewActions.ownerId,
+              ownerName: users.name,
+            })
+            .from(sprintReviewActions)
+            .leftJoin(users, eq(users.id, sprintReviewActions.ownerId))
+            .where(
+              and(
+                eq(sprintReviewActions.id, actionId),
+                eq(sprintReviewActions.organizationId, organizationId),
+              ),
+            )
+        : await db
+            .select({
+              meetingId: healthCheckActions.healthCheckId,
+              title: healthCheckActions.title,
+              ownerId: healthCheckActions.ownerId,
+              ownerName: users.name,
+              area: healthCheckAreas.name,
+            })
+            .from(healthCheckActions)
+            .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
+            .leftJoin(healthCheckAreas, eq(healthCheckAreas.id, healthCheckActions.areaId))
+            .where(
+              and(
+                eq(healthCheckActions.id, actionId),
+                eq(healthCheckActions.organizationId, organizationId),
+              ),
+            );
   const action = found[0];
   if (!action) throw new Error(`The action item ${actionId} does not exist`);
   return {

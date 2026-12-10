@@ -14,7 +14,7 @@ export const meetingTimers = pgTable(
     organizationId: uuid('organization_id')
       .notNull()
       .references(() => organisations.id, { onDelete: 'cascade' }),
-    /** 'planning', 'retrospective', 'refinement' or 'standup'. */
+    /** 'planning', 'retrospective', 'refinement', 'standup' or 'sprint-review'. */
     kind: text('kind').notNull(),
     meetingId: uuid('meeting_id').notNull(),
     /** When a running timer ends. Null while it is paused. */
@@ -26,7 +26,10 @@ export const meetingTimers = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.organizationId, table.kind, table.meetingId] }),
-    check('meeting_timers_kind_check', sql`${table.kind} in ('planning', 'retrospective', 'refinement', 'standup')`),
+    check(
+      'meeting_timers_kind_check',
+      sql`${table.kind} in ('planning', 'retrospective', 'refinement', 'standup', 'sprint-review')`,
+    ),
     // Running (ends_at) or paused (remaining_ms), never both or neither.
     check('meeting_timers_state_check', sql`(${table.endsAt} is null) <> (${table.remainingMs} is null)`),
   ],

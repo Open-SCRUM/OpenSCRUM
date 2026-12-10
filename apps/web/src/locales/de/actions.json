@@ -16,7 +16,8 @@
   "from": {
     "retrospective": "Aus {{name}}",
     "health-check": "Aus dem Health-Check {{name}}",
-    "standup": "Aus dem Stand-up {{name}}"
+    "standup": "Aus dem Stand-up {{name}}",
+    "sprint-review": "Aus dem Sprint-Review {{name}}"
   },
   "due": "Fällig am {{day}}",
   "dueDate": "Fällig am",

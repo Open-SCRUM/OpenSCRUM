@@ -1,0 +1,138 @@
+{
+  "noun": "Sprint-Review",
+  "cancel": "Abbrechen",
+  "restore": "Wiederherstellen",
+  "deleted": "Dieses Sprint-Review wurde gelöscht.",
+  "deleteDescription": "Damit werden das Sprint-Review, seine Demo-Agenda, das Stakeholder-Feedback, die Reaktionen und die Aktionspunkte dauerhaft gelöscht.",
+  "notFound": "Sprint-Review nicht gefunden",
+  "notFoundDescription": "Es wurde möglicherweise gelöscht oder der Link ist abgelaufen.",
+  "peopleHere": "Personen in diesem Sprint-Review",
+  "linkedSprint": "{{tracker}}: {{sprint}}",
+  "archivedNotice": "Dieses Sprint-Review ist archiviert und schreibgeschützt.",
+  "connectionLost": "Verbindung verloren. Verbinde erneut…",
+  "guestBadge": "Gast",
+  "sprintState": {
+    "active": "aktiv",
+    "closed": "abgeschlossen",
+    "future": "geplant"
+  },
+  "list": {
+    "title": "Sprint-Reviews",
+    "description": "Abgeschlossene Stories zeigen, live Stakeholder-Feedback sammeln und das Ergebnis des Sprint-Ziels festhalten.",
+    "heading": "Aktive Sprint-Reviews",
+    "all": "Alle Sprint-Reviews",
+    "archived": "Archiviert",
+    "archivedTitle": "Archivierte Sprint-Reviews",
+    "archivedEmpty": "Keine archivierten Sprint-Reviews.",
+    "empty": "Noch keine Sprint-Reviews. Starten Sie oben eines, um abgeschlossene Arbeit zu zeigen.",
+    "emptyTeam": "Noch keine Sprint-Reviews für dieses Team.",
+    "startLabel": "Sprint-Review starten",
+    "startPlaceholder": "Sprint 42 Review",
+    "start": "Starten",
+    "goalLabel": "Sprint-Ziel (optional)",
+    "goalPlaceholder": "Self-Service-Abrechnung ausliefern und Checkout-Abbrüche senken",
+    "trackerLabel": "Sprint verknüpfen (optional)",
+    "noSprint": "Kein verknüpfter Sprint",
+    "trackerOption": "{{tracker}} ({{project}})",
+    "boardLabel": "Board",
+    "chooseBoard": "Board wählen",
+    "sprintLabel": "Sprint, Zyklus oder Meilenstein",
+    "chooseSprint": "Sprint wählen",
+    "sprintOption": "{{name}} ({{state}})"
+  },
+  "guests": {
+    "description": "Jede Person mit diesem Link kann ohne Konto als Stakeholder beitreten, die Demo verfolgen, reagieren und Feedback hinterlassen.",
+    "kept": "Ihr Feedback bleibt in der Zusammenfassung erhalten, auch wenn die 24-stündige Gastsitzung endet."
+  },
+  "agenda": {
+    "heading": "Demo-Agenda",
+    "progress": "{{demoed}} von {{total}} gezeigt",
+    "empty": "Noch keine Demo-Einträge. Importieren Sie abgeschlossene Sprint-Issues oder fügen Sie unten einen Eintrag hinzu.",
+    "demoed": "Gezeigt",
+    "notDemoed": "Nicht gezeigt",
+    "presenterLabel": "Vorstellung: {{name}}",
+    "feedbackCount_one": "{{count}} Feedback-Notiz",
+    "feedbackCount_other": "{{count}} Feedback-Notizen",
+    "moveUp": "„{{title}}“ nach oben verschieben",
+    "moveDown": "„{{title}}“ nach unten verschieben",
+    "remove": "„{{title}}“ entfernen",
+    "addLabel": "Demo-Eintrag hinzufügen",
+    "addPlaceholder": "Verbesserungen am Checkout zeigen",
+    "add": "Hinzufügen"
+  },
+  "import": {
+    "button": "Sprint importieren",
+    "title": "Sprint-Issues importieren",
+    "description": "Wählen Sie abgeschlossene Issues aus einem verknüpften Sprint, Zyklus, Meilenstein oder einer Iteration für die Demo-Agenda.",
+    "needsTeam": "Verschieben Sie dieses Sprint-Review in ein Team mit Tracker-Standard, um Sprint-Issues zu importieren.",
+    "noTrackers": "Dieses Team hat keinen verbundenen Tracker-Standard. Legen Sie einen in den Teameinstellungen fest.",
+    "chooseTracker": "Tracker wählen",
+    "loading": "Sprint-Issues werden geladen…",
+    "showIncomplete": "Unvollständige Issues einbeziehen",
+    "selectedCount_one": "{{count}} Issue ausgewählt",
+    "selectedCount_other": "{{count}} Issues ausgewählt",
+    "noCompleted": "Keine abgeschlossenen Issues in diesem Sprint gefunden. Aktivieren Sie „Unvollständige Issues einbeziehen“, um alle Einträge zu sehen.",
+    "alreadyAdded": "Bereits in der Agenda",
+    "importing": "Importiere…",
+    "submit_one": "{{count}} Issue importieren",
+    "submit_other": "{{count}} Issues importieren"
+  },
+  "stage": {
+    "emptyTitle": "Bereit für die Demo",
+    "emptyDescription": "Importieren Sie abgeschlossene Issues aus Ihrem Sprint oder fügen Sie Einträge zur Demo-Agenda hinzu.",
+    "markDemoed": "Als gezeigt markieren",
+    "markedDemoed": "Gezeigt",
+    "nextItem": "Nächster Eintrag",
+    "presenter": "Vorstellung",
+    "unassigned": "Nicht zugewiesen"
+  },
+  "reactions": {
+    "heading": "Reaktionen",
+    "celebrate": "Feiern",
+    "thumbs-up": "Gefällt mir",
+    "question": "Frage",
+    "concern": "Bedenken"
+  },
+  "feedback": {
+    "heading": "Stakeholder-Feedback",
+    "placeholder": "Feedback, Fragen oder offene Punkte zu dieser Story teilen…",
+    "post": "Senden",
+    "empty": "Noch kein Feedback zu diesem Eintrag.",
+    "delete": "Feedback löschen",
+    "promoteAction": "Als Aktionspunkt",
+    "addedToActions": "Zu Aktionspunkten hinzugefügt",
+    "createIssue": "Tracker-Issue erstellen",
+    "createIssueTitle": "Issue in {{tracker}} erstellen",
+    "createIssueDescription": "Dieses Feedback als Issue anlegen: „{{text}}“",
+    "createIssueSubmit": "Issue erstellen",
+    "createdInTracker": "{{tracker}}: {{key}}"
+  },
+  "goal": {
+    "heading": "Sprint-Ziel-Ergebnis",
+    "goalLabel": "Sprint-Ziel",
+    "noGoal": "Kein Sprint-Ziel erfasst.",
+    "outcomeLabel": "Ergebnis",
+    "notRecorded": "Ergebnis nicht erfasst",
+    "outcomes": {
+      "met": "Erreicht",
+      "partially-met": "Teilweise erreicht",
+      "missed": "Verfehlt"
+    },
+    "notesLabel": "Ergebnis-Notizen",
+    "notesPlaceholder": "Wichtige Erkenntnisse, Entscheidungen der Stakeholder oder übernommene Aufgaben…",
+    "save": "Ergebnis speichern"
+  },
+  "actions": {
+    "heading": "Aktionspunkte",
+    "viewAll": "Alle Team-Aktionspunkte",
+    "addLabel": "Aktionspunkt hinzufügen",
+    "addPlaceholder": "Abrechnungstexte mit Design abstimmen",
+    "add": "Hinzufügen",
+    "empty": "Noch keine Aktionspunkte. Übernehmen Sie Stakeholder-Feedback oder fügen Sie oben einen hinzu."
+  },
+  "summary": {
+    "title": "Zusammenfassung",
+    "back": "Zurück zum Sprint-Review",
+    "sprint": "Sprint: {{name}}"
+  }
+}

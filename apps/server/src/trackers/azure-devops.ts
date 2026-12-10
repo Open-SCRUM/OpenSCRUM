@@ -3,6 +3,7 @@ import {
   isoDateOf,
   type AzureEstimateField,
   type ClosedSprint,
+  type SprintIssue,
   type SprintListing,
   type TrackerIssue,
   type TrackerProject,
@@ -943,24 +944,68 @@ export function azureDevOpsTracker({
       });
     },
 
-    async listSprints({ projectId, boardId }): Promise<SprintListing> {
+    async listSprints({ projectId, boardId, includeClosed }): Promise<SprintListing> {
       return run(async () => {
         const found = await sprintTeam(projectId, boardId);
         if ('teams' in found) return { kind: 'choose-board', provider: 'azure', boards: found.teams };
         const { project, team, fromBoard } = found;
-        const sprints = (await iterationsOf(project.id, team.id))
-          .filter((iteration) => iteration.timeFrame !== 'past')
-          .map(
-            (iteration): TrackerSprint => ({
-              id: sprintIdOf(project.id, team.id, iteration.id),
-              name: iteration.name,
-              state: iteration.timeFrame === 'current' ? 'active' : 'future',
-              startDate: iteration.startDate,
-              endDate: iteration.endDate,
-            }),
-          );
-        return { kind: 'sprints', provider: 'azure', boardId: fromBoard ? team.id : null, sprints };
+        const all = await iterationsOf(project.id, team.id);
+        const toSprint = (iteration: (typeof all)[number]): TrackerSprint => ({
+          id: sprintIdOf(project.id, team.id, iteration.id),
+          name: iteration.name,
+          state:
+            iteration.timeFrame === 'current'
+              ? 'active'
+              : iteration.timeFrame === 'past'
+                ? 'closed'
+                : 'future',
+          startDate: iteration.startDate,
+          endDate: iteration.endDate,
+        });
+        const active = all.filter((iteration) => iteration.timeFrame === 'current').map(toSprint);
+        const closed = includeClosed
+          ? all
+              .filter((iteration) => iteration.timeFrame === 'past')
+              .sort((a, b) => (b.endDate ?? '').localeCompare(a.endDate ?? ''))
+              .slice(0, 10)
+              .map(toSprint)
+          : [];
+        const future = all
+          .filter((iteration) => iteration.timeFrame !== 'current' && iteration.timeFrame !== 'past')
+          .map(toSprint);
+        return { kind: 'sprints', provider: 'azure', boardId: fromBoard ? team.id : null, sprints: [...active, ...closed, ...future] };
       });
+    },
+
+    async listSprintIssues(sprintId): Promise<SprintIssue[]> {
+      const sprint = sprintOf(sprintId);
+      return run(async () => {
+        const project = await projectOf(sprint.project);
+        await teamOf(project.id, sprint.team);
+        const listed = await work.getIterationWorkItems({ projectId: sprint.project, teamId: sprint.team }, sprint.iteration);
+        const ids = [
+          ...new Set(
+            (listed?.workItemRelations ?? []).flatMap((relation) => (relation.target?.id ? [relation.target.id] : [])),
+          ),
+        ];
+        if (ids.length === 0) return [];
+        const tasks = await taskTypes(project.id);
+        const items = await workItems(ids, ['System.Title', 'System.WorkItemType', 'System.State']);
+        return Promise.all(
+          items
+            .filter((item) => !tasks.has(String(item.fields?.['System.WorkItemType'] ?? '')))
+            .map(async (item): Promise<SprintIssue> => {
+              const type = String(item.fields?.['System.WorkItemType'] ?? '');
+              const state = String(item.fields?.['System.State'] ?? '');
+              const category = await categoryOf(project.id, type, state);
+              return {
+                ...asIssue(item),
+                status: state || null,
+                completed: category === 'Completed',
+              };
+            }),
+        );
+      }, { notFound: 'That iteration no longer exists in Azure DevOps, or the team no longer has it.' });
     },
 
     async sprintPoints(sprintId) {

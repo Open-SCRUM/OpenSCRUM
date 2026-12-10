@@ -27,6 +27,10 @@ import {
   retrospectiveActions,
   retrospectiveCards,
   retrospectives,
+  sprintReviewActions,
+  sprintReviewFeedback,
+  sprintReviewItems,
+  sprintReviews,
   teamChatChannels,
   teamMembers,
   teams,
@@ -259,6 +263,28 @@ export async function shortSummary(type: WebhookMeetingType, id: string, t: Summ
     const stories = outcomes.reduce((sum, row) => sum + row.stories, 0);
     const [ready, needsWork, split] = [of('ready'), of('needs-work'), of('split')];
     return [t.refinement.decided({ decided: ready + needsWork + split, stories, ready, needsWork, split })];
+  }
+  if (type === 'sprint_review') {
+    const [review] = await db
+      .select({ goalOutcome: sprintReviews.goalOutcome })
+      .from(sprintReviews)
+      .where(eq(sprintReviews.id, id));
+    const items = await db.$count(sprintReviewItems, eq(sprintReviewItems.sprintReviewId, id));
+    const demoed = await db.$count(
+      sprintReviewItems,
+      and(eq(sprintReviewItems.sprintReviewId, id), isNotNull(sprintReviewItems.demoedAt)),
+    );
+    const feedback = await db.$count(sprintReviewFeedback, eq(sprintReviewFeedback.sprintReviewId, id));
+    const actionItems = await db.$count(sprintReviewActions, eq(sprintReviewActions.sprintReviewId, id));
+    return [
+      t.chat.sprintReview({
+        demoed,
+        items,
+        feedback,
+        actionItems,
+        outcome: review?.goalOutcome ?? null,
+      }),
+    ];
   }
   const areas = await db.$count(healthCheckAreas, eq(healthCheckAreas.healthCheckId, id));
   const [voters] = await db

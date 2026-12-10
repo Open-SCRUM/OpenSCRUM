@@ -372,6 +372,13 @@
       "when": 1795967929024,
       "tag": "0052_reference_stories",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "7",
+      "when": 1796901932733,
+      "tag": "0053_sprint_reviews",
+      "breakpoints": true
     }
   ]
 }

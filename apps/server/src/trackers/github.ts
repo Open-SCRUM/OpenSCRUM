@@ -1,6 +1,7 @@
 import {
   cardNumber,
   type GitHubEstimateField,
+  type SprintIssue,
   type SprintListing,
   type TrackerIssue,
 } from '@openscrum/shared';
@@ -263,11 +264,14 @@ const milestoneIssuesQuery = (withProjects: boolean) => `
     node(id: $id) {
       ... on Milestone {
         id
-        repository { nameWithOwner }
+        repository { name nameWithOwner }
         issues(first: 100, after: $after) {
           pageInfo { hasNextPage endCursor }
           nodes {
             id
+            number
+            title
+            url
             state
             stateReason
             labels(first: 50) { nodes { name } }
@@ -478,6 +482,9 @@ export function githubTracker({
   /** An issue of a milestone, as `milestoneIssuesQuery` reads it. */
   type MilestoneIssue = {
     id: string;
+    number?: number;
+    title?: string;
+    url?: string;
     state: 'OPEN' | 'CLOSED';
     stateReason: string | null;
     labels: { nodes: { name: string }[] } | null;
@@ -507,14 +514,22 @@ export function githubTracker({
   /** A milestone's issues, up to 500, with their points, and the repository it is in. */
   async function milestoneIssues(id: string) {
     if (!isNodeId(id)) throw new TrackerError('invalid', 'Unknown GitHub milestone.');
-    const issues: { id: string; closed: boolean; points: number | null }[] = [];
+    const issues: {
+      id: string;
+      key: string;
+      title: string;
+      url: string;
+      status: string;
+      closed: boolean;
+      points: number | null;
+    }[] = [];
     let repository = '';
     let after: string | null = null;
     for (let page = 0; page < MAX_MILESTONE_PAGES; page++) {
       const { node }: {
         node: {
           id?: string;
-          repository?: { nameWithOwner: string };
+          repository?: { name?: string; nameWithOwner: string };
           issues?: { pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: (MilestoneIssue | null)[] };
         } | null;
       } = await octokit.graphql(milestoneIssuesQuery(Boolean(estimateField)), { id, after });
@@ -522,11 +537,20 @@ export function githubTracker({
         throw new TrackerError('invalid', 'That milestone no longer exists in GitHub, or this connection cannot see it.');
       }
       repository = node.repository.nameWithOwner;
+      const repoName = node.repository.name ?? repository.split('/')[1] ?? repository;
       for (const issue of node.issues.nodes) {
         if (!issue?.id) continue;
         // Closed as not planned or as a duplicate is not work done.
         const done = issue.state === 'CLOSED' && (issue.stateReason === null || issue.stateReason === 'COMPLETED');
-        issues.push({ id: issue.id, closed: done, points: pointsOf(issue) });
+        issues.push({
+          id: issue.id,
+          key: issue.number !== undefined ? keyOf(repoName, issue.number) : issue.id,
+          title: issue.title ?? '',
+          url: issue.url ?? '',
+          status: issue.state === 'CLOSED' ? 'Closed' : 'Open',
+          closed: done,
+          points: pointsOf(issue),
+        });
       }
       if (!node.issues.pageInfo.hasNextPage) break;
       after = node.issues.pageInfo.endCursor;
@@ -865,25 +889,49 @@ export function githubTracker({
     // the current one. A milestone has a due date but no start, and a plan
     // needs both, so its dates are typed in, as for a Jira sprint not yet
     // scheduled.
-    listSprints: ({ projectId }): Promise<SprintListing> =>
+    listSprints: ({ projectId, includeClosed }): Promise<SprintListing> =>
       run(async () => {
         const open = await milestones(projectId, 'OPEN', 20);
         // Those with no due date come last.
         const last = '9999-12-31';
         open.sort((a, b) => (a.dueOn ?? last).localeCompare(b.dueOn ?? last));
+        const closed = includeClosed ? await milestones(projectId, 'CLOSED', 10, true) : [];
+        const openSprints = open.map((milestone, index) => ({
+          id: milestone.id,
+          name: milestone.title,
+          state: (index === 0 ? 'active' : 'future') as 'active' | 'future',
+          startDate: null,
+          endDate: null,
+        }));
+        const closedSprints = closed.map((milestone) => ({
+          id: milestone.id,
+          name: milestone.title,
+          state: 'closed' as const,
+          startDate: null,
+          endDate: null,
+        }));
+        const active = openSprints.filter((s) => s.state === 'active');
+        const future = openSprints.filter((s) => s.state === 'future');
         return {
           kind: 'sprints',
           provider: 'github',
           boardId: null,
-          sprints: open.map((milestone, index) => ({
-            id: milestone.id,
-            name: milestone.title,
-            state: index === 0 ? 'active' : 'future',
-            startDate: null,
-            endDate: null,
-          })),
+          sprints: [...active, ...closedSprints, ...future],
         };
       }),
+
+    listSprintIssues: (sprintId): Promise<SprintIssue[]> =>
+      run(async () => {
+        const { issues } = await milestoneIssues(sprintId);
+        return issues.map((issue) => ({
+          id: issue.id,
+          key: issue.key,
+          title: issue.title,
+          url: issue.url,
+          status: issue.status,
+          completed: issue.closed,
+        }));
+      }, milestoneWording),
 
     sprintPoints: (sprintId) =>
       run(async () => {

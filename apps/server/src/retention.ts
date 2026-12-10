@@ -74,6 +74,17 @@ const lastChange = {
     (select max(b.created_at) from standup_blockers b where b.day_id = s.id),
     (select max(greatest(c.created_at, c.done_at)) from standup_actions c where c.day_id = s.id)
   )`,
+  sprintReview: sql`greatest(
+    s.created_at,
+    s.archived_at,
+    (select max(greatest(i.created_at, i.demoed_at))
+      from sprint_review_items i where i.sprint_review_id = s.id),
+    (select max(f.created_at) from sprint_review_feedback f where f.sprint_review_id = s.id),
+    (select max(r.created_at) from sprint_review_reactions r where r.sprint_review_id = s.id),
+    (select max(greatest(a.created_at, a.done_at))
+      from sprint_review_actions a where a.sprint_review_id = s.id),
+    (select max(g.created_at) from sprint_review_guests g where g.meeting_id = s.id)
+  )`,
 };
 
 type Old = {
@@ -82,6 +93,7 @@ type Old = {
   retrospectives: string[];
   refinements: string[];
   healthChecks: string[];
+  sprintReviews: string[];
   /** Days of stand-ups. */
   standupDays: string[];
   /** Capacity plans: they are not meetings, so there is no skeleton of one. */
@@ -105,6 +117,7 @@ async function findOld(tx: Executor, organizationId: string, cutoff: Date): Prom
   const retrospectives = await find('retrospectives', lastChange.retrospective, 'retrospective_id');
   const refinements = await find('refinements', lastChange.refinement, 'refinement_id');
   const healthChecks = await find('health_checks', lastChange.healthCheck, 'health_check_id');
+  const sprintReviews = await find('sprint_reviews', lastChange.sprintReview, 'sprint_review_id');
   // A day is reduced to a skeleton when it has been marked so, not through the skeletons table.
   const standupDays = (await tx.execute(sql`
     select s.id::text as id, s.reduced_at is not null as skeleton
@@ -116,12 +129,13 @@ async function findOld(tx: Executor, organizationId: string, cutoff: Date): Prom
     select id::text as id from capacity_plans
     where organization_id = ${organizationId}::uuid and updated_at < ${before}
   `)) as unknown as { id: string }[];
-  const all = [...planning, ...retrospectives, ...refinements, ...healthChecks, ...standupDays];
+  const all = [...planning, ...retrospectives, ...refinements, ...healthChecks, ...sprintReviews, ...standupDays];
   return {
     planning: planning.map((row) => row.id),
     retrospectives: retrospectives.map((row) => row.id),
     refinements: refinements.map((row) => row.id),
     healthChecks: healthChecks.map((row) => row.id),
+    sprintReviews: sprintReviews.map((row) => row.id),
     standupDays: standupDays.map((row) => row.id),
     capacityPlans: capacityPlans.map((row) => row.id),
     skeletons: new Set(all.filter((row) => row.skeleton).map((row) => row.id)),
@@ -129,11 +143,11 @@ async function findOld(tx: Executor, organizationId: string, cutoff: Date): Prom
 }
 
 /**
- * The old retrospectives and health checks whose open action items must stay.
- * An open item is on its team's action list, and in every one of the team's
- * meetings, until it is done or dropped (see action-items.ts), so it is kept
- * however old its meeting is, and the meeting with it. A closed one (done or
- * dropped: `done_at` is set for both) goes with the meeting.
+ * The old retrospectives, health checks and sprint reviews whose open action
+ * items must stay. An open item is on its team's action list, and in every one
+ * of the team's meetings, until it is done or dropped (see action-items.ts),
+ * so it is kept however old its meeting is, and the meeting with it. A closed
+ * one (done or dropped: `done_at` is set for both) goes with the meeting.
  */
 async function carried(tx: Executor, old: Old): Promise<Set<string>> {
   const withOpen = async (table: string, actions: string, column: string, ids: string[]) =>
@@ -148,6 +162,7 @@ async function carried(tx: Executor, old: Old): Promise<Set<string>> {
   const rows = [
     ...(await withOpen('retrospectives', 'retrospective_actions', 'retrospective_id', old.retrospectives)),
     ...(await withOpen('health_checks', 'health_check_actions', 'health_check_id', old.healthChecks)),
+    ...(await withOpen('sprint_reviews', 'sprint_review_actions', 'sprint_review_id', old.sprintReviews)),
   ];
   return new Set(rows.map((row) => row.id));
 }
@@ -164,9 +179,10 @@ async function plan(tx: Executor, organizationId: string, days: number, keepSkel
     retrospectives: todo(old.retrospectives),
     refinements: todo(old.refinements),
     healthChecks: todo(old.healthChecks),
+    sprintReviews: todo(old.sprintReviews),
     standupDays: todo(old.standupDays),
     capacityPlans: old.capacityPlans,
-    /** Old retrospectives and health checks that only lose what is not an open action item. */
+    /** Old retrospectives, health checks and sprint reviews that only lose what is not an open action item. */
     carried: keep,
   };
 }
@@ -179,6 +195,7 @@ export async function countOldMeetings(organizationId: string, days: number, kee
     todo.retrospectives.length +
     todo.refinements.length +
     todo.healthChecks.length +
+    todo.sprintReviews.length +
     todo.standupDays.length
   );
 }
@@ -295,6 +312,39 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
           select ${org}, id from health_checks where id in (${ids})`);
       } else {
         await tx.execute(sql`delete from health_checks where id in (${ids})`);
+      }
+    }
+
+    // Sprint reviews. A skeleton keeps the meeting's name, date and sprint goal
+    // outcome; items, feedback, reactions, guests and closed action items go.
+    // Reviews with open action items keep those open items in both modes.
+    const reviewLose = todo.sprintReviews.filter((id) => !todo.carried.has(id));
+    const reviewTrim = todo.sprintReviews.filter((id) => todo.carried.has(id));
+    if (reviewTrim.length > 0) {
+      const ids = idList(reviewTrim);
+      await noGuests('sprint_reviews', 'sprint_review_guests', ids);
+      await tx.execute(sql`update sprint_reviews set current_item_id = null, created_by = null,
+        facilitator_id = null, goal_notes = '' where id in (${ids})`);
+      await tx.execute(sql`delete from sprint_review_reactions where sprint_review_id in (${ids})`);
+      await tx.execute(sql`delete from sprint_review_feedback where sprint_review_id in (${ids})`);
+      await tx.execute(sql`delete from sprint_review_items where sprint_review_id in (${ids})`);
+      await tx.execute(sql`delete from sprint_review_actions
+        where sprint_review_id in (${ids}) and done_at is not null`);
+    }
+    if (reviewLose.length > 0) {
+      const ids = idList(reviewLose);
+      if (keepSkeleton) {
+        await noGuests('sprint_reviews', 'sprint_review_guests', ids);
+        await tx.execute(sql`update sprint_reviews set current_item_id = null, created_by = null,
+          facilitator_id = null, goal_notes = '' where id in (${ids})`);
+        await tx.execute(sql`delete from sprint_review_reactions where sprint_review_id in (${ids})`);
+        await tx.execute(sql`delete from sprint_review_feedback where sprint_review_id in (${ids})`);
+        await tx.execute(sql`delete from sprint_review_items where sprint_review_id in (${ids})`);
+        await tx.execute(sql`delete from sprint_review_actions where sprint_review_id in (${ids})`);
+        await tx.execute(sql`insert into retention_skeletons (organization_id, sprint_review_id)
+          select ${org}, id from sprint_reviews where id in (${ids})`);
+      } else {
+        await tx.execute(sql`delete from sprint_reviews where id in (${ids})`);
       }
     }
 

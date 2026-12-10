@@ -26,6 +26,7 @@ const REFRESH_MS = 15_000;
 const kinds: [MeetingType, string][] = [
   ['planning', 'planning'],
   ['refinement', 'refinement'],
+  ['sprint-review', 'sprintReviews'],
   ['retrospective', 'retrospectives'],
   ['health-check', 'healthChecks'],
   ['standup', 'standups'],

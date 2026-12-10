@@ -26,6 +26,7 @@ const meetings: Record<TimerKind, string> = {
   retrospective: '/api/retrospectives',
   refinement: '/api/refinements',
   standup: '/api/standups',
+  'sprint-review': '/api/sprint-reviews',
 };
 const kinds = Object.keys(meetings) as TimerKind[];
 
@@ -271,6 +272,7 @@ for (const [edition, app] of [
         await db.execute(sql`delete from retrospectives`);
         await db.execute(sql`delete from refinements`);
         await db.execute(sql`delete from standups`);
+        await db.execute(sql`delete from sprint_reviews`);
         assert.equal(await timerRows(), 0);
       });
     });

@@ -7,6 +7,8 @@ import {
   type Locale,
   type RefinementOutcome,
   type RetroColumn,
+  type SprintGoalOutcome,
+  type SprintReviewReaction,
   type WebhookMeetingType,
 } from '@openscrum/shared';
 import { de } from './de.ts';
@@ -199,6 +201,30 @@ export type SummaryTemplates = {
     notDone: string;
   };
 
+  sprintReview: {
+    title: (name: string) => string;
+    sprint: (name: string) => string;
+    goalHeading: string;
+    goalOutcome: Record<SprintGoalOutcome, string>;
+    goalNotRecorded: string;
+    demoedHeading: string;
+    noItems: string;
+    noItemsMarkdown: string;
+    presenter: (name: string) => string;
+    demoed: string;
+    notDemoed: string;
+    reactions: Record<SprintReviewReaction, string>;
+    feedbackHeading: string;
+    promotedToAction: string;
+    promotedToIssue: (tracker: string, key: string) => string;
+    actionItemsHeading: string;
+    open: string;
+    done: string;
+    sentTo: (status: string, tracker: string, key: string) => string;
+    none: string;
+    noneMarkdown: string;
+  };
+
   /** The messages posted in a team's Slack or Microsoft Teams channel. */
   chat: {
     /** Each kind of meeting, as the start of a message: "Planning poker". */
@@ -215,6 +241,13 @@ export type SummaryTemplates = {
     openMeeting: string;
     retrospective: (counts: { cards: number; actionItems: number }) => string;
     healthCheck: (counts: { areas: number; people: number; actionItems: number }) => string;
+    sprintReview: (counts: {
+      demoed: number;
+      items: number;
+      feedback: number;
+      actionItems: number;
+      outcome: SprintGoalOutcome | null;
+    }) => string;
     test: (team: string) => string;
     openApp: string;
   };

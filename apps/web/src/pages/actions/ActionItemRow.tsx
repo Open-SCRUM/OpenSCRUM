@@ -16,6 +16,7 @@ const meetingPaths: Record<ActionItem['kind'], string> = {
   retrospective: '/retrospectives',
   'health-check': '/health-checks',
   standup: '/standups',
+  'sprint-review': '/sprint-reviews',
 };
 
 /** Changes an item's status, owner or due day. Resolves with what went wrong, if anything. */

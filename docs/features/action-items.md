@@ -1,10 +1,10 @@
 # Action items
 
-An action item is something the team agreed to do: in a [retrospective](./retrospectives), a [health check](./health-checks), or from a [stand-up](./standups) blocker. Each team has **one action list** with all of them, so that nothing drops out of sight when the next meeting starts. An item stays on the list, and in every retrospective and health check of the team, until it is done or dropped, however many meetings pass.
+An action item is something the team agreed to do: in a [retrospective](./retrospectives), a [health check](./health-checks), a [sprint review](./sprint-reviews), or from a [stand-up](./standups) blocker. Each team has **one action list** with all of them, so that nothing drops out of sight when the next meeting starts. An item stays on the list, and in every retrospective and health check of the team, until it is done or dropped, however many meetings pass.
 
 ## The team's action list
 
-Open it from the organisation menu (your organisation's name, top left) with **Action items**, from **Action items** on the **Retrospectives** and **Health checks** pages, or from **All action items** beside a meeting's own action items.
+Open it from the organisation menu (your organisation's name, top left) with **Action items**, from **Action items** on the **Retrospectives**, **Health checks** and **Sprint reviews** pages, or from **All action items** beside a meeting's own action items.
 
 Each item shows its title and the meeting it came from, as a link to that meeting. You can:
 

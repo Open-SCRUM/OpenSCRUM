@@ -83,6 +83,8 @@
   --color-standup-text: var(--standup-text);
   --color-capacity: var(--capacity);
   --color-capacity-text: var(--capacity-text);
+  --color-sprint-review: var(--sprint-review);
+  --color-sprint-review-text: var(--sprint-review-text);
 
   /* State. */
   --color-success: var(--success);
@@ -220,12 +222,14 @@
   --health-check: oklch(0.55 0.2 325);
   --standup: oklch(0.56 0.19 355);
   --capacity: oklch(0.53 0.09 195);
+  --sprint-review: oklch(0.54 0.15 225);
   --planning-text: oklch(0.47 0.16 258);
   --refinement-text: oklch(0.47 0.19 295);
   --retrospective-text: oklch(0.49 0.15 45);
   --health-check-text: oklch(0.47 0.2 325);
   --standup-text: oklch(0.48 0.18 355);
   --capacity-text: oklch(0.47 0.09 195);
+  --sprint-review-text: oklch(0.45 0.15 225);
 
   /*
    * Retrospective columns, by their place on the board (1 to 6). Neutral hues,
@@ -298,6 +302,7 @@
   --health-check-text: oklch(0.78 0.14 325);
   --standup-text: oklch(0.78 0.12 355);
   --capacity-text: oklch(0.8 0.09 195);
+  --sprint-review-text: oklch(0.79 0.12 225);
 
   --column-1: oklch(0.7 0.13 250);
   --column-2: oklch(0.7 0.13 320);
@@ -360,6 +365,10 @@
 [data-meeting='capacity'] {
   --meeting: var(--capacity);
   --meeting-text: var(--capacity-text);
+}
+[data-meeting='sprint-review'] {
+  --meeting: var(--sprint-review);
+  --meeting-text: var(--sprint-review-text);
 }
 
 /*
