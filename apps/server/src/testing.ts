@@ -261,7 +261,7 @@ export async function organisationWithInvitation(app: FastifyInstance, email: st
   return { owner, organisationId: organisation.id as string, invitationId: invitation.id as string };
 }
 
-type Member = { id: string; role: string; user: { email: string } };
+type Member = { id: string; userId: string; role: string; user: { email: string } };
 
 export const listMembers = async (call: Visitor) =>
   (await call('GET', '/api/auth/organization/list-members')).json().members as Member[];
