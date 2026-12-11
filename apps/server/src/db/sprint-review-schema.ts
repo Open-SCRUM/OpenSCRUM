@@ -15,6 +15,7 @@ import {
 import { sql } from 'drizzle-orm';
 import { organisations, users } from './auth-schema.ts';
 import { guestColumns, guestLinkColumns } from './guest-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -36,6 +37,8 @@ export const sprintReviews = pgTable(
     createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Optional Sprint hub this meeting is grouped under. */
+    hubSprintId: uuid('hub_sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     /** Optional linked sprint, cycle, milestone or iteration in a connected tracker. */
     provider: text('provider').$type<TrackerProvider>(),
     sprintId: text('sprint_id'),
@@ -60,7 +63,10 @@ export const sprintReviews = pgTable(
     ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('sprint_reviews_organization_id_idx').on(table.organizationId)],
+  (table) => [
+    index('sprint_reviews_organization_id_idx').on(table.organizationId),
+    index('sprint_reviews_hub_sprint_id_idx').on(table.hubSprintId),
+  ],
 );
 
 /** A stakeholder who joined a Sprint review meeting by its guest link (see guest-schema.ts). */

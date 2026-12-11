@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import type { TrackerProvider } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -35,6 +36,8 @@ export const capacityPlans = pgTable(
     organizationId: organizationId(),
     /** The team the plan is for; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'cascade' }),
+    /** Optional Sprint hub this plan is grouped under. */
+    hubSprintId: uuid('hub_sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     /** What makes the sprint this one: `jira:123`, `linear:<cycle id>` or `dates:2025-11-03:2025-11-14`. */
     sprintKey: text('sprint_key').notNull(),
     /** Where the sprint comes from: 'tracker' for a Jira sprint or Linear cycle, 'dates' for typed-in dates. */
@@ -58,6 +61,7 @@ export const capacityPlans = pgTable(
   },
   (table) => [
     index('capacity_plans_organization_id_idx').on(table.organizationId),
+    index('capacity_plans_hub_sprint_id_idx').on(table.hubSprintId),
     // Null teams never clash with each other in PostgreSQL, so each case has its own index.
     uniqueIndex('capacity_plans_team_sprint_idx')
       .on(table.teamId, table.sprintKey)

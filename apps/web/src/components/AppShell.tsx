@@ -1,4 +1,5 @@
 import {
+  CalendarRange,
   ChartNoAxesColumn,
   ChevronDown,
   ChevronLeft,
@@ -163,6 +164,20 @@ function Navigation({ className, scrolls = false }: { className: string; scrolls
         </span>
         {t('nav.home')}
       </Link>
+      <Link
+        to="/sprints"
+        aria-current={pathname === '/sprints' || pathname.startsWith('/sprints/') ? 'page' : undefined}
+        className={`${place} snap-start pr-2.5 pl-1.5`}
+      >
+        {/* Sprints group every kind of meeting, so its tile is neutral like Home. */}
+        <span
+          aria-hidden
+          className="grid size-5 shrink-0 place-items-center rounded-sm bg-hairline text-fg"
+        >
+          <CalendarRange className="size-3" strokeWidth={2.25} />
+        </span>
+        {t('nav.sprints')}
+      </Link>
       {sections.map(({ type, label }) => (
         <Link
           key={type}
@@ -228,6 +243,12 @@ function OrganisationMenu({ name }: { name: string }) {
           <Link to="/team">
             <Users />
             {t('nav.team')}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/sprints">
+            <CalendarRange />
+            {t('nav.sprints')}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

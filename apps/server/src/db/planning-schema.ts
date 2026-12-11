@@ -13,6 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { organisations, users } from './auth-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -91,6 +92,8 @@ export const planningSessions = pgTable(
     /** When the session was archived: hidden from the main list and read-only. */
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Optional Sprint hub this session is grouped under. */
+    sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /**
      * For a session started as async: when voting ends, and everyone's votes
@@ -104,7 +107,10 @@ export const planningSessions = pgTable(
     asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('planning_sessions_organization_id_idx').on(table.organizationId)],
+  (table) => [
+    index('planning_sessions_organization_id_idx').on(table.organizationId),
+    index('planning_sessions_sprint_id_idx').on(table.sprintId),
+  ],
 );
 
 export const planningStories = pgTable(

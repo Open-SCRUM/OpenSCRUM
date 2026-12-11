@@ -14,6 +14,7 @@ import { sql } from 'drizzle-orm';
 import { organisations, users } from './auth-schema.ts';
 import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { trackerSyncColumns } from './planning-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -43,11 +44,16 @@ export const refinements = pgTable(
     /** When the meeting was archived: hidden from the main list and read-only. */
     /** The team the meeting belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Optional Sprint hub this meeting is grouped under. */
+    sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('refinements_organization_id_idx').on(table.organizationId)],
+  (table) => [
+    index('refinements_organization_id_idx').on(table.organizationId),
+    index('refinements_sprint_id_idx').on(table.sprintId),
+  ],
 );
 
 /** Someone who joined a refinement meeting by its guest link (see guest-schema.ts). */

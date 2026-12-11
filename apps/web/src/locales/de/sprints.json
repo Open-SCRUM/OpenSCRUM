@@ -1,0 +1,117 @@
+{
+  "title": "Sprints",
+  "subtitle": "Kapazitätsplan, Zeremonien und Aktionspunkte eines Teams pro Sprint bündeln.",
+  "actions": {
+    "all": "Aktiv",
+    "archived": "Archiviert",
+    "new": "Neuer Sprint",
+    "create": "Sprint erstellen",
+    "creating": "Wird erstellt…",
+    "cancel": "Abbrechen",
+    "edit": "Sprint bearbeiten",
+    "save": "Änderungen speichern",
+    "saving": "Wird gespeichert…",
+    "archive": "Archivieren",
+    "restore": "Wiederherstellen",
+    "delete": "Sprint löschen",
+    "confirmDelete": "Diesen Sprint löschen? Verknüpfte Meetings bleiben als eigenständige Meetings erhalten.",
+    "digest": "Sprint-Zusammenfassung",
+    "hideDigest": "Zusammenfassung ausblenden",
+    "backToList": "Alle Sprints",
+    "allActions": "Alle Aktionspunkte"
+  },
+  "status": {
+    "planned": "Geplant",
+    "active": "Aktiv",
+    "completed": "Abgeschlossen"
+  },
+  "form": {
+    "heading": "Sprint erstellen",
+    "editHeading": "Sprint bearbeiten",
+    "name": "Sprint-Name",
+    "namePlaceholder": "Sprint 42",
+    "goal": "Sprint-Ziel",
+    "goalPlaceholder": "Was das Team in diesem Sprint erreichen möchte",
+    "status": "Status",
+    "startDate": "Startdatum",
+    "endDate": "Enddatum",
+    "tracker": "Tracker-Sprint verknüpfen (optional)",
+    "noTracker": "Eigene Daten (kein Tracker)",
+    "board": "Board / Team",
+    "chooseBoard": "Board wählen…",
+    "sprint": "Sprint / Zyklus / Meilenstein",
+    "chooseSprint": "Sprint wählen…"
+  },
+  "list": {
+    "empty": "Noch keine Sprints. Erstellen Sie einen, um Zeremonien und Aktionspunkte eines Sprints zusammenzuführen, oder nutzen Sie Zeremonien weiter einzeln.",
+    "emptyArchived": "Keine archivierten Sprints.",
+    "ceremonies_one": "{{count}} Zeremonie",
+    "ceremonies_other": "{{count}} Zeremonien",
+    "openActions_one": "{{count}} offener Aktionspunkt",
+    "openActions_other": "{{count}} offene Aktionspunkte",
+    "dates": "{{start}} – {{end}}"
+  },
+  "goal": {
+    "heading": "Sprint-Ziel",
+    "empty": "Noch kein Sprint-Ziel eingetragen.",
+    "outcomes": {
+      "met": "Ziel erreicht",
+      "partially-met": "Ziel teilweise erreicht",
+      "missed": "Ziel verfehlt"
+    }
+  },
+  "ceremonies": {
+    "heading": "Zeremonien",
+    "start": "Starten",
+    "starting": "Wird gestartet…",
+    "link": "Bestehendes verknüpfen",
+    "unlink": "Trennen",
+    "unlinkAria": "{{name}} von diesem Sprint trennen",
+    "noneLinked": "Noch nichts verknüpft.",
+    "noLinkable": "Keine weiteren Meetings zum Verknüpfen verfügbar.",
+    "chooseMeeting": "Meeting zum Verknüpfen wählen…",
+    "confirmLink": "Verknüpfen",
+    "currentlyIn": "(in {{sprint}})",
+    "archived": "Archiviert",
+    "kinds": {
+      "capacity": "Kapazitätsplanung",
+      "planning": "Planning Poker",
+      "refinement": "Refinement",
+      "standup": "Daily Stand-ups",
+      "sprint-review": "Sprint-Review",
+      "retrospective": "Retrospektive",
+      "health-check": "Health-Check"
+    },
+    "stats": {
+      "capacityDays": "{{days}} Personentage",
+      "workingDays_one": "{{count}} Arbeitstag",
+      "workingDays_other": "{{count}} Arbeitstage",
+      "planningEstimated": "{{estimated}} von {{total}} geschätzt",
+      "points": "{{points}} Pkt.",
+      "refinementReady": "{{ready}} von {{total}} bereit",
+      "standupLatest": "Zuletzt: {{day}}",
+      "openBlockers_one": "{{count}} offener Blocker",
+      "openBlockers_other": "{{count}} offene Blocker",
+      "reviewDemoed": "{{demoed}} von {{total}} gezeigt",
+      "retroCards_one": "{{count}} Karte",
+      "retroCards_other": "{{count}} Karten",
+      "healthAreas_one": "{{count}} Bereich",
+      "healthAreas_other": "{{count}} Bereiche",
+      "openActions_one": "{{count}} offener Aktionspunkt",
+      "openActions_other": "{{count}} offene Aktionspunkte"
+    }
+  },
+  "sprintActions": {
+    "heading": "Aktionspunkte",
+    "empty": "Noch keine Aktionspunkte aus den Zeremonien dieses Sprints.",
+    "open": "Offen",
+    "done": "Erledigt",
+    "dropped": "Verworfen",
+    "due": "Fällig {{date}}"
+  },
+  "digest": {
+    "title": "Sprint-Zusammenfassung",
+    "subtitle": "Kombinierte Zusammenfassung aus Kapazität, Schätzungen, Sprint-Review, Retrospektive-Highlights und Aktionspunkten."
+  },
+  "notFound": "Sprint nicht gefunden."
+}

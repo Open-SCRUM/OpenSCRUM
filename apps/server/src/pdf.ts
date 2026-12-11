@@ -109,6 +109,7 @@ const FILE_SUFFIX: Record<MeetingType, string> = {
   'health-check': 'health-check',
   standup: 'stand-up',
   'sprint-review': 'sprint-review',
+  sprint: 'sprint-digest',
 };
 
 /**

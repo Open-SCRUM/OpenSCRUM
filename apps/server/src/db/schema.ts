@@ -19,6 +19,7 @@ export * from './retention-schema.ts';
 export * from './retrospective-schema.ts';
 export * from './sign-in-schema.ts';
 export * from './sprint-review-schema.ts';
+export * from './sprint-schema.ts';
 export * from './standup-schema.ts';
 export * from './team-schema.ts';
 export * from './team-settings-schema.ts';

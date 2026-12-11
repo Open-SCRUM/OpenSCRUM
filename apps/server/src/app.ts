@@ -36,6 +36,7 @@ import { retentionRoutes } from './retention.ts';
 import { retrospectiveRoutes } from './retrospectives.ts';
 import { setupRoutes } from './setup.ts';
 import { sprintReviewRoutes } from './sprint-reviews.ts';
+import { sprintRoutes } from './sprints.ts';
 import { teamRoutes } from './teams.ts';
 import { directoriesFor } from './sign-in/directories.ts';
 import { directoryImportRoutes } from './sign-in/people.ts';
@@ -230,6 +231,8 @@ export async function buildApp(
     pubsub: realtime.pubsub,
     presence: realtime.presence,
   });
+
+  await app.register(sprintRoutes);
 
   await app.register(actionItemRoutes, { pubsub: realtime.pubsub });
 

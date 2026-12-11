@@ -9,13 +9,13 @@ The summary page of each meeting has the same two buttons:
 
 A format a meeting does not have is not in its menu.
 
-| | Planning poker | Refinement | Sprint review | Retrospective | Health check | Stand-up |
-|---|---|---|---|---|---|---|
-| Copy as text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Markdown | | | ✓ | ✓ | ✓ | |
-| CSV | ✓ | ✓ | | | | |
-| PDF | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Confluence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| | Planning poker | Refinement | Sprint review | Retrospective | Health check | Stand-up | Sprint digest |
+|---|---|---|---|---|---|---|---|
+| Copy as text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Markdown | | | ✓ | ✓ | ✓ | | ✓ |
+| CSV | ✓ | ✓ | | | | | |
+| PDF | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Confluence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Everything is written in your language: the one saved on your account, or else the one your browser asks for. Summaries leave out what the meetings never show. A retrospective summary never says who wrote a card, and a health check's never says who voted what.
 

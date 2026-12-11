@@ -193,6 +193,45 @@ export const enGB: SummaryTemplates = {
     noneMarkdown: '_None._',
   },
 
+  sprint: {
+    title: (name) => `${name} – sprint digest`,
+    status: { planned: 'Planned', active: 'Active', completed: 'Completed' },
+    dates: (start, end) => `${start} to ${end}`,
+    tracker: (provider, name) => `${provider}: ${name}`,
+    goalHeading: 'Sprint goal',
+    capacityHeading: 'Planned capacity',
+    capacitySummary: (personDays, workingDays, velocity) =>
+      [
+        `${personDays} available person-days`,
+        workingDays !== null ? plural(workingDays, 'working day', 'working days') : null,
+        velocity !== null ? `velocity ${velocity}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    planningHeading: 'Estimated stories',
+    planningLine: (name, estimated, total, points) =>
+      `${name}: ${estimated} of ${plural(total, 'story', 'stories')} estimated${points ? ` (${points} pts)` : ''}`,
+    reviewHeading: 'Sprint review',
+    reviewLine: (name, demoed, total, outcome) =>
+      `${name}: ${demoed} of ${plural(total, 'item', 'items')} demoed${outcome ? ` · ${outcome}` : ''}`,
+    retroHeading: 'Retrospective highlights',
+    retroLine: (name, cards) => `${name}: ${plural(cards, 'card', 'cards')}`,
+    retroHighlight: (text, votes) => `${text} (${plural(votes, 'vote', 'votes')})`,
+    healthHeading: 'Health checks',
+    healthLine: (name, areas) => `${name}: ${plural(areas, 'area', 'areas')}`,
+    standupHeading: 'Daily stand-ups',
+    standupLine: (name, openBlockers) =>
+      openBlockers > 0 ? `${name}: ${plural(openBlockers, 'open blocker', 'open blockers')}` : name,
+    actionsHeading: 'Action items',
+    actionMeta: (status, owner, due, meeting) =>
+      [status, owner, due ? `due ${due}` : null, meeting].filter(Boolean).join(' · '),
+    open: 'open',
+    done: 'done',
+    dropped: 'dropped',
+    none: '(none)',
+    noneMarkdown: '_None._',
+  },
+
   chat: {
     meetingTypes: {
       planning: 'Planning poker',
