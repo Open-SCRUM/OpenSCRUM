@@ -29,6 +29,8 @@ import { Retrospective } from './pages/retrospectives/Retrospective.tsx';
 import { Retrospectives } from './pages/retrospectives/Retrospectives.tsx';
 import { SprintReview } from './pages/sprint-reviews/SprintReview.tsx';
 import { SprintReviews } from './pages/sprint-reviews/SprintReviews.tsx';
+import { SprintHub } from './pages/sprints/SprintHub.tsx';
+import { Sprints } from './pages/sprints/Sprints.tsx';
 import { ScheduledMeeting } from './components/ScheduleNext.tsx';
 import { Setup } from './pages/setup/Setup.tsx';
 import { useSetupOpen } from './pages/setup/useSetupOpen.ts';
@@ -99,6 +101,8 @@ export function App() {
         <Route path="/settings" element={<Settings />} />
         <Route path="/instance" element={<InstanceSettings />} />
         <Route path="/instance/operator" element={<OperatorDashboard />} />
+        <Route path="/sprints" element={<Sprints />} />
+        <Route path="/sprints/:id" element={<SprintHub />} />
         <Route path="/planning" element={<PlanningSessions />} />
         <Route path="/planning/:id" element={<PlanningSession />} />
         <Route path="/refinement" element={<Refinements />} />

@@ -1,0 +1,117 @@
+{
+  "title": "Sprints",
+  "subtitle": "Group a team's capacity plan, ceremonies and action items by sprint.",
+  "actions": {
+    "all": "Active",
+    "archived": "Archived",
+    "new": "New sprint",
+    "create": "Create sprint",
+    "creating": "Creating…",
+    "cancel": "Cancel",
+    "edit": "Edit sprint",
+    "save": "Save changes",
+    "saving": "Saving…",
+    "archive": "Archive",
+    "restore": "Restore",
+    "delete": "Delete sprint",
+    "confirmDelete": "Delete this sprint? Linked meetings will stay intact as standalone meetings.",
+    "digest": "Sprint digest",
+    "hideDigest": "Hide digest",
+    "backToList": "All sprints",
+    "allActions": "All action items"
+  },
+  "status": {
+    "planned": "Planned",
+    "active": "Active",
+    "completed": "Completed"
+  },
+  "form": {
+    "heading": "Create a sprint",
+    "editHeading": "Edit sprint",
+    "name": "Sprint name",
+    "namePlaceholder": "Sprint 42",
+    "goal": "Sprint goal",
+    "goalPlaceholder": "What the team aims to achieve this sprint",
+    "status": "Status",
+    "startDate": "Start date",
+    "endDate": "End date",
+    "tracker": "Link tracker sprint (optional)",
+    "noTracker": "Custom dates (no tracker)",
+    "board": "Board / team",
+    "chooseBoard": "Choose a board…",
+    "sprint": "Sprint / cycle / milestone",
+    "chooseSprint": "Choose a sprint…"
+  },
+  "list": {
+    "empty": "No sprints yet. Create one to bring a sprint's ceremonies and actions together, or keep running ceremonies standalone.",
+    "emptyArchived": "No archived sprints.",
+    "ceremonies_one": "{{count}} ceremony",
+    "ceremonies_other": "{{count}} ceremonies",
+    "openActions_one": "{{count}} open action",
+    "openActions_other": "{{count}} open actions",
+    "dates": "{{start}} – {{end}}"
+  },
+  "goal": {
+    "heading": "Sprint goal",
+    "empty": "No sprint goal recorded yet.",
+    "outcomes": {
+      "met": "Goal met",
+      "partially-met": "Goal partially met",
+      "missed": "Goal missed"
+    }
+  },
+  "ceremonies": {
+    "heading": "Ceremonies",
+    "start": "Start",
+    "starting": "Starting…",
+    "link": "Link existing",
+    "unlink": "Unlink",
+    "unlinkAria": "Unlink {{name}} from this sprint",
+    "noneLinked": "None linked yet.",
+    "noLinkable": "No other meetings available to link.",
+    "chooseMeeting": "Choose a meeting to link…",
+    "confirmLink": "Link",
+    "currentlyIn": "(in {{sprint}})",
+    "archived": "Archived",
+    "kinds": {
+      "capacity": "Capacity planning",
+      "planning": "Planning poker",
+      "refinement": "Refinement",
+      "standup": "Daily stand-ups",
+      "sprint-review": "Sprint review",
+      "retrospective": "Retrospective",
+      "health-check": "Health check"
+    },
+    "stats": {
+      "capacityDays": "{{days}} person-days",
+      "workingDays_one": "{{count}} working day",
+      "workingDays_other": "{{count}} working days",
+      "planningEstimated": "{{estimated}} of {{total}} estimated",
+      "points": "{{points}} pts",
+      "refinementReady": "{{ready}} of {{total}} ready",
+      "standupLatest": "Latest: {{day}}",
+      "openBlockers_one": "{{count}} open blocker",
+      "openBlockers_other": "{{count}} open blockers",
+      "reviewDemoed": "{{demoed}} of {{total}} demoed",
+      "retroCards_one": "{{count}} card",
+      "retroCards_other": "{{count}} cards",
+      "healthAreas_one": "{{count}} area",
+      "healthAreas_other": "{{count}} areas",
+      "openActions_one": "{{count}} open action",
+      "openActions_other": "{{count}} open actions"
+    }
+  },
+  "sprintActions": {
+    "heading": "Action items",
+    "empty": "No action items from this sprint's ceremonies yet.",
+    "open": "Open",
+    "done": "Done",
+    "dropped": "Dropped",
+    "due": "Due {{date}}"
+  },
+  "digest": {
+    "title": "Sprint digest",
+    "subtitle": "Combined summary of planned capacity, estimates, sprint review, retrospective highlights and action items."
+  },
+  "notFound": "Sprint not found."
+}

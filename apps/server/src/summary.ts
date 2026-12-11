@@ -17,6 +17,7 @@ import {
   sprintReviewFeedback,
   sprintReviewReactions,
   sprintReviews,
+  sprints,
   standupAnswers,
   standupBlockers,
   standupDays,
@@ -211,6 +212,7 @@ export const MEETING_TYPES = [
   'health-check',
   'standup',
   'sprint-review',
+  'sprint',
 ] as const;
 export type MeetingType = (typeof MEETING_TYPES)[number];
 
@@ -222,6 +224,7 @@ export const MEETING_PATHS: Record<MeetingType, string> = {
   'health-check': '/api/health-checks/:id',
   standup: '/api/standups/:id',
   'sprint-review': '/api/sprint-reviews/:id',
+  sprint: '/api/sprints/:id',
 };
 
 /** One line of a summary: a • bullet or plain text, indented `depth` steps. */
@@ -311,14 +314,14 @@ export function meetingDate(date: Date | string, locale: Locale) {
 
 /** What is known about a meeting, as the lines under the title of its PDF and Confluence page. */
 export function summaryDetails(
-  meeting: { team: string | null; date: Date | string; participants: number },
+  meeting: { team: string | null; date: Date | string; participants: number | null },
   locale: Locale,
 ) {
   const words = reportWords(locale);
   return [
     ...(meeting.team ? [words.team(meeting.team)] : []),
     words.date(meetingDate(meeting.date, locale)),
-    words.participants(meeting.participants),
+    ...(meeting.participants !== null ? [words.participants(meeting.participants)] : []),
   ];
 }
 
@@ -327,7 +330,8 @@ export function summaryDetails(
  * members and guests alike, but not those who only watched. A person who has
  * since deleted their account is no longer told apart, and is not counted.
  */
-async function participantsOf(type: MeetingType, id: string, dayId: string | null) {
+async function participantsOf(type: MeetingType, id: string, dayId: string | null): Promise<number | null> {
+  if (type === 'sprint') return null;
   const distinct = (user: unknown, guest: unknown) => sql<number>`count(distinct coalesce(${user}, ${guest}))::int`;
   if (type === 'planning') {
     const [row] = await db
@@ -384,6 +388,7 @@ async function meetingOf(type: MeetingType, organizationId: string, id: string) 
     'health-check': healthChecks,
     standup: standups,
     'sprint-review': sprintReviews,
+    sprint: sprints,
   }[type];
   // A scheduled retrospective or health check is made the day before it is held.
   const scheduledFor =

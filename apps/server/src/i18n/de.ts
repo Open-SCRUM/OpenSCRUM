@@ -208,6 +208,45 @@ export const de: SummaryTemplates = {
     noneMarkdown: '_Keine._',
   },
 
+  sprint: {
+    title: (name) => `${name} – Sprint-Zusammenfassung`,
+    status: { planned: 'Geplant', active: 'Aktiv', completed: 'Abgeschlossen' },
+    dates: (start, end) => `${start} bis ${end}`,
+    tracker: (provider, name) => `${provider}: ${name}`,
+    goalHeading: 'Sprint-Ziel',
+    capacityHeading: 'Geplante Kapazität',
+    capacitySummary: (personDays, workingDays, velocity) =>
+      [
+        `${personDays} verfügbare Personentage`,
+        workingDays !== null ? plural(workingDays, 'Arbeitstag', 'Arbeitstage') : null,
+        velocity !== null ? `Velocity ${velocity}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    planningHeading: 'Geschätzte Stories',
+    planningLine: (name, estimated, total, points) =>
+      `${name}: ${estimated} von ${plural(total, 'Story', 'Stories')} geschätzt${points ? ` (${points} Pkt.)` : ''}`,
+    reviewHeading: 'Sprint-Review',
+    reviewLine: (name, demoed, total, outcome) =>
+      `${name}: ${demoed} von ${plural(total, 'Eintrag', 'Einträgen')} gezeigt${outcome ? ` · ${outcome}` : ''}`,
+    retroHeading: 'Retrospektive-Highlights',
+    retroLine: (name, cards) => `${name}: ${plural(cards, 'Karte', 'Karten')}`,
+    retroHighlight: (text, votes) => `${text} (${plural(votes, 'Stimme', 'Stimmen')})`,
+    healthHeading: 'Health Checks',
+    healthLine: (name, areas) => `${name}: ${plural(areas, 'Bereich', 'Bereiche')}`,
+    standupHeading: 'Daily Stand-ups',
+    standupLine: (name, openBlockers) =>
+      openBlockers > 0 ? `${name}: ${plural(openBlockers, 'offener Blocker', 'offene Blocker')}` : name,
+    actionsHeading: 'Aktionspunkte',
+    actionMeta: (status, owner, due, meeting) =>
+      [status, owner, due ? `fällig ${due}` : null, meeting].filter(Boolean).join(' · '),
+    open: 'offen',
+    done: 'erledigt',
+    dropped: 'verworfen',
+    none: '(keine)',
+    noneMarkdown: '_Keine._',
+  },
+
   chat: {
     meetingTypes: {
       planning: 'Planning Poker',

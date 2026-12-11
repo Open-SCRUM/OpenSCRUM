@@ -16,6 +16,7 @@ import type { TrackerProvider } from '@openscrum/shared';
 import { organisations, users } from './auth-schema.ts';
 import { guestColumns, guestLinkColumns } from './guest-schema.ts';
 import { recurringMeetings } from './recurring-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -45,6 +46,8 @@ export const healthChecks = pgTable(
     facilitatorId: uuid('facilitator_id').references(() => users.id, { onDelete: 'set null' }),
     /** The team the health check belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Optional Sprint hub this health check is grouped under. */
+    sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     /** Whether only members of `teamId` (and invited guests) can see and join it. */
     isPrivate: boolean('is_private').notNull().default(false),
     /** When it was archived: hidden from the main list and read-only. */
@@ -61,6 +64,7 @@ export const healthChecks = pgTable(
   (table) => [
     index('health_checks_organization_id_idx').on(table.organizationId),
     index('health_checks_team_id_idx').on(table.teamId),
+    index('health_checks_sprint_id_idx').on(table.sprintId),
     unique('health_checks_series_date_unique').on(table.seriesId, table.scheduledFor),
   ],
 );

@@ -9,6 +9,7 @@ An open-source tool for running SCRUM meetings — planning, refinement, retrosp
 User and self-hosting documentation lives in [`docs/`](docs) and is built as a website with VitePress. Start with:
 
 - [Feature overview](docs/features/index.md)
+- [Sprints](docs/features/sprints.md)
 - [Planning poker](docs/features/planning-poker.md)
 - [Refinement](docs/features/refinement.md)
 - [Sprint reviews](docs/features/sprint-reviews.md)

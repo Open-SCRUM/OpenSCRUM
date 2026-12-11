@@ -13,6 +13,7 @@ import {
   type AnyPgColumn,
 } from 'drizzle-orm/pg-core';
 import { organisations, users } from './auth-schema.ts';
+import { sprints } from './sprint-schema.ts';
 import { teams } from './team-schema.ts';
 
 const organizationId = () =>
@@ -41,6 +42,8 @@ export const standups = pgTable(
     facilitatorId: uuid('facilitator_id').references(() => users.id, { onDelete: 'set null' }),
     /** The team the stand-up belongs to; null for the whole organisation. */
     teamId: uuid('team_id').references(() => teams.id, { onDelete: 'set null' }),
+    /** Optional Sprint hub this stand-up is grouped under. */
+    sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     /** When it was archived: hidden from the main list and read-only. */
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -48,6 +51,7 @@ export const standups = pgTable(
   (table) => [
     index('standups_organization_id_idx').on(table.organizationId),
     index('standups_team_id_idx').on(table.teamId),
+    index('standups_sprint_id_idx').on(table.sprintId),
   ],
 );
 

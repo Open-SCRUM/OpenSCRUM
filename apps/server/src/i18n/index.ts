@@ -9,6 +9,7 @@ import {
   type RetroColumn,
   type SprintGoalOutcome,
   type SprintReviewReaction,
+  type SprintStatus,
   type WebhookMeetingType,
 } from '@openscrum/shared';
 import { de } from './de.ts';
@@ -221,6 +222,35 @@ export type SummaryTemplates = {
     open: string;
     done: string;
     sentTo: (status: string, tracker: string, key: string) => string;
+    none: string;
+    noneMarkdown: string;
+  };
+
+  /** Combined Sprint digest (plain text, Markdown, PDF, Confluence). */
+  sprint: {
+    title: (name: string) => string;
+    status: Record<SprintStatus, string>;
+    dates: (start: string, end: string) => string;
+    tracker: (provider: string, name: string) => string;
+    goalHeading: string;
+    capacityHeading: string;
+    capacitySummary: (personDays: string, workingDays: number | null, velocity: string | null) => string;
+    planningHeading: string;
+    planningLine: (name: string, estimated: number, total: number, points: string | null) => string;
+    reviewHeading: string;
+    reviewLine: (name: string, demoed: number, total: number, outcome: string | null) => string;
+    retroHeading: string;
+    retroLine: (name: string, cards: number) => string;
+    retroHighlight: (text: string, votes: number) => string;
+    healthHeading: string;
+    healthLine: (name: string, areas: number) => string;
+    standupHeading: string;
+    standupLine: (name: string, openBlockers: number) => string;
+    actionsHeading: string;
+    actionMeta: (status: string, owner: string | null, due: string | null, meeting: string) => string;
+    open: string;
+    done: string;
+    dropped: string;
     none: string;
     noneMarkdown: string;
   };
