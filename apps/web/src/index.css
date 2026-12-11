@@ -279,7 +279,7 @@
   /* A field's edge: 3.4:1 on raised, 3.7:1 on panel, 3.9:1 on ground (WCAG 1.4.11). */
   --field-edge: oklch(0.55 0.013 265);
 
-  --primary: oklch(from var(--brand) clamp(0.6, l, 0.82) c h);
+  --primary: oklch(from var(--brand) clamp(0.55, calc(l - 0.035), 0.82) c h);
   /*
    * On the dark theme the accent's text is lifted instead: after the range,
    * it is mixed with white in linear light until its luminance is at least
