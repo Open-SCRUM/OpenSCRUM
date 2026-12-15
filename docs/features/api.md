@@ -78,9 +78,10 @@ Each token may make **600 requests a minute**. Past that, requests are answered 
 
 **Owners and admins** see every token in the organisation under **Settings → API tokens**: its name, whose it is, what it can do and when it was last used. They can revoke any of them, for instance a token that someone no longer needs. Other members do not see the section at all.
 
-## Not included yet
+## Integrations and MCP
 
-An MCP server and apps that other people sign in to are not available yet.
+- Connect AI assistants (Claude Desktop, Claude Code, Cursor) using the [MCP server](./mcp).
+- Connect no-code workflows using the [Zapier and n8n integrations](./integrations), which sign in with your personal API token and OpenSCRUM instance URL.
 
 ## Webhooks
 

@@ -8,6 +8,8 @@ The people who run the server have webhooks of their own, which hear when organi
 
 ::: tip Posting in Slack or Microsoft Teams
 A webhook's message is OpenSCRUM's own JSON, which Slack and Teams cannot read as it is. To have a team's meetings announced in a channel, connect it under the team's settings instead: see [Slack and Microsoft Teams](./chat-notifications). Those messages go through the same queue and retries as webhooks.
+
+To connect OpenSCRUM webhooks to other tools without writing a receiver yourself, see [Zapier and n8n](./integrations).
 :::
 
 ## Adding a webhook
