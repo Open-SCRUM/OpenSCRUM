@@ -120,7 +120,12 @@
     "confirmDeleteDescription_one": "{{count}} meeting has not changed for more than {{days}} days. At the next clean-up they will be deleted, with everything in them. This cannot be undone.",
     "confirmDeleteDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up they will be deleted, with everything in them. This cannot be undone.",
     "confirmEmptyDescription_one": "{{count}} meeting has not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone.",
-    "confirmEmptyDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone."
+    "confirmEmptyDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone.",
+    "auditEnable": "Delete old audit log entries automatically",
+    "auditHint": "Leave off to keep your organisation's audit log indefinitely.",
+    "auditAfter": "Delete audit log entries older than",
+    "describeAudit_one": "Organisation audit log entries older than {{count}} day are deleted once a day.",
+    "describeAudit_other": "Organisation audit log entries older than {{count}} days are deleted once a day."
   },
   "trackers": {
     "descriptionManageAll": "Connect Jira, Linear, GitHub, Azure DevOps or GitLab to import issues into planning poker as stories.",
@@ -309,6 +314,89 @@
       "domainTaken": "{{domain}} already belongs to another sign-in connection, so {{name}} could not be connected.",
       "aDomainTaken": "One of its domains already belongs to another sign-in connection, so {{name}} could not be connected.",
       "failed": "Connecting {{name}} did not work. Try again."
+    }
+  },
+  "auditLog": {
+    "title": "Audit log",
+    "description": "An append-only record of administrative and security changes in your organisation. Secrets, tokens, passwords, individual votes and retrospective card authors are never recorded.",
+    "pageDescription": "Administrative and security events recorded for {{name}}.",
+    "backToSettings": "Back to settings",
+    "forbidden": "Only owners and admins can view the organisation's audit log.",
+    "caption": "Organisation audit log",
+    "instanceCaption": "Instance audit log",
+    "exportCsv": "Export CSV",
+    "exportJson": "Export JSON",
+    "empty": "No audit events have been recorded yet.",
+    "noMatch": "No audit events match your filters.",
+    "systemActor": "System",
+    "pagesLabel": "Pages of audit log entries",
+    "pageSummary_one": "Page {{page}} of {{lastPage}}, {{total}} event",
+    "pageSummary_other": "Page {{page}} of {{lastPage}}, {{total}} events",
+    "previous": "Previous",
+    "next": "Next",
+    "filters": {
+      "actor": "Actor",
+      "allActors": "All actors",
+      "eventType": "Event type",
+      "allEvents": "All events",
+      "from": "From",
+      "to": "To",
+      "clear": "Clear filters"
+    },
+    "columns": {
+      "time": "Time",
+      "event": "Event",
+      "actor": "Actor",
+      "details": "Details"
+    },
+    "actions": {
+      "member_invited": "Member invited",
+      "member_invitation_cancelled": "Invitation cancelled",
+      "member_removed": "Member removed",
+      "member_role_changed": "Member role changed",
+      "ownership_transferred": "Ownership transferred",
+      "team_created": "Team created",
+      "team_deleted": "Team deleted",
+      "tracker_connected": "Tracker connected",
+      "tracker_disconnected": "Tracker disconnected",
+      "webhook_added": "Webhook added",
+      "webhook_removed": "Webhook removed",
+      "chat_channel_added": "Chat channel connected",
+      "chat_channel_removed": "Chat channel removed",
+      "api_token_created": "API token created",
+      "api_token_revoked": "API token revoked",
+      "retention_updated": "Retention policy updated",
+      "meeting_deleted": "Meeting deleted",
+      "instance_settings_updated": "Instance settings updated",
+      "instance_password_reset_link_created": "Password reset link created",
+      "instance_webhook_added": "Instance webhook added",
+      "instance_webhook_removed": "Instance webhook removed"
+    },
+    "meetingTypes": {
+      "planning": "Planning poker",
+      "refinement": "Refinement",
+      "retrospective": "Retrospective",
+      "health-check": "Health check",
+      "standup": "Stand-up",
+      "sprint-review": "Sprint review",
+      "confidence-vote": "Confidence vote"
+    },
+    "details": {
+      "invitationWithRole": "{{email}} as {{role}}",
+      "memberWithRole": "{{person}} ({{role}})",
+      "roleChange": "{{person}}: {{from}} → {{to}}",
+      "roleSet": "Role set to {{role}}",
+      "webhookEvents_one": "{{host}} ({{count}} event)",
+      "webhookEvents_other": "{{host}} ({{count}} events)",
+      "retentionMeetings_one": "Meetings: {{count}} day",
+      "retentionMeetings_other": "Meetings: {{count}} days",
+      "retentionMeetingsOff": "Meetings: keep indefinitely",
+      "retentionAudit_one": "Audit log: {{count}} day",
+      "retentionAudit_other": "Audit log: {{count}} days",
+      "retentionAuditForever": "Audit log: keep indefinitely",
+      "settingsUpdated": "Updated: {{keys}}",
+      "settingsRemoved": "Cleared: {{keys}}",
+      "resetLinkFor": "For {{email}}"
     }
   }
 }

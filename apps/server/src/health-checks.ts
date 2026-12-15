@@ -60,6 +60,7 @@ import {
   onReveal,
   revealHealthCheck,
 } from './async-meetings.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -920,6 +921,14 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     pubsub.publish(channelFor(organizationId, healthCheck.id), 'deleted');
     // Its action items are gone from the team's list too.
     pubsub.publish(teamActionsChannel(organizationId, healthCheck.teamId), 'changed');
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: healthCheck.id,
+      metadata: { meetingType: 'health-check', name: healthCheck.name, teamId: healthCheck.teamId },
+    });
     return reply.code(204).send();
   });
 

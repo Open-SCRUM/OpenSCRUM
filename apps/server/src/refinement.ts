@@ -47,6 +47,7 @@ import {
   refinementProgress,
   revealRefinement,
 } from './async-meetings.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -738,6 +739,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     }
     await db.delete(refinements).where(eq(refinements.id, refinement.id));
     pubsub.publish(channelFor(organizationId, refinement.id), 'deleted');
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: refinement.id,
+      metadata: { meetingType: 'refinement', name: refinement.name, teamId: refinement.teamId },
+    });
     return reply.code(204).send();
   });
 

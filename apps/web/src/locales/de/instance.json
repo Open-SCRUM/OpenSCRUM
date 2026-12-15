@@ -286,5 +286,9 @@
     "weekStarting": "Woche ab",
     "meetings": "Meetings",
     "shareOfSignUps": "({{share}} der Registrierungen)"
+  },
+  "auditLog": {
+    "title": "Instanz-Audit-Protokoll",
+    "description": "Administrative Änderungen auf dieser OpenSCRUM-Instanz, einschließlich Änderungen an Instanzeinstellungen, Instanz-Webhooks und Passwort-Reset-Links. Geheime Werte und Reset-Links werden nie gespeichert."
   }
 }

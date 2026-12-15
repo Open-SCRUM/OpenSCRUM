@@ -320,3 +320,10 @@ export const confidenceVoteActionsCodec = defineTableCodec('confidence_vote_acti
   sentIssueUrl: 'nullableText',
   sendError: 'nullableText',
 });
+
+// ── Audit Log ───────────────────────────────────────────────────────────────
+
+export const auditEventsCodec = defineTableCodec('audit_events', {
+  actorLabel: 'nullableText',
+  metadata: 'json',
+});

@@ -57,6 +57,7 @@ import {
   loadConfidenceVoteSummaryData,
   syncConfidenceVoteTeamForPlanning,
 } from './confidence-votes.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import { findGuest, guestOf, type Guest, newSecret, removeGuests } from './guests.ts';
 import { fail } from './http.ts';
@@ -1025,6 +1026,14 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     }
     await db.delete(planningSessions).where(eq(planningSessions.id, session.id));
     pubsub.publish(channelFor(organizationId, session.id), 'deleted');
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: session.id,
+      metadata: { meetingType: 'planning', name: session.name, teamId: session.teamId },
+    });
     return reply.code(204).send();
   });
 

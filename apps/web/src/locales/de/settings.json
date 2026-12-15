@@ -120,7 +120,12 @@
     "confirmDeleteDescription_one": "{{count}} Meeting hat sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung wird es samt allem Inhalt gelöscht. Das lässt sich nicht rückgängig machen.",
     "confirmDeleteDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung werden sie samt allem Inhalt gelöscht. Das lässt sich nicht rückgängig machen.",
     "confirmEmptyDescription_one": "{{count}} Meeting hat sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen.",
-    "confirmEmptyDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen."
+    "confirmEmptyDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen.",
+    "auditEnable": "Alte Audit-Protokolleinträge automatisch löschen",
+    "auditHint": "Deaktiviert lassen, um das Audit-Protokoll Ihrer Organisation unbegrenzt aufzubewahren.",
+    "auditAfter": "Audit-Protokolleinträge löschen, die älter sind als",
+    "describeAudit_one": "Einträge im Audit-Protokoll der Organisation, die älter als {{count}} Tag sind, werden einmal täglich gelöscht.",
+    "describeAudit_other": "Einträge im Audit-Protokoll der Organisation, die älter als {{count}} Tage sind, werden einmal täglich gelöscht."
   },
   "trackers": {
     "descriptionManageAll": "Verbinden Sie Jira, Linear, GitHub, Azure DevOps oder GitLab, um Issues als Stories in Planning Poker zu importieren.",
@@ -309,6 +314,89 @@
       "domainTaken": "{{domain}} gehört bereits zu einer anderen Anmeldeverbindung, daher konnte {{name}} nicht verbunden werden.",
       "aDomainTaken": "Eine seiner Domains gehört bereits zu einer anderen Anmeldeverbindung, daher konnte {{name}} nicht verbunden werden.",
       "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
+    }
+  },
+  "auditLog": {
+    "title": "Audit-Protokoll",
+    "description": "Ein unveränderliches Protokoll administrativer und sicherheitsrelevanter Änderungen in Ihrer Organisation. Geheimnisse, Tokens, Passwörter, einzelne Stimmen und Autor:innen von Retrospektiven-Karten werden nie protokolliert.",
+    "pageDescription": "Administrative und sicherheitsrelevante Ereignisse für {{name}}.",
+    "backToSettings": "Zurück zu den Einstellungen",
+    "forbidden": "Nur Eigentümer:innen und Admins können das Audit-Protokoll der Organisation einsehen.",
+    "caption": "Audit-Protokoll der Organisation",
+    "instanceCaption": "Audit-Protokoll der Instanz",
+    "exportCsv": "CSV exportieren",
+    "exportJson": "JSON exportieren",
+    "empty": "Es wurden noch keine Audit-Ereignisse aufgezeichnet.",
+    "noMatch": "Keine Audit-Ereignisse entsprechen Ihren Filtern.",
+    "systemActor": "System",
+    "pagesLabel": "Seiten des Audit-Protokolls",
+    "pageSummary_one": "Seite {{page}} von {{lastPage}}, {{total}} Ereignis",
+    "pageSummary_other": "Seite {{page}} von {{lastPage}}, {{total}} Ereignisse",
+    "previous": "Zurück",
+    "next": "Weiter",
+    "filters": {
+      "actor": "Akteur",
+      "allActors": "Alle Akteure",
+      "eventType": "Ereignistyp",
+      "allEvents": "Alle Ereignisse",
+      "from": "Von",
+      "to": "Bis",
+      "clear": "Filter zurücksetzen"
+    },
+    "columns": {
+      "time": "Zeitpunkt",
+      "event": "Ereignis",
+      "actor": "Akteur",
+      "details": "Details"
+    },
+    "actions": {
+      "member_invited": "Mitglied eingeladen",
+      "member_invitation_cancelled": "Einladung widerrufen",
+      "member_removed": "Mitglied entfernt",
+      "member_role_changed": "Mitgliederrolle geändert",
+      "ownership_transferred": "Eigentümerschaft übertragen",
+      "team_created": "Team erstellt",
+      "team_deleted": "Team gelöscht",
+      "tracker_connected": "Tracker verbunden",
+      "tracker_disconnected": "Tracker getrennt",
+      "webhook_added": "Webhook hinzugefügt",
+      "webhook_removed": "Webhook entfernt",
+      "chat_channel_added": "Chat-Kanal verbunden",
+      "chat_channel_removed": "Chat-Kanal entfernt",
+      "api_token_created": "API-Token erstellt",
+      "api_token_revoked": "API-Token widerrufen",
+      "retention_updated": "Aufbewahrungsrichtlinie geändert",
+      "meeting_deleted": "Meeting gelöscht",
+      "instance_settings_updated": "Instanzeinstellungen geändert",
+      "instance_password_reset_link_created": "Passwort-Reset-Link erstellt",
+      "instance_webhook_added": "Instanz-Webhook hinzugefügt",
+      "instance_webhook_removed": "Instanz-Webhook entfernt"
+    },
+    "meetingTypes": {
+      "planning": "Planning Poker",
+      "refinement": "Refinement",
+      "retrospective": "Retrospektive",
+      "health-check": "Health Check",
+      "standup": "Stand-up",
+      "sprint-review": "Sprint-Review",
+      "confidence-vote": "Zuversichtsabstimmung"
+    },
+    "details": {
+      "invitationWithRole": "{{email}} als {{role}}",
+      "memberWithRole": "{{person}} ({{role}})",
+      "roleChange": "{{person}}: {{from}} → {{to}}",
+      "roleSet": "Rolle gesetzt auf {{role}}",
+      "webhookEvents_one": "{{host}} ({{count}} Ereignis)",
+      "webhookEvents_other": "{{host}} ({{count}} Ereignisse)",
+      "retentionMeetings_one": "Meetings: {{count}} Tag",
+      "retentionMeetings_other": "Meetings: {{count}} Tage",
+      "retentionMeetingsOff": "Meetings: unbegrenzt aufbewahren",
+      "retentionAudit_one": "Audit-Protokoll: {{count}} Tag",
+      "retentionAudit_other": "Audit-Protokoll: {{count}} Tage",
+      "retentionAuditForever": "Audit-Protokoll: unbegrenzt aufbewahren",
+      "settingsUpdated": "Geändert: {{keys}}",
+      "settingsRemoved": "Entfernt: {{keys}}",
+      "resetLinkFor": "Für {{email}}"
     }
   }
 }

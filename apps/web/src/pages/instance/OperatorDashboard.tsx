@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { api } from '../../api.ts';
+import { AuditLogViewer } from '../../components/AuditLogViewer.tsx';
 import { useFormat } from '../../i18n/index.ts';
 import { ErrorMessage, PageHeader, Section, Sections } from '../../ui.tsx';
 import { BarChart } from './charts/BarChart.tsx';
@@ -161,6 +162,12 @@ export function OperatorDashboard() {
           }
         >
           <RecentErrors refreshed={refreshed} />
+        </Section>
+        <Section
+          title={t('auditLog.title')}
+          description={t('auditLog.description')}
+        >
+          <AuditLogViewer scope="instance" refreshed={refreshed} />
         </Section>
         {overview.multiTenant && (
           <Section

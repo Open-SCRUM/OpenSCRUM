@@ -11,6 +11,7 @@ import {
 import { and, eq, inArray } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent } from './audit-log.ts';
 import type { Auth } from './auth.ts';
 import { config } from './config.ts';
 import { decrypt, encrypt } from './crypto.ts';
@@ -456,7 +457,29 @@ export const instanceSettingsRoutes: FastifyPluginAsync<{ auth: Auth }> = async 
     const user = await requireAdmin(request);
     const body = changesSchema.safeParse(request.body);
     if (!body.success) fail(400, 'Those are not settings that can be changed here.');
-    await saveInstanceSettings(body.data.values as Partial<Record<InstanceSettingKey, string | null>>, user.id);
+    const values = body.data.values as Partial<Record<InstanceSettingKey, string | null>>;
+    await saveInstanceSettings(values, user.id);
+    const changedEntries = Object.entries(values) as [InstanceSettingKey, string | null | undefined][];
+    const updatedKeys = changedEntries
+      .filter(([, val]) => typeof val === 'string' && val.trim().length > 0)
+      .map(([key]) => key);
+    const removedKeys = changedEntries
+      .filter(([, val]) => val === null || (typeof val === 'string' && val.trim().length === 0))
+      .map(([key]) => key);
+    if (updatedKeys.length > 0 || removedKeys.length > 0) {
+      await recordAuditEvent({
+        organizationId: null,
+        actor: { id: user.id, name: user.name, email: user.email },
+        action: 'instance.settings_updated',
+        targetType: 'instance_settings',
+        targetId: null,
+        // Log only key names, never values or secrets.
+        metadata: {
+          updatedKeys,
+          removedKeys,
+        },
+      });
+    }
     return viewInstanceSettings();
   });
 

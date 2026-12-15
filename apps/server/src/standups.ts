@@ -31,6 +31,7 @@ import {
 import { and, asc, desc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   accounts,
@@ -778,6 +779,14 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     }
     await db.delete(standups).where(eq(standups.id, standup.id));
     pubsub.publish(channelFor(organizationId, standup.id), 'deleted');
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: standup.id,
+      metadata: { meetingType: 'standup', name: standup.name, teamId: standup.teamId },
+    });
     return reply.code(204).send();
   });
 

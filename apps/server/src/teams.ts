@@ -15,6 +15,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL } from "dr
 import type { PgColumn } from "drizzle-orm/pg-core";
 import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
+import { recordAuditEvent } from "./audit-log.ts";
 import { db } from "./db/client.ts";
 import { fail } from "./http.ts";
 import { teamsCodec } from "./org-codecs.ts";
@@ -340,7 +341,7 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
   };
 
   app.post("/api/teams", async (request) => {
-    const { organizationId, role } = request.org!;
+    const { user, organizationId, role } = request.org!;
     if (!isAdmin(role)) fail(403, "Only an owner or admin can create teams.");
     const body = teamBody(request.body);
     await checkKeyFree(organizationId, body.key);
@@ -349,6 +350,14 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
       .insert(teams)
       .values(teamsCodec.encrypt(orgCrypto, { organizationId, name: body.name, key: body.key || null }))
       .returning({ id: teams.id });
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: "team.created",
+      targetType: "team",
+      targetId: team!.id,
+      metadata: { name: body.name, key: body.key || null },
+    });
     return team;
   });
 
@@ -373,10 +382,24 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
   app.delete<{ Params: { id: string } }>(
     "/api/teams/:id",
     async (request, reply) => {
-      const { organizationId, role } = request.org!;
+      const { user, organizationId, role } = request.org!;
       if (!isAdmin(role)) fail(403, "Only an owner or admin can delete teams.");
       const { id } = await requireTeam(organizationId, request.params.id);
+      const [existing] = await db
+        .select({ name: teams.name, key: teams.key })
+        .from(teams)
+        .where(eq(teams.id, id));
+      const orgCrypto = await getOrgCrypto(organizationId);
+      const decrypted = existing ? teamsCodec.decrypt(orgCrypto, existing) : null;
       await db.delete(teams).where(eq(teams.id, id));
+      await recordAuditEvent({
+        organizationId,
+        actor: user,
+        action: "team.deleted",
+        targetType: "team",
+        targetId: id,
+        metadata: { name: decrypted?.name ?? null, key: decrypted?.key ?? null },
+      });
       return reply.code(204).send();
     },
   );

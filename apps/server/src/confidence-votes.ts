@@ -37,6 +37,7 @@ import {
   sendActionItem,
   sendTarget,
 } from './action-items.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   capacityPlans,
@@ -1416,6 +1417,14 @@ export const confidenceVoteRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence
     }
     await db.delete(confidenceVotes).where(eq(confidenceVotes.id, found.vote.id));
     pubsub.publish(confidenceVoteChannel(viewer.organizationId, found.vote.id), 'deleted');
+    await recordAuditEvent({
+      organizationId: viewer.organizationId,
+      actor: viewer.kind === 'member' ? { id: viewer.id, name: viewer.name } : null,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: found.vote.id,
+      metadata: { meetingType: 'confidence-vote', name: found.vote.name, teamId: found.vote.teamId },
+    });
     return reply.code(204).send();
   });
 

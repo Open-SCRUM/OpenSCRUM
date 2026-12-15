@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import { apiTokens, members, users } from './db/schema.ts';
 import { fail } from './http.ts';
@@ -246,6 +247,19 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
           : null,
       })
       .returning(listed);
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'api_token.created',
+      targetType: 'api_token',
+      targetId: created!.id,
+      metadata: {
+        name: body.data.name,
+        scope: body.data.scope,
+        hint: created!.hint,
+        expiresAt: created!.expiresAt?.toISOString() ?? null,
+      },
+    });
     return { ...created!, name: body.data.name, token };
   });
 
@@ -254,13 +268,33 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
     const { user, organizationId, role } = request.org!;
     if (!z.uuid().safeParse(request.params.id).success) fail(404, 'Token not found.');
     const [token] = await db
-      .select({ userId: apiTokens.userId })
+      .select({
+        userId: apiTokens.userId,
+        name: apiTokens.name,
+        scope: apiTokens.scope,
+        hint: apiTokens.hint,
+      })
       .from(apiTokens)
       .where(and(eq(apiTokens.id, request.params.id), eq(apiTokens.organizationId, organizationId)));
     if (!token || (token.userId !== user.id && role !== 'owner' && role !== 'admin')) {
       fail(404, 'Token not found.');
     }
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const tokenName = orgCrypto.decrypt('api_tokens.name', token.name);
     await db.delete(apiTokens).where(eq(apiTokens.id, request.params.id));
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'api_token.revoked',
+      targetType: 'api_token',
+      targetId: request.params.id,
+      metadata: {
+        name: tokenName,
+        scope: token.scope,
+        hint: token.hint,
+        selfRevoked: token.userId === user.id,
+      },
+    });
     return reply.code(204).send();
   });
 };

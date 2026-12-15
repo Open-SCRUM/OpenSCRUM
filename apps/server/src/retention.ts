@@ -1,6 +1,8 @@
-import { eq, sql, type SQL } from 'drizzle-orm';
+import { MAX_AUDIT_RETENTION_DAYS, MIN_AUDIT_RETENTION_DAYS } from '@openscrum/shared';
+import { eq, isNotNull, or, sql, type SQL } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import { deleteOldAuditEvents, recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import { retentionSettings } from './db/schema.ts';
 import { fail } from './http.ts';
@@ -16,6 +18,13 @@ const settingsSchema = z.object({
   enabled: z.boolean(),
   days: z.number().int().min(MIN_RETENTION_DAYS).max(3650),
   keepSkeleton: z.boolean(),
+  auditRetentionDays: z
+    .number()
+    .int()
+    .min(MIN_AUDIT_RETENTION_DAYS)
+    .max(MAX_AUDIT_RETENTION_DAYS)
+    .nullable()
+    .optional(),
 });
 
 type Executor = Pick<typeof db, 'execute'>;
@@ -381,18 +390,28 @@ async function clean(organizationId: string, days: number, keepSkeleton: boolean
   });
 }
 
-/** Applies every organisation's retention setting. Each organisation only ever touches its own meetings. */
+/** Applies every organisation's retention setting. Each organisation only ever touches its own meetings and audit log. */
 export async function runRetention() {
-  const rows = await db.select().from(retentionSettings).where(eq(retentionSettings.enabled, true));
+  const rows = await db
+    .select()
+    .from(retentionSettings)
+    .where(or(eq(retentionSettings.enabled, true), isNotNull(retentionSettings.auditRetentionDays)));
   for (const row of rows) {
-    // One organisation failing must not hold back the others.
-    await clean(row.organizationId, row.days, row.keepSkeleton).catch((error) =>
-      console.error(`Deleting old meetings failed for organisation ${row.organizationId}:`, error),
-    );
-    // Webhook deliveries carry meeting names, so they are kept no longer than the meetings are.
-    await deleteOldDeliveries(row.organizationId, row.days).catch((error) =>
-      console.error(`Deleting old webhook deliveries failed for organisation ${row.organizationId}:`, error),
-    );
+    if (row.enabled) {
+      // One organisation failing must not hold back the others.
+      await clean(row.organizationId, row.days, row.keepSkeleton).catch((error) =>
+        console.error(`Deleting old meetings failed for organisation ${row.organizationId}:`, error),
+      );
+      // Webhook deliveries carry meeting names, so they are kept no longer than the meetings are.
+      await deleteOldDeliveries(row.organizationId, row.days).catch((error) =>
+        console.error(`Deleting old webhook deliveries failed for organisation ${row.organizationId}:`, error),
+      );
+    }
+    if (row.auditRetentionDays !== null) {
+      await deleteOldAuditEvents(row.organizationId, row.auditRetentionDays).catch((error) =>
+        console.error(`Deleting old audit log events failed for organisation ${row.organizationId}:`, error),
+      );
+    }
   }
 }
 
@@ -419,6 +438,7 @@ export const retentionRoutes: FastifyPluginAsync = async (app) => {
       enabled: row?.enabled ?? false,
       days: row?.days ?? 90,
       keepSkeleton: row?.keepSkeleton ?? false,
+      auditRetentionDays: row?.auditRetentionDays ?? null,
       nextRunAt: jobs.nextRunAt(RETENTION_JOB)?.toISOString() ?? null,
     };
   });
@@ -442,14 +462,34 @@ export const retentionRoutes: FastifyPluginAsync = async (app) => {
   app.put('/api/retention', async (request, reply) => {
     const body = settingsSchema.safeParse(request.body);
     if (!body.success) fail(400, `Meetings can be kept for ${MIN_RETENTION_DAYS} days at the least.`);
-    const { organizationId } = request.org!;
+    const { user, organizationId } = request.org!;
+    const { enabled, days, keepSkeleton, auditRetentionDays } = body.data;
+    const values = {
+      enabled,
+      days,
+      keepSkeleton,
+      ...(auditRetentionDays !== undefined ? { auditRetentionDays } : {}),
+    };
     await db
       .insert(retentionSettings)
-      .values({ organizationId, ...body.data })
+      .values({ organizationId, ...values })
       .onConflictDoUpdate({
         target: retentionSettings.organizationId,
-        set: { ...body.data, updatedAt: new Date() },
+        set: { ...values, updatedAt: new Date() },
       });
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'retention.updated',
+      targetType: 'retention_settings',
+      targetId: organizationId,
+      metadata: {
+        enabled,
+        days,
+        keepSkeleton,
+        auditRetentionDays: auditRetentionDays ?? null,
+      },
+    });
     return reply.code(204).send();
   });
 };

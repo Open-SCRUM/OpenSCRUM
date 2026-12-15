@@ -44,6 +44,12 @@ Deleting a meeting also deletes its estimates, so later trends and velocity have
 
 A meeting is made into a skeleton once. If you later switch off **Keep a skeleton**, the skeletons that are old enough are deleted at the next clean-up.
 
+## Audit log retention {#audit-log-retention}
+
+By default, your organisation's [audit log](./accounts-and-organisations#audit-log) is kept indefinitely. Under **Settings → Keeping meetings**, owners and admins can optionally turn on **Delete old audit log entries automatically** and choose a retention window (30, 90, 180 or 365 days, or any number of days from 7 to 3650).
+
+Audit log retention works independently of meeting deletion: you can keep meetings forever while pruning old audit records, or vice versa. The daily clean-up removes organisation audit entries older than the configured window and never touches instance-level audit events.
+
 ## Before it deletes
 
 **Keeping meetings** says in plain words what will happen, and when the next clean-up is. When you turn deletion on, or make the period shorter, OpenSCRUM first counts how many meetings that would delete now and asks you to confirm before it saves. Deleted meetings cannot be brought back.

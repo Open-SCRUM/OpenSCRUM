@@ -19,6 +19,7 @@ import { useOrganisation } from '../organisation.ts';
 import { previewAccent } from '../theme.ts';
 import { ConfirmDialog, ErrorMessage, PageHeader, Section } from '../ui.tsx';
 import { OrganisationApiTokens } from './ApiTokens.tsx';
+import { OrganisationAuditLog } from './AuditLog.tsx';
 import { CardsPicker } from './CardsPicker.tsx';
 import { ReferenceStoriesManager } from './planning/ReferenceStories.tsx';
 import { RetentionSetting } from './Retention.tsx';
@@ -454,6 +455,7 @@ export function Settings() {
           ['data-retention', <RetentionSetting />],
           ['api-tokens', <OrganisationApiTokens />],
           ['webhooks', <Webhooks />],
+          ['audit-log', <OrganisationAuditLog />],
         ] as [string, ReactNode][])
       : []),
     ['trackers', <Trackers canManage={canManage} />],

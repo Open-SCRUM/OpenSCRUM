@@ -13,6 +13,7 @@ import {
 import { and, arrayContains, asc, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent, sanitiseWebhookHost, type AuditActorInput } from './audit-log.ts';
 import { config } from './config.ts';
 import { decrypt, encrypt } from './crypto.ts';
 import {
@@ -835,6 +836,8 @@ export type WebhookScope = {
   path: string;
   /** Whose webhooks the request is about: an organisation's id, or null for the instance's. */
   organizationIdOf: (request: FastifyRequest) => string | null;
+  /** Who is making the change, for the audit log. */
+  actorOf?: (request: FastifyRequest) => AuditActorInput | null;
   /** Checks a webhook that is made or changed, including which events it may ask for. */
   schema: z.ZodType<{ url: string; events: string[]; enabled: boolean }>;
   /** Said when there are already as many webhooks as there may be. */
@@ -849,7 +852,7 @@ export type WebhookScope = {
  */
 export async function manageWebhooks(
   app: FastifyInstance,
-  { path, organizationIdOf, schema, tooMany, multiTenant, timeoutMs }: WebhookScope,
+  { path, organizationIdOf, actorOf, schema, tooMany, multiTenant, timeoutMs }: WebhookScope,
 ) {
   /** A webhook of the organisation, or of the instance, or a 404. */
   async function find(organizationId: string | null, id: string) {
@@ -924,6 +927,18 @@ export async function manageWebhooks(
         secretHint: hintOf(secret),
       })
       .returning();
+    await recordAuditEvent({
+      organizationId,
+      actor: actorOf?.(request) ?? null,
+      action: organizationId ? 'webhook.added' : 'instance.webhook_added',
+      targetType: 'webhook',
+      targetId: created!.id,
+      metadata: {
+        host: sanitiseWebhookHost(url.href),
+        events: created!.events,
+        enabled: created!.enabled,
+      },
+    });
     const decryptUrl = orgCrypto ? (value: string) => orgCrypto.decrypt('webhooks.url', value) : undefined;
     return { ...view(created!, decryptUrl), secret };
   });
@@ -967,8 +982,22 @@ export async function manageWebhooks(
   });
 
   app.delete<{ Params: { id: string } }>(`${path}/:id`, async (request, reply) => {
-    const webhook = await find(organizationIdOf(request), request.params.id);
+    const organizationId = organizationIdOf(request);
+    const webhook = await find(organizationId, request.params.id);
+    const orgCrypto = organizationId ? await getOrgCrypto(organizationId) : undefined;
+    const rawUrl = orgCrypto ? orgCrypto.decrypt('webhooks.url', webhook.url) : webhook.url;
     await db.delete(webhooks).where(eq(webhooks.id, webhook.id));
+    await recordAuditEvent({
+      organizationId,
+      actor: actorOf?.(request) ?? null,
+      action: organizationId ? 'webhook.removed' : 'instance.webhook_removed',
+      targetType: 'webhook',
+      targetId: webhook.id,
+      metadata: {
+        host: sanitiseWebhookHost(rawUrl),
+        events: webhook.events,
+      },
+    });
     return reply.code(204).send();
   });
 
@@ -1029,6 +1058,7 @@ export const webhookRoutes: FastifyPluginAsync<{ multiTenant: boolean; timeoutMs
   await manageWebhooks(app, {
     path: '/api/webhooks',
     organizationIdOf: (request) => request.org!.organizationId,
+    actorOf: (request) => request.org?.user ?? null,
     schema: webhookSchema,
     tooMany: `An organisation can have ${MAX_WEBHOOKS} webhooks. Delete one you no longer use first.`,
     multiTenant,

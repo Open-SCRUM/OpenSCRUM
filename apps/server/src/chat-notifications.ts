@@ -13,6 +13,7 @@ import {
 import { and, count, eq, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent } from './audit-log.ts';
 import { config } from './config.ts';
 import { teamsCodec } from './org-codecs.ts';
 import { getOrgCrypto } from './org-crypto.ts';
@@ -448,7 +449,7 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
   // Connects a channel, or changes it. The address is kept encrypted, and is
   // never shown again: only its hint is.
   app.put<{ Params: { id: string } }>('/api/teams/:id/chat', async (request) => {
-    await requireRights(request);
+    const team = await requireRights(request);
     const parsed = chatChannelSchema.safeParse(request.body);
     if (!parsed.success) fail(400, 'Those settings cannot be used.');
     const { provider, url: pasted, locale, messages } = parsed.data;
@@ -487,12 +488,42 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
             urlHint: hintOf(url!),
           })
           .returning();
+    await recordAuditEvent({
+      organizationId: request.org!.organizationId,
+      actor: request.org!.user,
+      action: 'chat_channel.added',
+      targetType: 'chat_channel',
+      targetId: saved!.id,
+      metadata: {
+        teamId: request.params.id,
+        teamName: team.name,
+        provider: saved!.provider,
+        urlHint: saved!.urlHint,
+        updated: Boolean(existing),
+      },
+    });
     return view(saved!);
   });
 
   app.delete<{ Params: { id: string } }>('/api/teams/:id/chat', async (request, reply) => {
-    await requireRights(request);
+    const team = await requireRights(request);
+    const existing = await channelOf(request.params.id);
     await db.delete(teamChatChannels).where(eq(teamChatChannels.teamId, request.params.id));
+    if (existing) {
+      await recordAuditEvent({
+        organizationId: request.org!.organizationId,
+        actor: request.org!.user,
+        action: 'chat_channel.removed',
+        targetType: 'chat_channel',
+        targetId: existing.id,
+        metadata: {
+          teamId: request.params.id,
+          teamName: team.name,
+          provider: existing.provider,
+          urlHint: existing.urlHint,
+        },
+      });
+    }
     return reply.code(204).send();
   });
 

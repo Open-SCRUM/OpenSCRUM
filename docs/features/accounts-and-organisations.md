@@ -223,11 +223,31 @@ An owner can make another member the owner: choose **Make owner** next to their 
 
 ## Organisation settings {#settings}
 
-**Settings**, in the organisation menu (your organisation's name, top left), holds what belongs to the whole organisation. Owners and admins see all of it: the accent colour, the planning poker cards and retrospective board that new meetings start with, guest links, sign-in with Microsoft or Google, data retention, API tokens, webhooks, and the Jira and Linear connections. Other members see only the Jira and Linear connections that have been made.
+**Settings**, in the organisation menu (your organisation's name, top left), holds what belongs to the whole organisation. Owners and admins see all of it: the accent colour, the planning poker cards and retrospective board that new meetings start with, guest links, sign-in with Microsoft or Google, data retention, API tokens, webhooks, the [audit log](#audit-log), and the issue tracker connections. Other members see only the tracker connections that have been made.
 
 It is a long page, so its sections are listed down the left on a wide screen, and a **Go to section** menu stays at the top of a phone or tablet. Both mark the section you are reading. Each section has a link of its own, such as `/settings#webhooks`, which opens the page at that section.
 
 Your own preferences, your theme and your language, are on your [Account](#your-account) page instead.
+
+## Audit log {#audit-log}
+
+OpenSCRUM records an append-only audit log of key administrative and security events for every organisation. Only **owners** and **admins** can view or export it, under **Settings → Audit log** (or directly at `/settings/audit-log`).
+
+Events recorded for an organisation:
+
+- **Members and roles:** member invited, invitation cancelled, member removed, member role changed, and ownership transferred
+- **Teams:** team created and team deleted
+- **Integrations:** issue tracker connected or disconnected, webhook added or removed, and team chat channel connected or removed
+- **Access and retention:** personal API token created or revoked, and data retention policy updated
+- **Meetings:** planning poker session, refinement meeting, retrospective, health check, stand-up, sprint review or confidence vote deleted
+
+The audit log can be filtered by **actor**, **event type** and **date range**, and exported as **CSV** (with spreadsheet formula-injection protection) or **JSON**.
+
+To protect privacy and security, the audit log **never** records secret values, API tokens, webhook signing secrets, incoming chat webhook URLs, passwords, individual votes, or retrospective card authors. Deleting a user account does not remove past audit records, so the audit trail stays intact.
+
+Organisations that want audit entries pruned automatically can set an optional retention window under **Settings → Keeping meetings** (see [Data retention](./data-retention#audit-log-retention)). Left unset, audit logs are kept indefinitely.
+
+Instance-level changes (instance settings updates, instance webhooks and admin password reset links) are recorded separately in the [operator dashboard](/self-hosting/operator-dashboard#instance-audit-log).
 
 ## Your account {#your-account}
 

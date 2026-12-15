@@ -331,4 +331,8 @@ export const de: SummaryTemplates = {
       `Dies ist eine Testnachricht von OpenSCRUM. Nachrichten zu den Meetings von ${team} erscheinen hier.`,
     openApp: 'OpenSCRUM öffnen',
   },
+
+  auditLog: {
+    csvHeader: ['Zeitstempel', 'Aktion', 'Akteur', 'Akteur-ID', 'Zieltyp', 'Ziel-ID', 'Details'],
+  },
 };

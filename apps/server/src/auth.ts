@@ -16,6 +16,7 @@ import {
 import { and, asc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { config } from './config.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import * as schema from './db/schema.ts';
 import { recordEmailOutcome } from './operator-dashboard.ts';
@@ -222,6 +223,17 @@ export function createAuth({
   breachCheck?: boolean;
 }) {
   const limits = limitsFor(multiTenant, limitSettings);
+  // Stash hook metadata between Better Auth's organizationHooks (which know the
+  // affected member and previous role) and `hooks.after` (which knows the acting
+  // session user), keyed by `${organizationId}:${memberId}`.
+  const pendingRoleUpdates = new Map<
+    string,
+    { previousRole: string; memberName: string; memberEmail: string }
+  >();
+  const pendingRemovals = new Map<
+    string,
+    { role: string; memberName: string; memberEmail: string }
+  >();
   const ssoProviders: SsoProvider[] = oidc
     ? [{ id: oidc.id, protocol: oidc.protocol, name: oidc.name }]
     : [];
@@ -510,7 +522,12 @@ export function createAuth({
             invalidateOrgKey(organization.id);
           },
           // Leaving or being removed takes the person out of the organisation's teams too.
-          afterRemoveMember: async ({ member }) => {
+          afterRemoveMember: async ({ member, user }) => {
+            pendingRemovals.set(`${member.organizationId}:${member.id}`, {
+              role: member.role,
+              memberName: user.name,
+              memberEmail: user.email,
+            });
             await db
               .delete(schema.teamMembers)
               .where(
@@ -520,34 +537,64 @@ export function createAuth({
                 ),
               );
           },
+          afterUpdateMemberRole: async ({ member, previousRole, user }) => {
+            pendingRoleUpdates.set(`${member.organizationId}:${member.id}`, {
+              previousRole,
+              memberName: user.name,
+              memberEmail: user.email,
+            });
+          },
+          afterCancelInvitation: async ({ invitation, cancelledBy, organization }) => {
+            await recordAuditEvent({
+              organizationId: organization.id,
+              actor: { id: cancelledBy.id, name: cancelledBy.name, email: cancelledBy.email },
+              action: 'member.invitation_cancelled',
+              targetType: 'invitation',
+              targetId: invitation.id,
+              metadata: {
+                email: invitation.email,
+                role: invitation.role ?? 'member',
+              },
+            });
+          },
           // Sent from this hook rather than Better Auth's
           // `sendInvitationEmail`, which hides a failure to send. The
           // invitation is already saved, so if sending fails its link can
           // still be copied from the Team page.
-          afterCreateInvitation: sendEmail
-            ? async ({ invitation, inviter, organization }) => {
-                try {
-                  // Someone with an account is written to in their own language,
-                  // and anyone else in the inviter's.
-                  const saved = (await savedLocaleOf(invitation.email)) ?? inviter.locale;
-                  await sendEmail(
-                    linkEmail({
-                      to: invitation.email,
-                      url: `${config.PUBLIC_URL}/invitations/${invitation.id}`,
-                      ...emailTemplates(saved).invitation({
-                        inviter: inviter.name,
-                        organisation: organization.name,
-                      }),
-                    }),
-                  );
-                } catch (error) {
-                  console.error('Could not send an invitation email:', error);
-                  throw new APIError('BAD_GATEWAY', {
-                    message: `The invitation was created, but the email to ${invitation.email} could not be sent. Copy its link and share it yourself.`,
-                  });
-                }
-              }
-            : undefined,
+          afterCreateInvitation: async ({ invitation, inviter, organization }) => {
+            await recordAuditEvent({
+              organizationId: organization.id,
+              actor: { id: inviter.id, name: inviter.name, email: inviter.email },
+              action: 'member.invited',
+              targetType: 'invitation',
+              targetId: invitation.id,
+              metadata: {
+                email: invitation.email,
+                role: invitation.role ?? 'member',
+              },
+            });
+            if (!sendEmail) return;
+            try {
+              // Someone with an account is written to in their own language,
+              // and anyone else in the inviter's.
+              const saved = (await savedLocaleOf(invitation.email)) ?? inviter.locale;
+              await sendEmail(
+                linkEmail({
+                  to: invitation.email,
+                  url: `${config.PUBLIC_URL}/invitations/${invitation.id}`,
+                  ...emailTemplates(saved).invitation({
+                    inviter: inviter.name,
+                    organisation: organization.name,
+                  }),
+                }),
+              );
+            } catch (error) {
+              console.error('Could not send an invitation email:', error);
+              throw new APIError('BAD_GATEWAY', {
+                message: `The invitation was created, but the email to ${invitation.email} could not be sent. Copy its link and share it yourself.`,
+              });
+            }
+          },
         },
       }),
     ],
@@ -635,13 +682,71 @@ export function createAuth({
         }
       }),
       // Counts a wrong password against the address it was for, and forgets
-      // the count once someone signs in with the right one.
+      // the count once someone signs in with the right one. Also records
+      // member-removal and role-change audit events with the true acting user.
       after: createAuthMiddleware(async (ctx) => {
+        const returned = ctx.context.returned;
+        const resolveActor = async () => {
+          const direct = ctx.context.session?.user;
+          if (direct) return { id: direct.id, name: direct.name, email: direct.email };
+          if (!ctx.headers) return null;
+          const session = await auth.api.getSession({ headers: ctx.headers }).catch(() => null);
+          return session?.user
+            ? { id: session.user.id, name: session.user.name, email: session.user.email }
+            : null;
+        };
+        if (ctx.path === '/organization/remove-member' && !isAPIError(returned) && returned && typeof returned === 'object') {
+          const removed = (returned as { member?: { id?: string; organizationId?: string; role?: string } }).member;
+          if (removed?.id && removed.organizationId) {
+            const key = `${removed.organizationId}:${removed.id}`;
+            const details = pendingRemovals.get(key);
+            pendingRemovals.delete(key);
+            const actor = await resolveActor();
+            await recordAuditEvent({
+              organizationId: removed.organizationId,
+              actor,
+              action: 'member.removed',
+              targetType: 'member',
+              targetId: removed.id,
+              metadata: {
+                role: details?.role ?? removed.role ?? null,
+                ...(details?.memberName ? { memberName: details.memberName } : {}),
+                ...(details?.memberEmail ? { memberEmail: details.memberEmail } : {}),
+              },
+            });
+          }
+          return;
+        }
+        if (ctx.path === '/organization/update-member-role' && !isAPIError(returned) && returned && typeof returned === 'object') {
+          const updated = returned as { id?: string; organizationId?: string; role?: string };
+          if (updated.id && updated.organizationId && typeof updated.role === 'string') {
+            const key = `${updated.organizationId}:${updated.id}`;
+            const details = pendingRoleUpdates.get(key);
+            pendingRoleUpdates.delete(key);
+            const previousRole = details?.previousRole ?? null;
+            const newRole = updated.role;
+            const actor = await resolveActor();
+            const isOwnershipTransfer = newRole === 'owner' && previousRole !== 'owner';
+            await recordAuditEvent({
+              organizationId: updated.organizationId,
+              actor,
+              action: isOwnershipTransfer ? 'ownership.transferred' : 'member.role_changed',
+              targetType: 'member',
+              targetId: updated.id,
+              metadata: {
+                previousRole,
+                newRole,
+                ...(details?.memberName ? { memberName: details.memberName } : {}),
+                ...(details?.memberEmail ? { memberEmail: details.memberEmail } : {}),
+              },
+            });
+          }
+          return;
+        }
         const { email } = (ctx.body ?? {}) as Record<string, unknown>;
         if (ctx.path !== '/sign-in/email' || typeof email !== 'string' || limits.signInFailures.max === 0) {
           return;
         }
-        const returned = ctx.context.returned;
         if (!isAPIError(returned)) await signInSucceeded(limits.signInFailures, email);
         else if (returned.statusCode === 401) await signInFailed(limits.signInFailures, email);
       }),
