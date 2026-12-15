@@ -31,6 +31,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm --filter @openscrum/web test
       - run: pnpm --filter @openscrum/mcp test
+      - run: pnpm --filter n8n-nodes-openscrum test
+      - run: pnpm --filter zapier-openscrum test
       - run: pnpm check:migrations
       - run: pnpm check:translations
       - run: pnpm check:csp

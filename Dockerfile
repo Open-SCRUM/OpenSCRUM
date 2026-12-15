@@ -12,6 +12,8 @@ FROM base AS manifests
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/mcp/package.json ./packages/mcp/
+COPY packages/n8n-nodes-openscrum/package.json ./packages/n8n-nodes-openscrum/
+COPY packages/zapier-openscrum/package.json ./packages/zapier-openscrum/
 COPY apps/web/package.json ./apps/web/
 COPY apps/server/package.json ./apps/server/
 COPY docs/package.json ./docs/

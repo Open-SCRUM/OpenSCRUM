@@ -324,7 +324,12 @@ export function AuditLogViewer({
 
       <ErrorMessage>{error}</ErrorMessage>
 
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={scope === 'instance' ? t('auditLog.instanceCaption') : t('auditLog.caption')}
+        className="overflow-x-auto rounded-lg border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
         <table className="w-full text-sm">
           <caption className="sr-only">
             {scope === 'instance' ? t('auditLog.instanceCaption') : t('auditLog.caption')}

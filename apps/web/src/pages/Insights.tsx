@@ -130,7 +130,12 @@ function EstimationChart({
       </svg>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">{t('common.showTable')}</summary>
-        <div className="mt-2 overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={t('estimation.chart.tableCaption')}
+          className="mt-2 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
           <table className="w-full text-sm">
             <caption className="sr-only">{t('estimation.chart.tableCaption')}</caption>
             <thead>
@@ -194,7 +199,10 @@ function DisagreementTable({
       {items.length === 0 ? (
         <p className="py-4 text-sm text-muted-foreground">{emptyMessage}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div
+          tabIndex={0}
+          className="overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left">
@@ -350,7 +358,12 @@ function ActionItemsChart({
       </svg>
       <details className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">{t('common.showTable')}</summary>
-        <div className="mt-2 overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={t('actions.chart.tableCaption')}
+          className="mt-2 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
           <table className="w-full text-sm">
             <caption className="sr-only">{t('actions.chart.tableCaption')}</caption>
             <thead>
@@ -505,7 +518,12 @@ function CapacityVelocityChart({
       </div>
       <details open className="text-sm">
         <summary className="cursor-pointer text-muted-foreground">{t('common.showTable')}</summary>
-        <div className="mt-2 overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label={t('capacity.chart.tableCaption')}
+          className="mt-2 overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
           <table className="w-full text-sm">
             <caption className="sr-only">{t('capacity.chart.tableCaption')}</caption>
             <thead>
@@ -851,7 +869,10 @@ export function Insights() {
                   {activeSources.length > 0 && (
                     <div className="rounded-lg border bg-card p-4">
                       <h3 className="mb-2 font-medium text-fg">{t('actions.sources.title')}</h3>
-                      <div className="overflow-x-auto">
+                      <div
+                        tabIndex={0}
+                        className="overflow-x-auto rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
                         <table className="w-full text-sm">
                           <thead>
                             <tr className="border-b text-left">
@@ -1104,7 +1125,12 @@ export function Insights() {
                     <summary className="cursor-pointer text-muted-foreground">
                       {t('health.table.showFigures')}
                     </summary>
-                    <div className="mt-2 overflow-x-auto rounded-lg border bg-card">
+                    <div
+                      tabIndex={0}
+                      role="region"
+                      aria-label={t('health.table.caption')}
+                      className="mt-2 overflow-x-auto rounded-lg border bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                    >
                       <table className="w-full text-sm">
                         <caption className="sr-only">{t('health.table.caption')}</caption>
                         <thead>
