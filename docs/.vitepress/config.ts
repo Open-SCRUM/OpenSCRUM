@@ -44,6 +44,7 @@ export default defineConfig({
           { text: 'MCP server', link: '/features/mcp' },
           { text: 'Webhooks', link: '/features/webhooks' },
           { text: 'Slack and Microsoft Teams', link: '/features/chat-notifications' },
+          { text: 'Desktop app', link: '/features/desktop-app' },
         ],
       },
       {

@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { authClient } from '../auth-client.ts';
 import { continueWith, providerName, SignInProviders } from '../components/SignInProviders.tsx';
 import { useInstance } from '../instance.ts';
+import { isDesktopApp, switchDesktopServer } from '../lib/desktop.ts';
 import { AuthPage, Divider, ErrorMessage, Field, Form } from '../ui.tsx';
 
 const linkClass = 'text-brand-text underline underline-offset-4';
@@ -139,6 +140,18 @@ export function SignIn() {
             i18nKey="signIn.newHere"
             components={{ a: <Link className={linkClass} to={`/sign-up${query}`} /> }}
           />
+        </p>
+      )}
+      {isDesktopApp() && (
+        <p className="text-sm text-muted-foreground">
+          {t('desktop.connectedTo', { host: window.location.host })}{' '}
+          <button
+            type="button"
+            className={linkClass}
+            onClick={() => void switchDesktopServer()}
+          >
+            {t('desktop.switchServer')}
+          </button>
         </p>
       )}
     </AuthPage>

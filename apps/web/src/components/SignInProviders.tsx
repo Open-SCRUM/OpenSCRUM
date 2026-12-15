@@ -4,6 +4,7 @@ import { useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { authClient } from '../auth-client.ts';
+import { buildDesktopSignInUrl, isDesktopApp, openExternalInBrowser } from '../lib/desktop.ts';
 
 /** What a provider is called, or undefined for one this app does not know. */
 export const providerName = (
@@ -30,6 +31,14 @@ export async function continueWith(
     back,
   }: { signUp?: boolean; email?: string; redirect: string | null; back?: string },
 ) {
+  // In the desktop app, SSO providers (Microsoft, Google, OIDC) must run in the
+  // system browser and return through an `openscrum://` deep link.
+  if (isDesktopApp() && !back) {
+    const opened = await openExternalInBrowser(
+      buildDesktopSignInUrl(window.location.origin, { provider, signUp, email, redirect }),
+    );
+    if (opened) return undefined;
+  }
   const signIn = (params: Record<string, string>) =>
     `/sign-in?${new URLSearchParams({ ...(redirect && { redirect }), ...params })}`;
   const { error } = await authClient.signIn.social({

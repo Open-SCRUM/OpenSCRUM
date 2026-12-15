@@ -28,6 +28,32 @@
     "needsReview": "needs review by a native speaker",
     "saveFailed": "The language is changed here, but it could not be saved to your account. Try again."
   },
+  "desktop": {
+    "notifications": {
+      "title": "Desktop notifications",
+      "description": "Native notifications from the OpenSCRUM desktop app, kept on this computer only.",
+      "enable": "Enable desktop notifications",
+      "meetingStarted": "A live meeting starts in your team or organisation",
+      "asyncClosingSoon": "An async session is closing within 30 minutes",
+      "yourTurn": "It is your turn to speak in a live daily stand-up",
+      "sendTest": "Send test notification",
+      "testTitle": "OpenSCRUM notifications are on",
+      "testBody": "You will see native alerts here when meetings start or need your turn.",
+      "events": {
+        "meetingStartedTitle": "Meeting started",
+        "meetingStartedBody": "{{name}} is now live.",
+        "asyncClosingSoonTitle": "Async session closing soon",
+        "asyncClosingSoonBody": "{{name}} closes in {{minutes}} min.",
+        "yourTurnTitle": "Your turn in stand-up",
+        "yourTurnBody": "You are up next in {{name}}."
+      }
+    },
+    "server": {
+      "title": "Desktop server",
+      "description": "Connected to {{host}}. Switch to connect this desktop app to another OpenSCRUM instance.",
+      "switch": "Switch server"
+    }
+  },
   "deleteAccount": {
     "title": "Delete my account",
     "description": "Removes your account, your sessions and how you sign in. What you contributed stays for your team, shown as “Former member”.",

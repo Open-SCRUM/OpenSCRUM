@@ -20,6 +20,11 @@ import {
 } from '@/components/ui/card';
 import { api } from '../api.ts';
 import { useInstance } from '../instance.ts';
+import {
+  isDesktopApp,
+  openOAuthInSystemBrowser,
+  returnToDesktopAppIfRequested,
+} from '../lib/desktop.ts';
 import { ConfirmButton, ErrorMessage, Section } from '../ui.tsx';
 
 /**
@@ -46,8 +51,21 @@ export function SignInConnections() {
     );
   useEffect(() => {
     load();
-    // Only say how connecting went once, not again after a reload.
-    if (params.has('connection')) setParams({}, { replace: true });
+    if (params.has('connection')) {
+      if (returnToDesktopAppIfRequested(`${window.location.pathname}${window.location.search}`)) {
+        return;
+      }
+      // Only say how connecting went once, not again after a reload.
+      setParams({}, { replace: true });
+    }
+    const desktopDirectory = params.get('desktop_directory') as SignInProvider | null;
+    if (desktopDirectory && providers.includes(desktopDirectory) && !isDesktopApp()) {
+      setParams({}, { replace: true });
+      void api<{ url: string }>('POST', `/api/sign-in-connections/${desktopDirectory}`).then(
+        ({ url }) => window.location.assign(url),
+        (failure: Error) => setError(failure.message),
+      );
+    }
   }, []);
 
   if (!connections || providers.length === 0) return null;
@@ -55,6 +73,12 @@ export function SignInConnections() {
   const connect = async (provider: SignInProvider) => {
     setError(undefined);
     try {
+      if (isDesktopApp()) {
+        const opened = await openOAuthInSystemBrowser(
+          `/settings?${new URLSearchParams({ desktop_directory: provider })}`,
+        );
+        if (opened) return;
+      }
       const { url } = await api<{ url: string }>('POST', `/api/sign-in-connections/${provider}`);
       window.location.assign(url);
     } catch (failure) {

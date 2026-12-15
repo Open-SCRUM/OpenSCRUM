@@ -11,6 +11,11 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { api, errorMessage } from '../api.ts';
+import {
+  isDesktopApp,
+  openOAuthInSystemBrowser,
+  returnToDesktopAppIfRequested,
+} from '../lib/desktop.ts';
 import { ConfirmButton, ErrorMessage, Field, Form, Section } from '../ui.tsx';
 
 /**
@@ -41,7 +46,19 @@ export function PublishingConnections({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     load();
-    if (params.has('publisher')) setParams({}, { replace: true });
+    if (params.has('publisher')) {
+      if (returnToDesktopAppIfRequested(`${window.location.pathname}${window.location.search}`)) {
+        return;
+      }
+      setParams({}, { replace: true });
+    }
+    if (canManage && params.get('desktop_publisher') === 'notion' && !isDesktopApp()) {
+      setParams({}, { replace: true });
+      void api<{ url: string }>('POST', '/api/publishers/notion/oauth').then(
+        ({ url }) => window.location.assign(url),
+        (failure: Error) => setError(failure.message),
+      );
+    }
   }, [canManage]);
 
   if (loadFailed) {
@@ -80,6 +97,13 @@ export function PublishingConnections({ canManage }: { canManage: boolean }) {
     setOauthPending(true);
     setError(undefined);
     try {
+      if (isDesktopApp()) {
+        const opened = await openOAuthInSystemBrowser('/settings?desktop_publisher=notion');
+        if (opened) {
+          setOauthPending(false);
+          return;
+        }
+      }
       const { url } = await api<{ url: string }>('POST', '/api/publishers/notion/oauth');
       window.location.assign(url);
     } catch (failure) {
