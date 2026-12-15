@@ -17,6 +17,8 @@ import {
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { requestLocale } from './i18n/locale.ts';
+import { planningSessionsCodec, planningStoriesCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { checkMeetingQuota, checkStoryQuota } from './quotas.ts';
 import { meetingDefaults } from './team-settings.ts';
 import { emit, meetingPayload } from './webhooks.ts';
@@ -161,10 +163,17 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     await checkStoryQuota(organizationId, app.limits.storiesPerOrganisation, sample.stories.length);
     const { cards } = await meetingDefaults(organizationId, null);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const id = await db.transaction(async (tx) => {
       const [session] = await tx
         .insert(planningSessions)
-        .values({ organizationId, name: sample.name, cards, createdBy: user.id, facilitatorId: user.id })
+        .values({
+          organizationId,
+          ...planningSessionsCodec.encrypt(orgCrypto, { name: sample.name }),
+          cards,
+          createdBy: user.id,
+          facilitatorId: user.id,
+        })
         .returning({ id: planningSessions.id });
       const stories = await tx
         .insert(planningStories)
@@ -172,8 +181,7 @@ export const onboardingRoutes: FastifyPluginAsync = async (app) => {
           sample.stories.map((story, position) => ({
             organizationId,
             sessionId: session!.id,
-            title: story.title,
-            description: story.description,
+            ...planningStoriesCodec.encrypt(orgCrypto, { title: story.title, description: story.description }),
             position,
           })),
         )

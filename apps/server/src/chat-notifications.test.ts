@@ -23,7 +23,8 @@ import {
 // configuration before that.
 const { buildApp } = await import('./app.ts');
 const { createAuth } = await import('./auth.ts');
-const { decrypt, encrypt } = await import('./crypto.ts');
+const { encrypt } = await import('./crypto.ts');
+const { getOrgCrypto, isEncryptedJson, isEncryptedValue } = await import('./org-crypto.ts');
 const { runAsyncMeetings } = await import('./async-meetings.ts');
 const { runDeliveries, RETRY_DELAYS_MS } = await import('./webhooks.ts');
 const { english, summaryTemplates } = await import('./i18n/index.ts');
@@ -69,14 +70,19 @@ const channelRow = async (team: string) =>
 const pointAt = (team: string, url: string) =>
   db.update(teamChatChannels).set({ url: encrypt(url) }).where(eq(teamChatChannels.teamId, team));
 
-/** The messages queued for the team's channel, oldest first. */
+/** The messages queued for the team's channel, oldest first (decrypted from their at-rest envelopes). */
 async function messages(team: string) {
   const channel = await channelRow(team);
-  return db
+  const rows = await db
     .select()
     .from(webhookDeliveries)
     .where(eq(webhookDeliveries.chatChannelId, channel.id))
     .orderBy(asc(webhookDeliveries.createdAt), asc(webhookDeliveries.id));
+  const orgCrypto = await getOrgCrypto(channel.organizationId);
+  return rows.map((row) => {
+    assert.ok(isEncryptedJson(row.payload), 'chat delivery payload should be encrypted at rest');
+    return { ...row, payload: orgCrypto.decryptJson<unknown>('webhook_deliveries.payload', row.payload) };
+  });
 }
 
 /**
@@ -162,7 +168,9 @@ describe('the address of a channel', () => {
 
     const row = await channelRow(team);
     assert.ok(!row.url.includes('hooks.slack.com'), 'stored in the clear');
-    assert.equal(decrypt(row.url), SLACK);
+    assert.ok(isEncryptedValue(row.url), 'stored with org DEK');
+    const orgCrypto = await getOrgCrypto(row.organizationId);
+    assert.equal(orgCrypto.decryptSecret('team_chat_channels.url', row.url), SLACK);
     assert.deepEqual((await owner('GET', `/api/teams/${team}/chat`)).json(), view);
   });
 
@@ -172,7 +180,9 @@ describe('the address of a channel', () => {
     await connect(owner, team);
     const changed = await connect(owner, team, { url: undefined, messages: { ...allOn, started: false } });
     assert.equal(changed.messages.started, false);
-    assert.equal(decrypt((await channelRow(team)).url), SLACK);
+    const row = await channelRow(team);
+    const orgCrypto = await getOrgCrypto(row.organizationId);
+    assert.equal(orgCrypto.decryptSecret('team_chat_channels.url', row.url), SLACK);
 
     const without = await owner('PUT', `/api/teams/${team}/chat`, {
       provider: 'teams',

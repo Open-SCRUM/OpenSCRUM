@@ -7,6 +7,7 @@ import {
   text,
   timestamp,
   boolean,
+  integer,
   uuid,
   index,
 } from "drizzle-orm/pg-core";
@@ -112,6 +113,12 @@ export const organisations = pgTable("organisations", {
   guestLinksAllowed: boolean("guest_links_allowed").notNull().default(true),
   // The retrospective template new retrospectives start with; null for the original board.
   defaultRetroTemplate: text("default_retro_template"),
+  // Per-organisation encryption at rest (see org-crypto.ts): a unique random
+  // salt mixed into the KEK derivation and the wrapped 256-bit data encryption
+  // key (DEK) for this organisation's rows.
+  encryptionSalt: text("encryption_salt"),
+  encryptedDek: text("encrypted_dek"),
+  encryptionKeyVersion: integer("encryption_key_version"),
 });
 
 export const members = pgTable(

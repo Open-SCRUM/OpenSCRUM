@@ -14,7 +14,8 @@ import { and, count, countDistinct, eq, gt, isNotNull, isNull, lt, lte, sql } fr
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from './config.ts';
-import { encrypt } from './crypto.ts';
+import { teamsCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { db } from './db/client.ts';
 import {
   chatAnnouncements,
@@ -409,13 +410,14 @@ async function requireRights(request: FastifyRequest<{ Params: { id: string } }>
         .where(and(eq(teams.id, teamId), eq(teams.organizationId, organizationId)))
     : [];
   if (!team) fail(400, 'That team does not exist.');
-  if (role === 'owner' || role === 'admin') return team;
+  const decrypted = teamsCodec.decrypt(await getOrgCrypto(organizationId), team);
+  if (role === 'owner' || role === 'admin') return decrypted;
   const [own] = await db
     .select({ role: teamMembers.role })
     .from(teamMembers)
     .where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, user.id)));
   if (own?.role !== 'admin') fail(403, 'Only an owner, an admin or a team admin can do that.');
-  return team;
+  return decrypted;
 }
 
 const channelOf = async (teamId: string) =>
@@ -445,7 +447,9 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
     if (!pasted && (!existing || existing.provider !== provider)) {
       fail(400, 'Paste the channel’s incoming webhook address.');
     }
+    const orgCrypto = await getOrgCrypto(request.org!.organizationId);
     const url = pasted ? await parseChatUrl(provider, pasted, multiTenant) : undefined;
+    const encryptedUrl = url ? orgCrypto.encryptSecret('team_chat_channels.url', url.href) : undefined;
     const values = {
       provider,
       locale,
@@ -454,7 +458,7 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
       notifyEnded: messages.ended,
       updatedAt: new Date(),
       // A new address starts afresh: how the old one was doing says nothing about it.
-      ...(url && { url: encrypt(url.href), urlHint: hintOf(url), failingSince: null, lastError: null }),
+      ...(url && { url: encryptedUrl!, urlHint: hintOf(url), failingSince: null, lastError: null }),
     };
     // Messages still waiting are in the old chat's format, which the new one cannot read.
     if (existing && existing.provider !== provider) {
@@ -470,7 +474,7 @@ export const chatNotificationRoutes: FastifyPluginAsync<{ multiTenant: boolean; 
             ...values,
             teamId: request.params.id,
             organizationId: request.org!.organizationId,
-            url: encrypt(url!.href),
+            url: encryptedUrl!,
             urlHint: hintOf(url!),
           })
           .returning();

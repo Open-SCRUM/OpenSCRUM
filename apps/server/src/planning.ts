@@ -86,6 +86,8 @@ import {
   users,
 } from './db/schema.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import { planningGuestsCodec, planningSessionsCodec, planningStoriesCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -216,7 +218,9 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
           eq(planningSessions.organizationId, organizationId),
         ),
       );
-    return row;
+    if (!row) return undefined;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return { ...row, session: planningSessionsCodec.decrypt(orgCrypto, row.session) };
   }
 
   /**
@@ -239,7 +243,9 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
           eq(planningSessions.organizationId, viewer.organizationId),
         ),
       );
-    return session && { session, role: viewer.role };
+    if (!session) return undefined;
+    const orgCrypto = await getOrgCrypto(viewer.organizationId);
+    return { session: planningSessionsCodec.decrypt(orgCrypto, session), role: viewer.role };
   }
 
   /** Whoever started a session can delete it, and so can owners and admins. */
@@ -257,12 +263,16 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   const canFacilitate = (session: Session, userId: string) =>
     !session.facilitated || session.facilitatorId === userId;
 
-  const storiesOf = (sessionId: string) =>
-    db
+  const storiesOf = async (sessionId: string) => {
+    const rows = await db
       .select()
       .from(planningStories)
       .where(eq(planningStories.sessionId, sessionId))
       .orderBy(asc(planningStories.position), asc(planningStories.createdAt), asc(planningStories.id));
+    if (rows.length === 0) return rows;
+    const orgCrypto = await getOrgCrypto(rows[0]!.organizationId);
+    return planningStoriesCodec.decryptAll(orgCrypto, rows);
+  };
 
   /** Whether the facilitator of a facilitated session chose not to vote, the way it was done before observers. */
   const facilitatorSitsOut = (session: Session) => session.facilitated && !session.facilitatorVotes;
@@ -382,12 +392,14 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
 
     const revealedStories = stories.filter((story) => story.revealedAt);
     if (revealedStories.length === 0) return state;
-    const cast = await db
+    const orgCrypto = await getOrgCrypto(session.organizationId);
+    const rawCast = await db
       .select({
         storyId: planningVotes.storyId,
         userId: planningVotes.userId,
         guestId: planningVotes.guestId,
-        name: sql<string>`coalesce(${users.name}, ${planningGuests.name}, 'Former member')`,
+        userName: users.name,
+        guestName: planningGuests.name,
         value: planningVotes.value,
       })
       .from(planningVotes)
@@ -398,8 +410,19 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
           planningVotes.storyId,
           revealedStories.map((story) => story.id),
         ),
-      )
-      .orderBy(sql`coalesce(${users.name}, ${planningGuests.name}, 'Former member')`);
+      );
+    const cast = rawCast
+      .map((vote) => ({
+        storyId: vote.storyId,
+        userId: vote.userId,
+        guestId: vote.guestId,
+        name:
+          vote.userName ??
+          (vote.guestName !== null ? planningGuestsCodec.decrypt(orgCrypto, { name: vote.guestName }).name : null) ??
+          'Former member',
+        value: vote.value,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     for (const [index, vote] of cast.entries()) {
       (state.results[vote.storyId] ??= []).push({
         userId: vote.userId ?? vote.guestId ?? `former-member-${index}`,
@@ -444,20 +467,32 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     // anyone else's vote, or even who has voted, so there is nothing to list here.
     const asyncOpen = isAsyncOpen(session);
     const listed = asyncOpen ? undefined : current;
-    const votes = listed
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const rawVotes = listed
       ? await db
           .select({
             userId: planningVotes.userId,
             guestId: planningVotes.guestId,
-            name: sql<string>`coalesce(${users.name}, ${planningGuests.name}, 'Former member')`,
+            userName: users.name,
+            guestName: planningGuests.name,
             value: planningVotes.value,
           })
           .from(planningVotes)
           .leftJoin(users, eq(users.id, planningVotes.userId))
           .leftJoin(planningGuests, eq(planningGuests.id, planningVotes.guestId))
           .where(eq(planningVotes.storyId, listed.id))
-          .orderBy(sql`coalesce(${users.name}, ${planningGuests.name}, 'Former member')`)
       : [];
+    const votes = rawVotes
+      .map((vote) => ({
+        userId: vote.userId,
+        guestId: vote.guestId,
+        name:
+          vote.userName ??
+          (vote.guestName !== null ? planningGuestsCodec.decrypt(orgCrypto, { name: vote.guestName }).name : null) ??
+          'Former member',
+        value: vote.value,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     // A guest's id stands in for a user id in what people see; `guest` tells them apart.
     const here = presence.list(channelFor(organizationId, session.id));
     const guestIds = new Set(
@@ -579,34 +614,38 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
 
   // The sessions in use, or with `?archived=true` the archived ones.
   // `?team=` limits them to one team's, or with `mine` to those of the person's teams.
-  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/planning/sessions', (request) =>
-    db
-      .select({
-        id: planningSessions.id,
-        name: planningSessions.name,
-        createdAt: planningSessions.createdAt,
-        archivedAt: planningSessions.archivedAt,
-        teamId: planningSessions.teamId,
-        asyncEndsAt: planningSessions.asyncEndsAt,
-        asyncRevealedAt: planningSessions.asyncRevealedAt,
-      })
-      .from(planningSessions)
-      .where(
-        and(
-          eq(planningSessions.organizationId, request.org!.organizationId),
-          request.query.archived === 'true'
-            ? isNotNull(planningSessions.archivedAt)
-            : isNull(planningSessions.archivedAt),
-          teamFilter(
-            planningSessions.teamId,
-            request.org!.organizationId,
-            request.org!.user.id,
-            request.query.team,
+  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/planning/sessions', async (request) => {
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: planningSessions.id,
+          name: planningSessions.name,
+          createdAt: planningSessions.createdAt,
+          archivedAt: planningSessions.archivedAt,
+          teamId: planningSessions.teamId,
+          asyncEndsAt: planningSessions.asyncEndsAt,
+          asyncRevealedAt: planningSessions.asyncRevealedAt,
+        })
+        .from(planningSessions)
+        .where(
+          and(
+            eq(planningSessions.organizationId, request.org!.organizationId),
+            request.query.archived === 'true'
+              ? isNotNull(planningSessions.archivedAt)
+              : isNull(planningSessions.archivedAt),
+            teamFilter(
+              planningSessions.teamId,
+              request.org!.organizationId,
+              request.org!.user.id,
+              request.query.team,
+            ),
           ),
-        ),
-      )
-      .orderBy(desc(planningSessions.archivedAt), desc(planningSessions.createdAt)),
-  );
+        )
+        .orderBy(desc(planningSessions.archivedAt), desc(planningSessions.createdAt)),
+      getOrgCrypto(request.org!.organizationId),
+    ]);
+    return planningSessionsCodec.decryptAll(orgCrypto, rows);
+  });
 
   // The cards new sessions start with: the organisation's, or those of the team named by `?team=`.
   app.get<{ Querystring: { team?: string } }>('/api/planning/default-cards', async (request) => {
@@ -636,17 +675,20 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
     const asyncEndsAt = endTimeFrom(request.body);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [session] = await db
       .insert(planningSessions)
-      .values({
-        organizationId,
-        name: body.data.name,
-        asyncEndsAt,
-        cards: body.data.cards ?? (await meetingDefaults(organizationId, teamId)).cards,
-        teamId,
-        createdBy: user.id,
-        facilitatorId: user.id,
-      })
+      .values(
+        planningSessionsCodec.encrypt(orgCrypto, {
+          organizationId,
+          name: body.data.name,
+          asyncEndsAt,
+          cards: body.data.cards ?? (await meetingDefaults(organizationId, teamId)).cards,
+          teamId,
+          createdBy: user.id,
+          facilitatorId: user.id,
+        }),
+      )
       .returning({ id: planningSessions.id });
     await emit(organizationId, 'meeting.created', () =>
       meetingPayload(organizationId, 'planning', session!.id),
@@ -780,9 +822,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   const nothing = z.object({});
 
   action('POST', '/name', renameSessionSchema, async ({ session, body }) => {
+    const orgCrypto = await getOrgCrypto(session.organizationId);
     await db
       .update(planningSessions)
-      .set({ name: body.name })
+      .set(planningSessionsCodec.encrypt(orgCrypto, { name: body.name }))
       .where(eq(planningSessions.id, session.id));
   });
 
@@ -960,14 +1003,17 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
 
   action('POST', '/stories', addStorySchema, async ({ session, body }) => {
     await checkStoryQuota(session.organizationId, app.limits.storiesPerOrganisation);
+    const orgCrypto = await getOrgCrypto(session.organizationId);
     await withStoryLock(session.id, async (tx) => {
-      await tx.insert(planningStories).values({
-        organizationId: session.organizationId,
-        sessionId: session.id,
-        title: body.title,
-        description: body.description || null,
-        position: await nextPosition(tx, session.id),
-      });
+      await tx.insert(planningStories).values(
+        planningStoriesCodec.encrypt(orgCrypto, {
+          organizationId: session.organizationId,
+          sessionId: session.id,
+          title: body.title,
+          description: body.description || null,
+          position: await nextPosition(tx, session.id),
+        }),
+      );
     });
     // Start estimating straight away if nothing else is in progress.
     if (!session.currentStoryId) await moveToNextStory(session.id);
@@ -984,15 +1030,18 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       fail(400, 'Keep each story title to 200 characters or fewer.');
     }
     await checkStoryQuota(session.organizationId, app.limits.storiesPerOrganisation, titles.length);
+    const orgCrypto = await getOrgCrypto(session.organizationId);
     await withStoryLock(session.id, async (tx) => {
       const first = await nextPosition(tx, session.id);
       await tx.insert(planningStories).values(
-        titles.map((title, index) => ({
-          organizationId: session.organizationId,
-          sessionId: session.id,
-          title,
-          position: first + index,
-        })),
+        titles.map((title, index) =>
+          planningStoriesCodec.encrypt(orgCrypto, {
+            organizationId: session.organizationId,
+            sessionId: session.id,
+            title,
+            position: first + index,
+          }),
+        ),
       );
     });
     if (!session.currentStoryId) await moveToNextStory(session.id);
@@ -1013,19 +1062,22 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     // Keep the order they were asked for in, after the stories already there.
     issues.sort((a, b) => body.issueIds.indexOf(a.id) - body.issueIds.indexOf(b.id));
 
+    const orgCrypto = await getOrgCrypto(session.organizationId);
     await withStoryLock(session.id, async (tx) => {
       const first = await nextPosition(tx, session.id);
       await tx
         .insert(planningStories)
         .values(
-          issues.map((issue, index) => ({
-            ...fromIssue(issue),
-            position: first + index,
-            organizationId: session.organizationId,
-            sessionId: session.id,
-            source: body.provider,
-            externalId: issue.id,
-          })),
+          issues.map((issue, index) =>
+            planningStoriesCodec.encrypt(orgCrypto, {
+              ...fromIssue(issue),
+              position: first + index,
+              organizationId: session.organizationId,
+              sessionId: session.id,
+              source: body.provider,
+              externalId: issue.id,
+            }),
+          ),
         )
         // Issues that are already in the session are left as they are.
         .onConflictDoNothing();
@@ -1040,7 +1092,9 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       .select()
       .from(planningStories)
       .where(and(eq(planningStories.id, storyId), eq(planningStories.sessionId, session.id)));
-    return story ?? fail(404, 'Story not found.');
+    if (!story) fail(404, 'Story not found.');
+    const orgCrypto = await getOrgCrypto(session.organizationId);
+    return planningStoriesCodec.decrypt(orgCrypto, story);
   }
 
   // Fixes a story's title. An imported story keeps its link to the tracker, and
@@ -1051,9 +1105,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     renameStorySchema,
     async ({ session, storyId, body }) => {
       const story = await storyIn(session, storyId);
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       await db
         .update(planningStories)
-        .set({ title: body.title })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { title: body.title }))
         .where(eq(planningStories.id, story.id));
     },
     { facilitatorOnly: true },
@@ -1196,9 +1251,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     describeStorySchema,
     async ({ session, storyId, body }) => {
       const story = await storyIn(session, storyId);
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       await db
         .update(planningStories)
-        .set({ description: body.description || null })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { description: body.description || null }))
         .where(eq(planningStories.id, story.id));
     },
   );
@@ -1211,9 +1267,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     storyLabelsSchema,
     async ({ session, storyId, body }) => {
       const story = await storyIn(session, storyId);
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       await db
         .update(planningStories)
-        .set({ labels: cleanLabels(body.labels) })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { labels: cleanLabels(body.labels) }))
         .where(eq(planningStories.id, story.id));
     },
   );
@@ -1225,6 +1282,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
    */
   async function refresh(session: Session, stories: Story[]): Promise<RefreshResult> {
     const result: RefreshResult = { updated: 0, missing: [], failed: [] };
+    const orgCrypto = await getOrgCrypto(session.organizationId);
     for (const provider of TRACKERS) {
       const imported = stories.filter((story) => story.source === provider && story.externalId);
       if (imported.length === 0) continue;
@@ -1248,7 +1306,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
             // Edits not sent yet are kept, unless the tracker changed the same thing.
             await db
               .update(planningStories)
-              .set({ ...fromIssue(issue), ...refreshedColumns(story, issue) })
+              .set(planningStoriesCodec.encrypt(orgCrypto, { ...fromIssue(issue), ...refreshedColumns(story, issue) }))
               .where(eq(planningStories.id, story.id));
             result.updated++;
           }
@@ -1307,9 +1365,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         }
       }
       // Only if the estimate is still the one that was sent: it may have been changed meanwhile.
+      const orgCrypto = await getOrgCrypto(organizationId);
       await db
         .update(planningStories)
-        .set({ estimateSentAt: error ? null : new Date(), estimateError: error })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { estimateSentAt: error ? null : new Date(), estimateError: error }))
         .where(and(eq(planningStories.id, story.id), eq(planningStories.estimate, estimate)));
       if (error) result.failed++;
       else result.sent++;
@@ -1367,7 +1426,9 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         ),
       )
       .returning();
-    return claimed;
+    if (!claimed) return undefined;
+    const orgCrypto = await getOrgCrypto(claimed.organizationId);
+    return planningStoriesCodec.decrypt(orgCrypto, claimed);
   }
 
   /** What to keep when a send or create went wrong, with the reason. Unexpected failures are logged. */
@@ -1436,12 +1497,13 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       } catch (failure) {
         columns = { trackerError: failed(provider, failure, 'send the story') };
       }
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       const [after] = await db
         .update(planningStories)
-        .set({ ...columns, trackerClaimedAt: null })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { ...columns, trackerClaimedAt: null }))
         .where(eq(planningStories.id, story.id))
         .returning();
-      return syncOf(session, after ?? claimed, userId);
+      return syncOf(session, after ? planningStoriesCodec.decrypt(orgCrypto, after) : claimed, userId);
     },
     { facilitatorOnly: true },
   );
@@ -1461,20 +1523,23 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       const { tracker, destination } = await creationTarget(session.organizationId, session.teamId, body);
       const claimed = await claim(story, true);
       if (!claimed) return syncOf(session, await storyIn(session, story.id), userId);
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       let columns: Partial<typeof planningStories.$inferInsert> = {};
       try {
         const { created } = await createStoryIssue(tracker, destination, claimed);
         // Linked straight away, so that whatever happens next it is never created again.
         await db
           .update(planningStories)
-          .set({
-            source: provider,
-            externalId: created.id,
-            externalKey: created.key,
-            externalUrl: created.url.startsWith('https://') ? created.url : null,
-            trackerSentAt: new Date(),
-            trackerError: null,
-          })
+          .set(
+            planningStoriesCodec.encrypt(orgCrypto, {
+              source: provider,
+              externalId: created.id,
+              externalKey: created.key,
+              externalUrl: created.url.startsWith('https://') ? created.url : null,
+              trackerSentAt: new Date(),
+              trackerError: null,
+            }),
+          )
           .where(eq(planningStories.id, story.id));
         const issue = await readBack(tracker, created.id);
         if (issue) {
@@ -1485,10 +1550,10 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
       }
       const [after] = await db
         .update(planningStories)
-        .set({ ...columns, trackerClaimedAt: null })
+        .set(planningStoriesCodec.encrypt(orgCrypto, { ...columns, trackerClaimedAt: null }))
         .where(eq(planningStories.id, story.id))
         .returning();
-      return syncOf(session, after ?? claimed, userId);
+      return syncOf(session, after ? planningStoriesCodec.decrypt(orgCrypto, after) : claimed, userId);
     },
     { facilitatorOnly: true },
   );
@@ -1715,12 +1780,14 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
     async ({ session, body }) => {
       requireLive(session);
       requireCard(session.cards, body.value);
-      const [story] = await db
+      const [rawStory] = await db
         .update(planningStories)
         // A new estimate has not been sent yet, whatever happened to the last one.
         .set({ estimate: body.value, estimateSentAt: null, estimateError: null })
         .where(eq(planningStories.id, currentStoryId(session)))
         .returning();
+      const orgCrypto = await getOrgCrypto(session.organizationId);
+      const story = rawStory ? planningStoriesCodec.decrypt(orgCrypto, rawStory) : undefined;
       await moveToNextStory(session.id);
       if (story) {
         await emit(session.organizationId, 'estimate.agreed', () =>
@@ -1823,6 +1890,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
               ),
             )
         : [];
+      const orgCrypto = await getOrgCrypto(session.organizationId);
       const saved: Story[] = [];
       for (const story of stories) {
         const card = agreedCard(
@@ -1836,7 +1904,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
           .set({ estimate: card, estimateSentAt: null, estimateError: null })
           .where(and(eq(planningStories.id, story.id), isNull(planningStories.estimate)))
           .returning();
-        if (updated) saved.push(updated);
+        if (updated) saved.push(planningStoriesCodec.decrypt(orgCrypto, updated));
       }
       if (saved.length > 0) await moveToNextStory(session.id);
       for (const story of saved) {

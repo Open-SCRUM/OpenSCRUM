@@ -13,6 +13,8 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | Setting | Required | Default | Purpose |
 |---|---|---|---|
 | `AUTH_SECRET` | Yes | — | Random value of at least 32 characters that protects sign-in sessions. |
+| `ENCRYPTION_KEY` | No | `AUTH_SECRET` | Optional separate master key (at least 32 characters) for [per-organisation encryption at rest](#encryption-key). |
+| `ENCRYPTION_KEY_PREVIOUS` | No | — | Previous master key kept temporarily while [rotating `ENCRYPTION_KEY`](./upgrading-and-backups#rotating-encryption-key). |
 | `PUBLIC_URL` | No | `http://localhost:3000` | The address people open in their browser. |
 | `POSTGRES_PASSWORD` | No | `openscrum` | Password for the bundled database. Set before the first start. |
 | `APP_BIND` | No | `127.0.0.1` | The address [port 3000 is published on](#app-bind). The default lets in only the machine itself. |
@@ -44,7 +46,15 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 
 ### `AUTH_SECRET` {#auth-secret}
 
-Keep this value private and do not change it once people are using OpenSCRUM. Changing it signs everyone out, and makes the stored tokens for [Jira and Linear](/features/issue-trackers) unreadable, so each tracker has to be connected again. [Installation](./installation#_2-create-the-settings-file) shows how to generate one.
+Keep this value private and do not change it once people are using OpenSCRUM. Changing it signs everyone out, and if you have not set a separate [`ENCRYPTION_KEY`](#encryption-key), makes encrypted organisation data and stored tokens unreadable. [Installation](./installation#_2-create-the-settings-file) shows how to generate one.
+
+### `ENCRYPTION_KEY` and `ENCRYPTION_KEY_PREVIOUS` {#encryption-key}
+
+OpenSCRUM encrypts each organisation's content at rest (meeting names, stories, retrospective cards, stand-up answers, action items, team names, tracker tokens, webhooks, and chat channel URLs) using a random 256-bit data encryption key (DEK) per organisation, wrapped with a key derived from the master key and a random 32-byte per-organisation salt (`HKDF-SHA256` + `AES-256-GCM`).
+
+- By default (`ENCRYPTION_KEY` unset), OpenSCRUM uses `AUTH_SECRET` as the master key so self-hosted installs need no extra configuration.
+- Set `ENCRYPTION_KEY` (at least 32 random characters, e.g. `openssl rand -base64 32`) to separate encryption at rest from sign-in session signing.
+- Set `ENCRYPTION_KEY_PREVIOUS` to the previous master key during a [key rotation](./upgrading-and-backups#rotating-encryption-key) so existing data stays readable while you re-wrap organisation keys. Remove `ENCRYPTION_KEY_PREVIOUS` once rotation finishes.
 
 ### `PUBLIC_URL`
 
@@ -374,6 +384,7 @@ If you run the app container yourself rather than through the provided `docker-c
 |---|---|---|---|
 | `DATABASE_URL` | Yes | — | PostgreSQL connection string, e.g. `postgres://user:password@host:5432/openscrum`. |
 | `AUTH_SECRET` | Yes | — | As above. |
+| `ENCRYPTION_KEY`, `ENCRYPTION_KEY_PREVIOUS` | No | `AUTH_SECRET` | Optional master key and previous master key for [per-organisation encryption at rest](#encryption-key). |
 | `PUBLIC_URL` | Yes | — | As above. There is no default outside Docker Compose. |
 | `MULTI_TENANT` | No | `false` | As above. |
 | `TRUSTED_PROXIES` | No | This machine and private networks | As above. |

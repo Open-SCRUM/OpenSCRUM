@@ -51,6 +51,15 @@ import { checkMeetingQuota } from './quotas.ts';
 import { dayLabel, english, questionText, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import {
+  standupActionsCodec,
+  standupAnswersCodec,
+  standupBlockersCodec,
+  standupDaysCodec,
+  standupIssuesCodec,
+  standupsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -311,7 +320,9 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         and(eq(members.organizationId, standups.organizationId), eq(members.userId, userId)),
       )
       .where(and(eq(standups.id, id), eq(standups.organizationId, organizationId)));
-    return row;
+    if (!row) return undefined;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return { ...row, standup: standupsCodec.decrypt(orgCrypto, row.standup) };
   }
 
   /** Whether the person is a team admin of the stand-up's team. */
@@ -333,7 +344,9 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       .select()
       .from(standupDays)
       .where(and(eq(standupDays.standupId, standupId), eq(standupDays.day, day)));
-    return row;
+    if (!row) return undefined;
+    const orgCrypto = await getOrgCrypto(row.organizationId);
+    return standupDaysCodec.decrypt(orgCrypto, row);
   }
 
   /**
@@ -345,22 +358,25 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     const day = today();
     const existing = await existingDay(standup.id, day);
     if (existing) return existing;
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
     const [created] = await db
       .insert(standupDays)
-      .values({
-        organizationId: standup.organizationId,
-        standupId: standup.id,
-        day,
-        questions: standup.questions,
-        shuffleSeed: Math.floor(Math.random() * 2 ** 31),
-      })
+      .values(
+        standupDaysCodec.encrypt(orgCrypto, {
+          organizationId: standup.organizationId,
+          standupId: standup.id,
+          day,
+          questions: standup.questions,
+          shuffleSeed: Math.floor(Math.random() * 2 ** 31),
+        }),
+      )
       .onConflictDoNothing()
       .returning();
     if (!created) return (await existingDay(standup.id, day))!;
     await db
       .delete(meetingTimers)
       .where(and(eq(meetingTimers.kind, 'standup'), eq(meetingTimers.meetingId, standup.id)));
-    return created;
+    return standupDaysCodec.decrypt(orgCrypto, created);
   }
 
   /** The people a stand-up is for: its team, or everyone in the organisation. */
@@ -409,12 +425,16 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
 
     const questionCount = (day?.questions ?? standup.questions).length;
     if (day) {
-      const written = await db
-        .select({ id: standupAnswers.id, userId: standupAnswers.userId, answers: standupAnswers.answers, name: users.name })
-        .from(standupAnswers)
-        .leftJoin(users, eq(users.id, standupAnswers.userId))
-        .where(eq(standupAnswers.dayId, day.id))
-        .orderBy(asc(standupAnswers.updatedAt), asc(standupAnswers.id));
+      const orgCrypto = await getOrgCrypto(standup.organizationId);
+      const written = standupAnswersCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({ id: standupAnswers.id, userId: standupAnswers.userId, answers: standupAnswers.answers, name: users.name })
+          .from(standupAnswers)
+          .leftJoin(users, eq(users.id, standupAnswers.userId))
+          .where(eq(standupAnswers.dayId, day.id))
+          .orderBy(asc(standupAnswers.updatedAt), asc(standupAnswers.id)),
+      );
       for (const row of written) {
         const answers = Array.from({ length: questionCount }, (_, index) => row.answers[index] ?? '');
         if (row.userId) personFor(row.userId, row.name).answers = answers;
@@ -427,7 +447,7 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         .where(eq(standupIssues.dayId, day.id))
         .orderBy(asc(standupIssues.createdAt), asc(standupIssues.id));
       for (const { pick, name } of picks) {
-        if (pick.userId) personFor(pick.userId, name).issues.push(toPick(pick));
+        if (pick.userId) personFor(pick.userId, name).issues.push(toPick(standupIssuesCodec.decrypt(orgCrypto, pick)));
       }
     }
     const ordered = standupSpeakingOrder([...people.values()], standup.speakingOrder, day?.shuffleSeed ?? 0);
@@ -460,6 +480,7 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       here: person.userId !== null && here.has(person.userId),
     }));
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     const blockers: StandupBlocker[] = [];
     const actions: StandupAction[] = [];
     if (day) {
@@ -472,12 +493,13 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         .where(eq(standupBlockers.dayId, day.id))
         .orderBy(asc(standupBlockers.createdAt), asc(standupBlockers.id));
       for (const row of rows) {
+        const blocker = standupBlockersCodec.decrypt(orgCrypto, row.blocker);
         blockers.push({
-          id: row.blocker.id,
-          userId: row.blocker.userId,
+          id: blocker.id,
+          userId: blocker.userId,
           name: row.name ?? 'Former member',
-          text: row.blocker.text,
-          issue: row.pick ? toPick(row.pick) : null,
+          text: blocker.text,
+          issue: row.pick ? toPick(standupIssuesCodec.decrypt(orgCrypto, row.pick)) : null,
           actionId: row.actionId,
         });
       }
@@ -502,13 +524,14 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       )
       .orderBy(asc(standupActions.createdAt), asc(standupActions.id));
     for (const row of actionRows) {
+      const action = standupActionsCodec.decrypt(orgCrypto, row.action);
       actions.push({
-        id: row.action.id,
-        title: row.action.title,
-        owner: row.action.ownerId
-          ? { userId: row.action.ownerId, name: row.ownerName ?? 'Former member' }
+        id: action.id,
+        title: action.title,
+        owner: action.ownerId
+          ? { userId: action.ownerId, name: row.ownerName ?? 'Former member' }
           : null,
-        done: row.action.doneAt !== null,
+        done: action.doneAt !== null,
         day: row.day,
       });
     }
@@ -547,32 +570,36 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
 
   // The stand-ups in use, newest first, or with `?archived=true` the archived ones.
   // `?team=` limits them to one team's, or with `mine` to those of the person's teams.
-  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/standups', (request) =>
-    db
-      .select({
-        id: standups.id,
-        name: standups.name,
-        createdAt: standups.createdAt,
-        archivedAt: standups.archivedAt,
-        teamId: standups.teamId,
-      })
-      .from(standups)
-      .where(
-        and(
-          eq(standups.organizationId, request.org!.organizationId),
-          request.query.archived === 'true'
-            ? isNotNull(standups.archivedAt)
-            : isNull(standups.archivedAt),
-          teamFilter(
-            standups.teamId,
-            request.org!.organizationId,
-            request.org!.user.id,
-            request.query.team,
+  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/standups', async (request) => {
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: standups.id,
+          name: standups.name,
+          createdAt: standups.createdAt,
+          archivedAt: standups.archivedAt,
+          teamId: standups.teamId,
+        })
+        .from(standups)
+        .where(
+          and(
+            eq(standups.organizationId, request.org!.organizationId),
+            request.query.archived === 'true'
+              ? isNotNull(standups.archivedAt)
+              : isNull(standups.archivedAt),
+            teamFilter(
+              standups.teamId,
+              request.org!.organizationId,
+              request.org!.user.id,
+              request.query.team,
+            ),
           ),
-        ),
-      )
-      .orderBy(desc(standups.archivedAt), desc(standups.createdAt), desc(standups.id)),
-  );
+        )
+        .orderBy(desc(standups.archivedAt), desc(standups.createdAt), desc(standups.id)),
+      getOrgCrypto(request.org!.organizationId),
+    ]);
+    return standupsCodec.decryptAll(orgCrypto, rows);
+  });
 
   app.post('/api/standups', async (request) => {
     const body = createStandupSchema.safeParse(request.body);
@@ -580,16 +607,19 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [standup] = await db
       .insert(standups)
-      .values({
-        organizationId,
-        name: body.data.name,
-        questions: body.data.questions ?? [...DEFAULT_STANDUP_QUESTIONS],
-        teamId,
-        createdBy: user.id,
-        facilitatorId: user.id,
-      })
+      .values(
+        standupsCodec.encrypt(orgCrypto, {
+          organizationId,
+          name: body.data.name,
+          questions: body.data.questions ?? [...DEFAULT_STANDUP_QUESTIONS],
+          teamId,
+          createdBy: user.id,
+          facilitatorId: user.id,
+        }),
+      )
       .returning({ id: standups.id });
     return standup!;
   });
@@ -689,7 +719,11 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
   }
 
   action('POST', '/name', renameStandupSchema, async ({ standup, body }) => {
-    await db.update(standups).set({ name: body.name }).where(eq(standups.id, standup.id));
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    await db
+      .update(standups)
+      .set(standupsCodec.encrypt(orgCrypto, { name: body.name }))
+      .where(eq(standups.id, standup.id));
   });
 
   // Anyone who can rename a stand-up can move it to another team, or to the whole organisation.
@@ -762,7 +796,11 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     if (!(await canEditQuestions(standup, userId, role))) {
       fail(403, 'Only whoever started the stand-up, a team admin, an owner or an admin can change the questions.');
     }
-    await db.update(standups).set({ questions: body.questions }).where(eq(standups.id, standup.id));
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    await db
+      .update(standups)
+      .set(standupsCodec.encrypt(orgCrypto, { questions: body.questions }))
+      .where(eq(standups.id, standup.id));
     const day = await existingDay(standup.id, today());
     if (!day) return;
     const [answered] = await db
@@ -771,7 +809,10 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       .where(eq(standupAnswers.dayId, day.id))
       .limit(1);
     if (!answered) {
-      await db.update(standupDays).set({ questions: body.questions }).where(eq(standupDays.id, day.id));
+      await db
+        .update(standupDays)
+        .set(standupDaysCodec.encrypt(orgCrypto, { questions: body.questions }))
+        .where(eq(standupDays.id, day.id));
     }
   });
 
@@ -856,12 +897,14 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         .where(and(eq(standupAnswers.dayId, day.id), eq(standupAnswers.userId, userId)));
       return;
     }
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    const encryptedAnswers = standupAnswersCodec.encrypt(orgCrypto, { answers }).answers;
     await db
       .insert(standupAnswers)
-      .values({ organizationId: standup.organizationId, dayId: day.id, userId, answers })
+      .values({ organizationId: standup.organizationId, dayId: day.id, userId, answers: encryptedAnswers })
       .onConflictDoUpdate({
         target: [standupAnswers.dayId, standupAnswers.userId],
-        set: { answers, updatedAt: new Date() },
+        set: { answers: encryptedAnswers, updatedAt: new Date() },
       });
   });
 
@@ -896,18 +939,21 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     }
     const issue = issues.find((candidate) => candidate.id === body.issueId);
     if (!issue) fail(404, 'That is not one of your issues in progress.');
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
     await db
       .insert(standupIssues)
-      .values({
-        organizationId: standup.organizationId,
-        dayId: day.id,
-        userId,
-        provider: issue.provider,
-        issueId: issue.id,
-        key: issue.key,
-        title: issue.title,
-        url: issue.url,
-      })
+      .values(
+        standupIssuesCodec.encrypt(orgCrypto, {
+          organizationId: standup.organizationId,
+          dayId: day.id,
+          userId,
+          provider: issue.provider,
+          issueId: issue.id,
+          key: issue.key,
+          title: issue.title,
+          url: issue.url,
+        }),
+      )
       .onConflictDoNothing();
   });
 
@@ -928,13 +974,16 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         );
       if (!pick) fail(404, 'Tick the issue you mean first.');
     }
-    await db.insert(standupBlockers).values({
-      organizationId: standup.organizationId,
-      dayId: day.id,
-      userId,
-      text: body.text,
-      issueId: body.pickId ?? null,
-    });
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    await db.insert(standupBlockers).values(
+      standupBlockersCodec.encrypt(orgCrypto, {
+        organizationId: standup.organizationId,
+        dayId: day.id,
+        userId,
+        text: body.text,
+        issueId: body.pickId ?? null,
+      }),
+    );
   });
 
   /** A blocker of today's day, or a 404. Blockers of days that are over are read-only. */
@@ -947,7 +996,8 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
       .where(and(eq(standupBlockers.id, blockerId), eq(standupDays.standupId, standup.id)));
     if (!found) fail(404, 'Blocker not found.');
     if (found.day !== today()) fail(409, 'That day is over, so its blockers can no longer change.');
-    return found.blocker;
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    return standupBlockersCodec.decrypt(orgCrypto, found.blocker);
   }
 
   // Whoever raised a blocker can take it away, and so can the person who
@@ -979,14 +1029,17 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
         .where(eq(standupActions.blockerId, blocker.id));
       if (existing) fail(409, 'This blocker is already an action item.');
       if (body.ownerId) await requireMember(standup.organizationId, body.ownerId);
-      await db.insert(standupActions).values({
-        organizationId: standup.organizationId,
-        standupId: standup.id,
-        dayId: blocker.dayId,
-        blockerId: blocker.id,
-        title: blocker.text,
-        ownerId: body.ownerId ?? null,
-      });
+      const orgCrypto = await getOrgCrypto(standup.organizationId);
+      await db.insert(standupActions).values(
+        standupActionsCodec.encrypt(orgCrypto, {
+          organizationId: standup.organizationId,
+          standupId: standup.id,
+          dayId: blocker.dayId,
+          blockerId: blocker.id,
+          title: blocker.text,
+          ownerId: body.ownerId ?? null,
+        }),
+      );
     },
   );
 

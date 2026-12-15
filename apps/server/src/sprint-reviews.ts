@@ -83,6 +83,13 @@ import { fail } from './http.ts';
 import { english, type SummaryTemplates } from './i18n/index.ts';
 import { requestTemplates } from './i18n/locale.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import {
+  sprintReviewActionsCodec,
+  sprintReviewFeedbackCodec,
+  sprintReviewItemsCodec,
+  sprintReviewsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { attachment } from './pdf.ts';
 import { checkMeetingQuota } from './quotas.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
@@ -312,7 +319,9 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
         and(eq(members.organizationId, sprintReviews.organizationId), eq(members.userId, userId)),
       )
       .where(and(eq(sprintReviews.id, id), eq(sprintReviews.organizationId, organizationId)));
-    return row;
+    if (!row) return undefined;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return { ...row, review: sprintReviewsCodec.decrypt(orgCrypto, row.review) };
   }
 
   async function findReviewFor(viewer: Viewer, id: string) {
@@ -323,7 +332,9 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
         .select()
         .from(sprintReviews)
         .where(and(eq(sprintReviews.id, id), eq(sprintReviews.organizationId, viewer.organizationId)));
-      return review && { review, role: null };
+      if (!review) return undefined;
+      const orgCrypto = await getOrgCrypto(viewer.organizationId);
+      return { review: sprintReviewsCodec.decrypt(orgCrypto, review), role: null };
     }
     return findReview(viewer.organizationId, id, viewer.id);
   }
@@ -358,7 +369,9 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       .select()
       .from(sprintReviewItems)
       .where(and(eq(sprintReviewItems.id, itemId), eq(sprintReviewItems.sprintReviewId, review.id)));
-    return item ?? fail(404, 'Demo item not found.');
+    if (!item) fail(404, 'Demo item not found.');
+    const orgCrypto = await getOrgCrypto(review.organizationId);
+    return sprintReviewItemsCodec.decrypt(orgCrypto, item);
   }
 
   const changed = (review: Pick<SprintReview, 'id' | 'organizationId'>) =>
@@ -396,7 +409,8 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
 
   async function stateOf(review: SprintReview, viewer: Viewer, role: string | null): Promise<SprintReviewState> {
     const isGuest = viewer.guestOf !== null;
-    const itemRows = await db
+    const orgCrypto = await getOrgCrypto(review.organizationId);
+    const rawItemRows = await db
       .select({
         item: sprintReviewItems,
         presenterName: users.name,
@@ -405,12 +419,19 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       .leftJoin(users, eq(users.id, sprintReviewItems.presenterId))
       .where(eq(sprintReviewItems.sprintReviewId, review.id))
       .orderBy(asc(sprintReviewItems.position), asc(sprintReviewItems.createdAt), asc(sprintReviewItems.id));
+    const itemRows = rawItemRows.map(({ item, presenterName }) => ({
+      item: sprintReviewItemsCodec.decrypt(orgCrypto, item),
+      presenterName,
+    }));
 
-    const feedbackRows = await db
-      .select()
-      .from(sprintReviewFeedback)
-      .where(eq(sprintReviewFeedback.sprintReviewId, review.id))
-      .orderBy(asc(sprintReviewFeedback.createdAt), asc(sprintReviewFeedback.id));
+    const feedbackRows = sprintReviewFeedbackCodec.decryptAll(
+      orgCrypto,
+      await db
+        .select()
+        .from(sprintReviewFeedback)
+        .where(eq(sprintReviewFeedback.sprintReviewId, review.id))
+        .orderBy(asc(sprintReviewFeedback.createdAt), asc(sprintReviewFeedback.id)),
+    );
 
     const reactionRows = await db
       .select()
@@ -515,30 +536,42 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
   }
 
   async function buildSummary(review: SprintReview, templates: SummaryTemplates): Promise<SprintReviewSummaryData> {
-    const itemRows = await db
+    const orgCrypto = await getOrgCrypto(review.organizationId);
+    const rawItemRows = await db
       .select({ item: sprintReviewItems, presenterName: users.name })
       .from(sprintReviewItems)
       .leftJoin(users, eq(users.id, sprintReviewItems.presenterId))
       .where(eq(sprintReviewItems.sprintReviewId, review.id))
       .orderBy(asc(sprintReviewItems.position), asc(sprintReviewItems.createdAt), asc(sprintReviewItems.id));
+    const itemRows = rawItemRows.map(({ item, presenterName }) => ({
+      item: sprintReviewItemsCodec.decrypt(orgCrypto, item),
+      presenterName,
+    }));
 
-    const feedbackRows = await db
-      .select()
-      .from(sprintReviewFeedback)
-      .where(eq(sprintReviewFeedback.sprintReviewId, review.id))
-      .orderBy(asc(sprintReviewFeedback.createdAt), asc(sprintReviewFeedback.id));
+    const feedbackRows = sprintReviewFeedbackCodec.decryptAll(
+      orgCrypto,
+      await db
+        .select()
+        .from(sprintReviewFeedback)
+        .where(eq(sprintReviewFeedback.sprintReviewId, review.id))
+        .orderBy(asc(sprintReviewFeedback.createdAt), asc(sprintReviewFeedback.id)),
+    );
 
     const reactionRows = await db
       .select()
       .from(sprintReviewReactions)
       .where(eq(sprintReviewReactions.sprintReviewId, review.id));
 
-    const actionRows = await db
+    const rawActionRows = await db
       .select({ action: sprintReviewActions, ownerName: users.name })
       .from(sprintReviewActions)
       .leftJoin(users, eq(users.id, sprintReviewActions.ownerId))
       .where(eq(sprintReviewActions.sprintReviewId, review.id))
       .orderBy(asc(sprintReviewActions.createdAt), asc(sprintReviewActions.id));
+    const actionRows = rawActionRows.map(({ action, ownerName }) => ({
+      action: sprintReviewActionsCodec.decrypt(orgCrypto, action),
+      ownerName,
+    }));
 
     const items: SprintReviewSummaryItem[] = itemRows.map(({ item, presenterName }) => {
       const itemReactions = reactionRows.filter((row) => row.itemId === item.id);
@@ -638,25 +671,29 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     const { organizationId, user } = request.org!;
     const archived = request.query.archived === 'true';
     const team = teamFilter(sprintReviews.teamId, organizationId, user.id, request.query.team);
-    const rows = await db
-      .select({
-        id: sprintReviews.id,
-        name: sprintReviews.name,
-        teamId: sprintReviews.teamId,
-        sprintName: sprintReviews.sprintName,
-        goalOutcome: sprintReviews.goalOutcome,
-        createdAt: sprintReviews.createdAt,
-        archivedAt: sprintReviews.archivedAt,
-      })
-      .from(sprintReviews)
-      .where(
-        and(
-          eq(sprintReviews.organizationId, organizationId),
-          archived ? isNotNull(sprintReviews.archivedAt) : isNull(sprintReviews.archivedAt),
-          team,
-        ),
-      )
-      .orderBy(desc(sprintReviews.createdAt), desc(sprintReviews.id));
+    const [rawRows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: sprintReviews.id,
+          name: sprintReviews.name,
+          teamId: sprintReviews.teamId,
+          sprintName: sprintReviews.sprintName,
+          goalOutcome: sprintReviews.goalOutcome,
+          createdAt: sprintReviews.createdAt,
+          archivedAt: sprintReviews.archivedAt,
+        })
+        .from(sprintReviews)
+        .where(
+          and(
+            eq(sprintReviews.organizationId, organizationId),
+            archived ? isNotNull(sprintReviews.archivedAt) : isNull(sprintReviews.archivedAt),
+            team,
+          ),
+        )
+        .orderBy(desc(sprintReviews.createdAt), desc(sprintReviews.id)),
+      getOrgCrypto(organizationId),
+    ]);
+    const rows = sprintReviewsCodec.decryptAll(orgCrypto, rawRows);
     return rows.map(
       (row): SprintReviewSummary => ({
         id: row.id,
@@ -677,20 +714,23 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     const teamId = await chosenTeam(organizationId, request.body);
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const { name, sprintGoal = '', sprint } = body.data;
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [review] = await db
       .insert(sprintReviews)
-      .values({
-        organizationId,
-        name,
-        createdBy: user.id,
-        facilitatorId: user.id,
-        teamId,
-        sprintGoal,
-        provider: sprint?.provider ?? null,
-        sprintId: sprint?.sprintId ?? null,
-        boardId: sprint?.boardId ?? null,
-        sprintName: sprint?.sprintName ?? null,
-      })
+      .values(
+        sprintReviewsCodec.encrypt(orgCrypto, {
+          organizationId,
+          name,
+          createdBy: user.id,
+          facilitatorId: user.id,
+          teamId,
+          sprintGoal,
+          provider: sprint?.provider ?? null,
+          sprintId: sprint?.sprintId ?? null,
+          boardId: sprint?.boardId ?? null,
+          sprintName: sprint?.sprintName ?? null,
+        }),
+      )
       .returning({ id: sprintReviews.id });
     await emit(organizationId, 'meeting.created', () => meetingPayload(organizationId, 'sprint_review', review!.id));
     return { id: review!.id };
@@ -726,7 +766,11 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     if (!body.success) fail(400, 'Enter a name for the Sprint review.');
     const { review } = await requireActive(organizationId, request.params.id, user.id);
     requireHost(review, user.id);
-    await db.update(sprintReviews).set({ name: body.data.name }).where(eq(sprintReviews.id, review.id));
+    const orgCrypto = await getOrgCrypto(organizationId);
+    await db
+      .update(sprintReviews)
+      .set(sprintReviewsCodec.encrypt(orgCrypto, { name: body.data.name }))
+      .where(eq(sprintReviews.id, review.id));
     changed(review);
     return reply.code(204).send();
   });
@@ -755,14 +799,17 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     const { review } = await requireActive(organizationId, request.params.id, user.id);
     requireHost(review, user.id);
     const { sprint } = body.data;
+    const orgCrypto = await getOrgCrypto(organizationId);
     await db
       .update(sprintReviews)
-      .set({
-        provider: sprint?.provider ?? null,
-        sprintId: sprint?.sprintId ?? null,
-        boardId: sprint?.boardId ?? null,
-        sprintName: sprint?.sprintName ?? null,
-      })
+      .set(
+        sprintReviewsCodec.encrypt(orgCrypto, {
+          provider: sprint?.provider ?? null,
+          sprintId: sprint?.sprintId ?? null,
+          boardId: sprint?.boardId ?? null,
+          sprintName: sprint?.sprintName ?? null,
+        }),
+      )
       .where(eq(sprintReviews.id, review.id));
     changed(review);
     return reply.code(204).send();
@@ -877,16 +924,19 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       .orderBy(desc(sprintReviewItems.position));
     if (existing.length >= MAX_ITEMS) fail(409, `A Sprint review can hold at most ${MAX_ITEMS} demo items.`);
     const nextPosition = existing.length === 0 ? 0 : existing[0]!.position + 1;
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [item] = await db
       .insert(sprintReviewItems)
-      .values({
-        organizationId,
-        sprintReviewId: review.id,
-        position: nextPosition,
-        title: body.data.title,
-        description: body.data.description || null,
-        presenterId: body.data.presenterId ?? null,
-      })
+      .values(
+        sprintReviewItemsCodec.encrypt(orgCrypto, {
+          organizationId,
+          sprintReviewId: review.id,
+          position: nextPosition,
+          title: body.data.title,
+          description: body.data.description || null,
+          presenterId: body.data.presenterId ?? null,
+        }),
+      )
       .returning({ id: sprintReviewItems.id });
     if (!review.currentItemId) {
       await db.update(sprintReviews).set({ currentItemId: item!.id }).where(eq(sprintReviews.id, review.id));
@@ -920,24 +970,27 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     let pos = existing.length === 0 ? 0 : existing[0]!.position + 1;
     let firstInsertedId: string | null = null;
     let imported = 0;
+    const orgCrypto = await getOrgCrypto(organizationId);
     for (const issue of toInsert) {
       const [inserted] = await db
         .insert(sprintReviewItems)
-        .values({
-          organizationId,
-          sprintReviewId: review.id,
-          position: pos++,
-          title: issue.title,
-          description: issue.description,
-          source: provider,
-          externalId: issue.id,
-          externalKey: issue.key,
-          externalUrl: safeUrl(issue.url),
-          issueType: issue.issueType,
-          status: issue.status,
-          labels: issue.labels,
-          assignee: issue.assignee,
-        })
+        .values(
+          sprintReviewItemsCodec.encrypt(orgCrypto, {
+            organizationId,
+            sprintReviewId: review.id,
+            position: pos++,
+            title: issue.title,
+            description: issue.description,
+            source: provider,
+            externalId: issue.id,
+            externalKey: issue.key,
+            externalUrl: safeUrl(issue.url),
+            issueType: issue.issueType,
+            status: issue.status,
+            labels: issue.labels,
+            assignee: issue.assignee,
+          }),
+        )
         .onConflictDoNothing()
         .returning({ id: sprintReviewItems.id });
       if (inserted) {
@@ -1027,7 +1080,11 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       const { review } = await requireActive(organizationId, request.params.id, user.id);
       requireHost(review, user.id);
       const item = await requireItem(review, request.params.itemId);
-      await db.update(sprintReviewItems).set({ title: body.data.title }).where(eq(sprintReviewItems.id, item.id));
+      const orgCrypto = await getOrgCrypto(organizationId);
+      await db
+        .update(sprintReviewItems)
+        .set(sprintReviewItemsCodec.encrypt(orgCrypto, { title: body.data.title }))
+        .where(eq(sprintReviewItems.id, item.id));
       changed(review);
       return reply.code(204).send();
     },
@@ -1042,9 +1099,10 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       const { review } = await requireActive(organizationId, request.params.id, user.id);
       requireHost(review, user.id);
       const item = await requireItem(review, request.params.itemId);
+      const orgCrypto = await getOrgCrypto(organizationId);
       await db
         .update(sprintReviewItems)
-        .set({ description: body.data.description || null })
+        .set(sprintReviewItemsCodec.encrypt(orgCrypto, { description: body.data.description || null }))
         .where(eq(sprintReviewItems.id, item.id));
       changed(review);
       return reply.code(204).send();
@@ -1148,17 +1206,20 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       if (count >= MAX_FEEDBACK) fail(409, `A Sprint review can hold at most ${MAX_FEEDBACK} feedback notes.`);
 
       const isGuest = viewer.guestOf !== null;
+      const orgCrypto = await getOrgCrypto(review.organizationId);
       const [created] = await db
         .insert(sprintReviewFeedback)
-        .values({
-          organizationId: review.organizationId,
-          sprintReviewId: review.id,
-          itemId: item.id,
-          authorId: isGuest ? null : viewer.id,
-          guestAuthorId: isGuest ? viewer.id : null,
-          authorName: viewer.name,
-          text: body.data.text,
-        })
+        .values(
+          sprintReviewFeedbackCodec.encrypt(orgCrypto, {
+            organizationId: review.organizationId,
+            sprintReviewId: review.id,
+            itemId: item.id,
+            authorId: isGuest ? null : viewer.id,
+            guestAuthorId: isGuest ? viewer.id : null,
+            authorName: viewer.name,
+            text: body.data.text,
+          }),
+        )
         .returning({ id: sprintReviewFeedback.id });
       changed(review);
       return reply.code(201).send({ id: created!.id });
@@ -1256,15 +1317,19 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       const ownerId = body.data.ownerId ?? null;
       if (ownerId) await requireOwner(organizationId, review.teamId, ownerId);
 
-      const title = (body.data.title ?? entry.text).slice(0, 300);
+      const orgCrypto = await getOrgCrypto(organizationId);
+      const decryptedEntry = sprintReviewFeedbackCodec.decrypt(orgCrypto, entry);
+      const title = (body.data.title ?? decryptedEntry.text).slice(0, 300);
       const [action] = await db
         .insert(sprintReviewActions)
-        .values({
-          organizationId,
-          sprintReviewId: review.id,
-          title,
-          ownerId,
-        })
+        .values(
+          sprintReviewActionsCodec.encrypt(orgCrypto, {
+            organizationId,
+            sprintReviewId: review.id,
+            title,
+            ownerId,
+          }),
+        )
         .returning({ id: sprintReviewActions.id });
       await db
         .update(sprintReviewFeedback)
@@ -1298,8 +1363,14 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
           ),
         );
       if (!entry) fail(404, 'Feedback not found.');
-      if (entry.sentIssueKey && entry.sentProvider && entry.sentIssueUrl) {
-        return { provider: entry.sentProvider, key: entry.sentIssueKey, url: entry.sentIssueUrl };
+      const orgCrypto = await getOrgCrypto(organizationId);
+      const decryptedEntry = sprintReviewFeedbackCodec.decrypt(orgCrypto, entry);
+      if (decryptedEntry.sentIssueKey && decryptedEntry.sentProvider && decryptedEntry.sentIssueUrl) {
+        return {
+          provider: decryptedEntry.sentProvider,
+          key: decryptedEntry.sentIssueKey,
+          url: decryptedEntry.sentIssueUrl,
+        };
       }
 
       const { provider, projectId, issueTypeId, title } = body.data;
@@ -1307,7 +1378,7 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
       const { tracker } = await writableTracker(organizationId, provider, review.teamId);
 
       const claimedBefore = new Date(Date.now() - CLAIM_MINUTES * 60_000);
-      const [claimed] = await db
+      const [rawClaimed] = await db
         .update(sprintReviewFeedback)
         .set({ sendClaimedAt: new Date(), sendError: null })
         .where(
@@ -1319,18 +1390,20 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
           ),
         )
         .returning();
-      if (!claimed) fail(409, 'This feedback is already being sent to the tracker.');
+      if (!rawClaimed) fail(409, 'This feedback is already being sent to the tracker.');
+      const claimed = sprintReviewFeedbackCodec.decrypt(orgCrypto, rawClaimed);
 
       const release = (error: string) =>
         db
           .update(sprintReviewFeedback)
-          .set({ sendClaimedAt: null, sendError: error })
+          .set(sprintReviewFeedbackCodec.encrypt(orgCrypto, { sendClaimedAt: null, sendError: error }))
           .where(eq(sprintReviewFeedback.id, claimed.id));
 
-      const [item] = await db
+      const [rawItem] = await db
         .select({ title: sprintReviewItems.title, externalKey: sprintReviewItems.externalKey })
         .from(sprintReviewItems)
         .where(eq(sprintReviewItems.id, claimed.itemId));
+      const item = rawItem ? sprintReviewItemsCodec.decrypt(orgCrypto, rawItem) : undefined;
       const reviewUrl = new URL(`/sprint-reviews/${review.id}`, config.PUBLIC_URL).href;
       const storyRef = item ? (item.externalKey ? `${item.externalKey} ${item.title}` : item.title) : null;
       const description = [
@@ -1353,12 +1426,14 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
         });
         await db
           .update(sprintReviewFeedback)
-          .set({
-            sentProvider: provider,
-            sentIssueKey: issue.key,
-            sentIssueUrl: issue.url,
-            sendError: null,
-          })
+          .set(
+            sprintReviewFeedbackCodec.encrypt(orgCrypto, {
+              sentProvider: provider,
+              sentIssueKey: issue.key,
+              sentIssueUrl: issue.url,
+              sendError: null,
+            }),
+          )
           .where(eq(sprintReviewFeedback.id, claimed.id));
         changed(review);
         return { provider, key: issue.key, url: issue.url };
@@ -1383,13 +1458,16 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     if (!body.success) fail(400, 'Choose a valid sprint goal outcome.');
     const { review } = await requireActive(organizationId, request.params.id, user.id);
     requireHost(review, user.id);
+    const orgCrypto = await getOrgCrypto(organizationId);
     await db
       .update(sprintReviews)
-      .set({
-        ...(body.data.sprintGoal !== undefined && { sprintGoal: body.data.sprintGoal }),
-        goalOutcome: body.data.goalOutcome,
-        ...(body.data.goalNotes !== undefined && { goalNotes: body.data.goalNotes }),
-      })
+      .set(
+        sprintReviewsCodec.encrypt(orgCrypto, {
+          ...(body.data.sprintGoal !== undefined && { sprintGoal: body.data.sprintGoal }),
+          goalOutcome: body.data.goalOutcome,
+          ...(body.data.goalNotes !== undefined && { goalNotes: body.data.goalNotes }),
+        }),
+      )
       .where(eq(sprintReviews.id, review.id));
     changed(review);
     return reply.code(204).send();
@@ -1406,9 +1484,17 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     if (count >= MAX_ACTIONS) fail(409, `A Sprint review can hold at most ${MAX_ACTIONS} action items.`);
     const ownerId = body.data.ownerId ?? null;
     if (ownerId) await requireOwner(organizationId, review.teamId, ownerId);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [action] = await db
       .insert(sprintReviewActions)
-      .values({ organizationId, sprintReviewId: review.id, title: body.data.title, ownerId })
+      .values(
+        sprintReviewActionsCodec.encrypt(orgCrypto, {
+          organizationId,
+          sprintReviewId: review.id,
+          title: body.data.title,
+          ownerId,
+        }),
+      )
       .returning({ id: sprintReviewActions.id });
     changed(review);
     pubsub.publish(teamActionsChannel(organizationId, review.teamId), 'changed');

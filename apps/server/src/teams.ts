@@ -17,6 +17,8 @@ import type { FastifyPluginAsync } from "fastify";
 import { z } from "zod";
 import { db } from "./db/client.ts";
 import { fail } from "./http.ts";
+import { teamsCodec } from "./org-codecs.ts";
+import { getOrgCrypto } from "./org-crypto.ts";
 import {
   members,
   planningSessions,
@@ -243,11 +245,16 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
   // default things, they do not restrict access.
   app.get("/api/teams", async (request): Promise<TeamsInfo> => {
     const { user, organizationId, role } = request.org!;
-    const rows = await db
-      .select()
-      .from(teams)
-      .where(eq(teams.organizationId, organizationId))
-      .orderBy(asc(teams.name), asc(teams.id));
+    const [rawRows, orgCrypto] = await Promise.all([
+      db
+        .select()
+        .from(teams)
+        .where(eq(teams.organizationId, organizationId)),
+      getOrgCrypto(organizationId),
+    ]);
+    const rows = teamsCodec
+      .decryptAll(orgCrypto, rawRows)
+      .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
     // Someone who left the organisation is no longer shown in its teams.
     const people = await db
       .select({
@@ -336,9 +343,10 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
     if (!isAdmin(role)) fail(403, "Only an owner or admin can create teams.");
     const body = teamBody(request.body);
     await checkKeyFree(organizationId, body.key);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [team] = await db
       .insert(teams)
-      .values({ organizationId, name: body.name, key: body.key || null })
+      .values(teamsCodec.encrypt(orgCrypto, { organizationId, name: body.name, key: body.key || null }))
       .returning({ id: teams.id });
     return team;
   });
@@ -351,9 +359,10 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
       const { id } = await requireTeam(organizationId, request.params.id);
       const body = teamBody(request.body);
       await checkKeyFree(organizationId, body.key, id);
+      const orgCrypto = await getOrgCrypto(organizationId);
       await db
         .update(teams)
-        .set({ name: body.name, key: body.key || null })
+        .set(teamsCodec.encrypt(orgCrypto, { name: body.name, key: body.key || null }))
         .where(eq(teams.id, id));
       return reply.code(204).send();
     },

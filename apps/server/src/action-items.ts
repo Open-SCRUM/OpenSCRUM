@@ -44,6 +44,18 @@ import { createSendEmail, linkEmail, type SendEmail } from './email.ts';
 import { emailTemplates } from './emails/index.ts';
 import { fail } from './http.ts';
 import { jobs, type Job } from './jobs.ts';
+import {
+  healthCheckActionsCodec,
+  healthChecksCodec,
+  retrospectiveActionsCodec,
+  retrospectivesCodec,
+  sprintReviewActionsCodec,
+  sprintReviewsCodec,
+  standupActionsCodec,
+  standupsCodec,
+  teamsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto, getOrgCryptoMap } from './org-crypto.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { canAccessPrivateMeeting, chosenTeam, privateMeetingFilter } from './teams.ts';
 import { actionTracker } from './trackers/index.ts';
@@ -145,8 +157,9 @@ const noSend = {
 
 /** One kind of meeting's items that match, with what the list shows of each and the team they are in. */
 async function rowsOf(kind: ActionItemKind, filter: Filter) {
+  const orgCrypto = await getOrgCrypto(filter.organizationId);
   if (kind === 'retrospective') {
-    return db
+    const rows = await db
       .select({
         id: retrospectiveActions.id,
         title: retrospectiveActions.title,
@@ -184,9 +197,13 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
             : undefined,
         ),
       );
+    return rows.map((row) => ({
+      ...retrospectiveActionsCodec.decrypt(orgCrypto, row),
+      meetingName: retrospectivesCodec.decrypt(orgCrypto, { name: row.meetingName }).name,
+    }));
   }
   if (kind === 'health-check') {
-    return db
+    const rows = await db
       .select({
         id: healthCheckActions.id,
         title: healthCheckActions.title,
@@ -224,9 +241,13 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
             : undefined,
         ),
       );
+    return rows.map((row) => ({
+      ...healthCheckActionsCodec.decrypt(orgCrypto, row),
+      meetingName: healthChecksCodec.decrypt(orgCrypto, { name: row.meetingName }).name,
+    }));
   }
   if (kind === 'sprint-review') {
-    return db
+    const rows = await db
       .select({
         id: sprintReviewActions.id,
         title: sprintReviewActions.title,
@@ -259,8 +280,12 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
           droppedAt: sprintReviewActions.droppedAt,
         }),
       );
+    return rows.map((row) => ({
+      ...sprintReviewActionsCodec.decrypt(orgCrypto, row),
+      meetingName: sprintReviewsCodec.decrypt(orgCrypto, { name: row.meetingName }).name,
+    }));
   }
-  return db
+  const rows = await db
     .select({
       id: standupActions.id,
       title: standupActions.title,
@@ -291,6 +316,10 @@ async function rowsOf(kind: ActionItemKind, filter: Filter) {
         droppedAt: standupActionDetails.droppedAt,
       }),
     );
+  return rows.map((row) => ({
+    ...standupActionsCodec.decrypt(orgCrypto, row),
+    meetingName: standupsCodec.decrypt(orgCrypto, { name: row.meetingName }).name,
+  }));
 }
 
 type Row = Awaited<ReturnType<typeof rowsOf>>[number];
@@ -521,9 +550,27 @@ export async function chooseActionDestination(
 
 /** The table of a kind of meeting whose items can be sent, and its meetings. */
 const sendable = {
-  retrospective: { items: retrospectiveActions, meetings: retrospectives, meetingId: retrospectiveActions.retrospectiveId },
-  'health-check': { items: healthCheckActions, meetings: healthChecks, meetingId: healthCheckActions.healthCheckId },
-  'sprint-review': { items: sprintReviewActions, meetings: sprintReviews, meetingId: sprintReviewActions.sprintReviewId },
+  retrospective: {
+    items: retrospectiveActions,
+    meetings: retrospectives,
+    meetingId: retrospectiveActions.retrospectiveId,
+    itemCodec: retrospectiveActionsCodec,
+    meetingCodec: retrospectivesCodec,
+  },
+  'health-check': {
+    items: healthCheckActions,
+    meetings: healthChecks,
+    meetingId: healthCheckActions.healthCheckId,
+    itemCodec: healthCheckActionsCodec,
+    meetingCodec: healthChecksCodec,
+  },
+  'sprint-review': {
+    items: sprintReviewActions,
+    meetings: sprintReviews,
+    meetingId: sprintReviewActions.sprintReviewId,
+    itemCodec: sprintReviewActionsCodec,
+    meetingCodec: sprintReviewsCodec,
+  },
 };
 
 /**
@@ -539,7 +586,7 @@ export async function sendActionItem(
   provider: TrackerProvider,
   { tracker, destination }: Awaited<ReturnType<typeof sendTarget>>,
 ) {
-  const { items, meetings, meetingId } = sendable[kind];
+  const { items, meetings, meetingId, itemCodec, meetingCodec } = sendable[kind];
   const claimedBefore = new Date(Date.now() - CLAIM_MINUTES * 60_000);
   const [claimed] = await db
     .update(items)
@@ -555,31 +602,42 @@ export async function sendActionItem(
     .returning({ id: items.id, title: items.title, ownerId: items.ownerId, meetingId });
   if (!claimed) return;
 
+  const orgCrypto = await getOrgCrypto(organizationId);
+  const title = itemCodec.decrypt(orgCrypto, { title: claimed.title }).title;
   const release = (error: string) =>
-    db.update(items).set({ sendClaimedAt: null, sendError: error }).where(eq(items.id, claimed.id));
+    db
+      .update(items)
+      .set({ sendClaimedAt: null, ...itemCodec.encrypt(orgCrypto, { sendError: error }) })
+      .where(eq(items.id, claimed.id));
   try {
     const [owner] = claimed.ownerId
       ? await db.select({ email: users.email }).from(users).where(eq(users.id, claimed.ownerId))
       : [];
-    const [source] = await db.select({ name: meetings.name }).from(meetings).where(eq(meetings.id, claimed.meetingId));
+    const [rawSource] = await db.select({ name: meetings.name }).from(meetings).where(eq(meetings.id, claimed.meetingId));
+    const sourceName = rawSource ? meetingCodec.decrypt(orgCrypto, rawSource).name : undefined;
     const url = new URL(`${meetingPaths[kind]}/${claimed.meetingId}`, config.PUBLIC_URL).href;
     const issue = await tracker.createIssue({
       projectId: destination.projectId,
       issueTypeId: destination.issueTypeId,
-      title: claimed.title,
+      title,
       actionItem: true,
       // A retrospective has a description of the trackers' own; health checks
       // and sprint reviews are linked to in Markdown, which each tracker turns into its own format.
       ...(kind === 'retrospective'
-        ? { retrospective: { name: source?.name ?? 'Retrospective', url } }
+        ? { retrospective: { name: sourceName ?? 'Retrospective', url } }
         : kind === 'sprint-review'
-          ? { description: `From the sprint review [${(source?.name ?? 'Sprint review').replace(/[[\]]/g, '')}](${url}).` }
-          : { description: `From the health check [${(source?.name ?? 'Health check').replace(/[[\]]/g, '')}](${url}).` }),
+          ? { description: `From the sprint review [${(sourceName ?? 'Sprint review').replace(/[[\]]/g, '')}](${url}).` }
+          : { description: `From the health check [${(sourceName ?? 'Health check').replace(/[[\]]/g, '')}](${url}).` }),
       assigneeEmail: owner?.email ?? null,
     });
     await db
       .update(items)
-      .set({ sentProvider: provider, sentIssueKey: issue.key, sentIssueUrl: issue.url, sendError: null })
+      .set({
+        sentProvider: provider,
+        sentIssueKey: issue.key,
+        ...itemCodec.encrypt(orgCrypto, { sentIssueUrl: issue.url }),
+        sendError: null,
+      })
       .where(eq(items.id, claimed.id));
   } catch (error) {
     if (error instanceof TrackerError) {
@@ -646,73 +704,96 @@ async function dueOn(kind: ActionItemKind, day: string) {
       ),
     );
   const person = { ownerId: users.id, name: users.name, email: users.email, locale: users.locale };
-  if (kind === 'retrospective') {
-    return db
-      .select({
-        id: retrospectiveActions.id,
-        organizationId: retrospectiveActions.organizationId,
-        title: retrospectiveActions.title,
-        meeting: retrospectives.name,
-        teamId: retrospectives.teamId,
-        ...person,
-      })
-      .from(retrospectiveActions)
-      .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveActions.retrospectiveId))
-      .innerJoin(users, eq(users.id, retrospectiveActions.ownerId))
-      .where(owned(retrospectiveActions));
-  }
-  if (kind === 'health-check') {
-    return db
-      .select({
-        id: healthCheckActions.id,
-        organizationId: healthCheckActions.organizationId,
-        title: healthCheckActions.title,
-        meeting: healthChecks.name,
-        teamId: healthChecks.teamId,
-        ...person,
-      })
-      .from(healthCheckActions)
-      .innerJoin(healthChecks, eq(healthChecks.id, healthCheckActions.healthCheckId))
-      .innerJoin(users, eq(users.id, healthCheckActions.ownerId))
-      .where(owned(healthCheckActions));
-  }
-  if (kind === 'sprint-review') {
-    return db
-      .select({
-        id: sprintReviewActions.id,
-        organizationId: sprintReviewActions.organizationId,
-        title: sprintReviewActions.title,
-        meeting: sprintReviews.name,
-        teamId: sprintReviews.teamId,
-        ...person,
-      })
-      .from(sprintReviewActions)
-      .innerJoin(sprintReviews, eq(sprintReviews.id, sprintReviewActions.sprintReviewId))
-      .innerJoin(users, eq(users.id, sprintReviewActions.ownerId))
-      .where(owned(sprintReviewActions));
-  }
-  return db
-    .select({
-      id: standupActions.id,
-      organizationId: standupActions.organizationId,
-      title: standupActions.title,
-      meeting: standups.name,
-      teamId: standups.teamId,
-      ...person,
-    })
-    .from(standupActions)
-    .innerJoin(standups, eq(standups.id, standupActions.standupId))
-    .innerJoin(standupActionDetails, eq(standupActionDetails.actionId, standupActions.id))
-    .innerJoin(users, eq(users.id, standupActions.ownerId))
-    .where(
-      owned({
-        organizationId: standupActions.organizationId,
-        ownerId: standupActions.ownerId,
-        doneAt: standupActions.doneAt,
-        dueOn: standupActionDetails.dueOn,
-        remindedOn: standupActionDetails.remindedOn,
-      }),
-    );
+  const rows =
+    kind === 'retrospective'
+      ? await db
+          .select({
+            id: retrospectiveActions.id,
+            organizationId: retrospectiveActions.organizationId,
+            title: retrospectiveActions.title,
+            meeting: retrospectives.name,
+            teamId: retrospectives.teamId,
+            ...person,
+          })
+          .from(retrospectiveActions)
+          .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveActions.retrospectiveId))
+          .innerJoin(users, eq(users.id, retrospectiveActions.ownerId))
+          .where(owned(retrospectiveActions))
+      : kind === 'health-check'
+        ? await db
+            .select({
+              id: healthCheckActions.id,
+              organizationId: healthCheckActions.organizationId,
+              title: healthCheckActions.title,
+              meeting: healthChecks.name,
+              teamId: healthChecks.teamId,
+              ...person,
+            })
+            .from(healthCheckActions)
+            .innerJoin(healthChecks, eq(healthChecks.id, healthCheckActions.healthCheckId))
+            .innerJoin(users, eq(users.id, healthCheckActions.ownerId))
+            .where(owned(healthCheckActions))
+        : kind === 'sprint-review'
+          ? await db
+              .select({
+                id: sprintReviewActions.id,
+                organizationId: sprintReviewActions.organizationId,
+                title: sprintReviewActions.title,
+                meeting: sprintReviews.name,
+                teamId: sprintReviews.teamId,
+                ...person,
+              })
+              .from(sprintReviewActions)
+              .innerJoin(sprintReviews, eq(sprintReviews.id, sprintReviewActions.sprintReviewId))
+              .innerJoin(users, eq(users.id, sprintReviewActions.ownerId))
+              .where(owned(sprintReviewActions))
+          : await db
+              .select({
+                id: standupActions.id,
+                organizationId: standupActions.organizationId,
+                title: standupActions.title,
+                meeting: standups.name,
+                teamId: standups.teamId,
+                ...person,
+              })
+              .from(standupActions)
+              .innerJoin(standups, eq(standups.id, standupActions.standupId))
+              .innerJoin(standupActionDetails, eq(standupActionDetails.actionId, standupActions.id))
+              .innerJoin(users, eq(users.id, standupActions.ownerId))
+              .where(
+                owned({
+                  organizationId: standupActions.organizationId,
+                  ownerId: standupActions.ownerId,
+                  doneAt: standupActions.doneAt,
+                  dueOn: standupActionDetails.dueOn,
+                  remindedOn: standupActionDetails.remindedOn,
+                }),
+              );
+  const orgCryptoMap = await getOrgCryptoMap(rows.map((row) => row.organizationId));
+  const actionCodec =
+    kind === 'retrospective'
+      ? retrospectiveActionsCodec
+      : kind === 'health-check'
+        ? healthCheckActionsCodec
+        : kind === 'sprint-review'
+          ? sprintReviewActionsCodec
+          : standupActionsCodec;
+  const meetingCodec =
+    kind === 'retrospective'
+      ? retrospectivesCodec
+      : kind === 'health-check'
+        ? healthChecksCodec
+        : kind === 'sprint-review'
+          ? sprintReviewsCodec
+          : standupsCodec;
+  return rows.map((row) => {
+    const orgCrypto = orgCryptoMap.get(row.organizationId)!;
+    return {
+      ...row,
+      title: actionCodec.decrypt(orgCrypto, { title: row.title }).title,
+      meeting: meetingCodec.decrypt(orgCrypto, { name: row.meeting }).name,
+    };
+  });
 }
 
 /** Marks an item reminded of `day`, if nothing else has: the one update that can win, so two servers never both send it. */
@@ -766,7 +847,8 @@ export async function sendActionReminders(sendEmail: SendEmail | undefined, now 
     }
   }
   for (const { to, items } of emails.values()) {
-    const [team] = to.teamId ? await db.select({ name: teams.name }).from(teams).where(eq(teams.id, to.teamId)) : [];
+    const [rawTeam] = to.teamId ? await db.select({ name: teams.name }).from(teams).where(eq(teams.id, to.teamId)) : [];
+    const teamName = rawTeam ? teamsCodec.decrypt(await getOrgCrypto(to.organizationId), rawTeam).name : null;
     const url = new URL('/actions', config.PUBLIC_URL);
     if (to.teamId) url.searchParams.set('team', to.teamId);
     url.searchParams.set('owner', to.ownerId);
@@ -775,7 +857,7 @@ export async function sendActionReminders(sendEmail: SendEmail | undefined, now 
         linkEmail({
           to: to.email,
           url: url.href,
-          ...emailTemplates(to.locale).actionsDue({ person: to.name, team: team?.name ?? null, items }),
+          ...emailTemplates(to.locale).actionsDue({ person: to.name, team: teamName, items }),
         }),
       );
     } catch (error) {

@@ -76,6 +76,7 @@ const { createAuth } = await import('./auth.ts');
 const { config } = await import('./config.ts');
 const { db } = await import('./db/client.ts');
 const { runMigrations } = await import('./db/migrate.ts');
+const { clearOrgKeyCache } = await import('./org-crypto.ts');
 const { sql } = await import('drizzle-orm');
 
 // A test file that loaded the app before this module (a static import of it
@@ -139,6 +140,7 @@ export const selfHostedWithProviders = await buildApp(
 
 beforeEach(async () => {
   await db.execute(sql`truncate users, organisations, verifications cascade`);
+  clearOrgKeyCache();
   outbox.length = 0;
 });
 

@@ -29,6 +29,19 @@ import {
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { clientAddress } from './live-limits.ts';
+import {
+  healthCheckGuestsCodec,
+  healthChecksCodec,
+  planningGuestsCodec,
+  planningSessionsCodec,
+  refinementGuestsCodec,
+  refinementsCodec,
+  retrospectiveGuestsCodec,
+  retrospectivesCodec,
+  sprintReviewGuestsCodec,
+  sprintReviewsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { enforce } from './rate-limits.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 
@@ -84,7 +97,9 @@ export async function findGuest(by: { secret: string } | { id: string }): Promis
         eq(organisations.guestLinksAllowed, true),
       ),
     );
-  return guest;
+  if (!guest) return undefined;
+  const orgCrypto = await getOrgCrypto(guest.organizationId);
+  return planningGuestsCodec.decrypt(orgCrypto, guest);
 }
 
 /** The secret in the request's guest cookie, if it has one. */
@@ -133,7 +148,9 @@ async function findLinkedSession(link: string) {
       ),
     );
   if (found?.expiresAt && found.expiresAt <= new Date()) fail(410, LINK_EXPIRED);
-  return found;
+  if (!found) return undefined;
+  const orgCrypto = await getOrgCrypto(found.organizationId);
+  return planningSessionsCodec.decrypt(orgCrypto, found);
 }
 
 // ── Retrospectives, refinement meetings and health checks ──────────────────
@@ -150,10 +167,30 @@ const MEETING_KINDS = [
 
 /** Each kind's meetings and the guests who joined them. */
 const tablesOf = {
-  retrospective: { meetings: retrospectives, guests: retrospectiveGuests },
-  refinement: { meetings: refinements, guests: refinementGuests },
-  'health-check': { meetings: healthChecks, guests: healthCheckGuests },
-  'sprint-review': { meetings: sprintReviews, guests: sprintReviewGuests },
+  retrospective: {
+    meetings: retrospectives,
+    guests: retrospectiveGuests,
+    meetingCodec: retrospectivesCodec,
+    guestCodec: retrospectiveGuestsCodec,
+  },
+  refinement: {
+    meetings: refinements,
+    guests: refinementGuests,
+    meetingCodec: refinementsCodec,
+    guestCodec: refinementGuestsCodec,
+  },
+  'health-check': {
+    meetings: healthChecks,
+    guests: healthCheckGuests,
+    meetingCodec: healthChecksCodec,
+    guestCodec: healthCheckGuestsCodec,
+  },
+  'sprint-review': {
+    meetings: sprintReviews,
+    guests: sprintReviewGuests,
+    meetingCodec: sprintReviewsCodec,
+    guestCodec: sprintReviewGuestsCodec,
+  },
 } as const;
 
 /** The channel a meeting's changes are published on, which its page listens to. */
@@ -208,7 +245,9 @@ export async function findMeetingGuest(
         eq(organisations.guestLinksAllowed, true),
       ),
     );
-  return guest && { ...guest, kind };
+  if (!guest) return undefined;
+  const orgCrypto = await getOrgCrypto(guest.organizationId);
+  return { ...tablesOf[kind].guestCodec.decrypt(orgCrypto, guest), kind };
 }
 
 /** The guest of a `kind` meeting making this request, from their cookie. */
@@ -456,7 +495,9 @@ async function findLinkedMeeting(kind: MeetingKind, link: string) {
       ),
     );
   if (found?.expiresAt && found.expiresAt <= new Date()) fail(410, LINK_EXPIRED);
-  return found;
+  if (!found) return undefined;
+  const orgCrypto = await getOrgCrypto(found.organizationId);
+  return tablesOf[kind].meetingCodec.decrypt(orgCrypto, found);
 }
 
 // ── Opening a link ──────────────────────────────────────────────────────────
@@ -509,9 +550,12 @@ export const guestRoutes: FastifyPluginAsync = async (app) => {
 
     // A browser that has already joined this meeting keeps its place, under
     // the name it gives now, rather than taking another.
+    const orgCrypto = await getOrgCrypto(found.organizationId);
+    const guestCodec = kind === 'planning' ? planningGuestsCodec : tablesOf[kind].guestCodec;
+    const encryptedName = guestCodec.encrypt(orgCrypto, { name: body.data.name }).name;
     const already = await alreadyJoined(request, kind, found.id);
     if (already) {
-      await db.update(guests).set({ name: body.data.name }).where(eq(guests.id, already));
+      await db.update(guests).set({ name: encryptedName }).where(eq(guests.id, already));
       return { sessionId: found.id, kind };
     }
 
@@ -533,7 +577,7 @@ export const guestRoutes: FastifyPluginAsync = async (app) => {
     const expiresAt = new Date(Math.min(now + GUEST_HOURS * 60 * 60 * 1000, found.expiresAt?.getTime() ?? Infinity));
     const guest = {
       organizationId: found.organizationId,
-      name: body.data.name,
+      name: encryptedName,
       tokenHash: hash(secret),
       expiresAt,
     };

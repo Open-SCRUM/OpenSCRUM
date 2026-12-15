@@ -43,6 +43,7 @@ import {
 import { setupGate, type SetupGate } from './setup.ts';
 import { CLIENT_ADDRESS_HEADER } from './trusted-proxies.ts';
 import { domainOf, findClaim, type DomainClaim } from './sign-in/claims.ts';
+import { ensureOrgKey, invalidateOrgKey } from './org-crypto.ts';
 import {
   buildOidcGenericOAuthConfig,
   isOidcDomainAllowed,
@@ -502,7 +503,11 @@ export function createAuth({
           // A self-hosted install has the one organisation, made in the setup
           // wizard. The hosted service's are made by people who signed up.
           afterCreateOrganization: async ({ organization, user }) => {
+            await ensureOrgKey(organization.id);
             await announceOrganisation(organization, multiTenant ? 'sign_up' : 'setup', user.id);
+          },
+          afterDeleteOrganization: async ({ organization }) => {
+            invalidateOrgKey(organization.id);
           },
           // Leaving or being removed takes the person out of the organisation's teams too.
           afterRemoveMember: async ({ member }) => {

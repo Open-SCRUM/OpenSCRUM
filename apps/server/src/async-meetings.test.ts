@@ -66,10 +66,23 @@ async function listenForReveals(call: Visitor) {
   });
   assert.equal(made.statusCode, 200, made.body);
   const webhookId = made.json().id as string;
-  return async (event: string) =>
-    (await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, webhookId))).filter(
-      (delivery) => delivery.event === event,
+  const { getOrgCrypto } = await import('./org-crypto.ts');
+  return async (event: string) => {
+    const rows = (
+      await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, webhookId))
+    ).filter((delivery) => delivery.event === event);
+    return Promise.all(
+      rows.map(async (delivery) => ({
+        ...delivery,
+        payload: delivery.organizationId
+          ? (await getOrgCrypto(delivery.organizationId)).decryptJson<unknown>(
+              'webhook_deliveries.payload',
+              delivery.payload,
+            )
+          : delivery.payload,
+      })),
     );
+  };
 }
 
 describe('starting an async planning poker session', () => {

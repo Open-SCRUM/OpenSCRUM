@@ -12,6 +12,8 @@ import { z } from 'zod';
 import { db } from './db/client.ts';
 import { referenceStories } from './db/schema.ts';
 import { fail } from './http.ts';
+import { referenceStoriesCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { chosenTeam, isTeamAdmin } from './teams.ts';
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success;
@@ -61,20 +63,23 @@ export async function listReferenceStories(
   teamId: string | null,
   { fallback = false } = {},
 ): Promise<{ stories: ReferenceStory[]; inherited: boolean }> {
-  const own = await db
-    .select()
-    .from(referenceStories)
-    .where(scopeWhere(organizationId, teamId))
-    .orderBy(asc(referenceStories.createdAt), asc(referenceStories.id));
+  const [own, orgCrypto] = await Promise.all([
+    db
+      .select()
+      .from(referenceStories)
+      .where(scopeWhere(organizationId, teamId))
+      .orderBy(asc(referenceStories.createdAt), asc(referenceStories.id)),
+    getOrgCrypto(organizationId),
+  ]);
   if (own.length > 0 || !fallback || !teamId) {
-    return { stories: own.map(toView), inherited: false };
+    return { stories: referenceStoriesCodec.decryptAll(orgCrypto, own).map(toView), inherited: false };
   }
   const org = await db
     .select()
     .from(referenceStories)
     .where(scopeWhere(organizationId, null))
     .orderBy(asc(referenceStories.createdAt), asc(referenceStories.id));
-  return { stories: org.map(toView), inherited: org.length > 0 };
+  return { stories: referenceStoriesCodec.decryptAll(orgCrypto, org).map(toView), inherited: org.length > 0 };
 }
 
 /**
@@ -101,20 +106,23 @@ export async function insertReferenceStory(values: {
   if (sameCard >= MAX_REFERENCES_PER_CARD) {
     fail(409, `You can pin at most ${MAX_REFERENCES_PER_CARD} reference stories for card ${values.cardValue}.`);
   }
+  const orgCrypto = await getOrgCrypto(values.organizationId);
   const [created] = await db
     .insert(referenceStories)
-    .values({
-      organizationId: values.organizationId,
-      teamId: values.teamId,
-      cardValue: values.cardValue,
-      title: values.title,
-      notes: values.notes,
-      issueKey: values.issueKey || null,
-      issueUrl: values.issueUrl || null,
-      createdBy: values.createdBy,
-    })
+    .values(
+      referenceStoriesCodec.encrypt(orgCrypto, {
+        organizationId: values.organizationId,
+        teamId: values.teamId,
+        cardValue: values.cardValue,
+        title: values.title,
+        notes: values.notes,
+        issueKey: values.issueKey || null,
+        issueUrl: values.issueUrl || null,
+        createdBy: values.createdBy,
+      }),
+    )
     .returning();
-  return toView(created!);
+  return toView(referenceStoriesCodec.decrypt(orgCrypto, created!));
 }
 
 /** Reference (anchor) stories for planning poker calibration. */
@@ -195,18 +203,21 @@ export const referenceStoryRoutes: FastifyPluginAsync = async (app) => {
         fail(409, `You can pin at most ${MAX_REFERENCES_PER_CARD} reference stories for card ${nextCard}.`);
       }
     }
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [updated] = await db
       .update(referenceStories)
-      .set({
-        ...(parsed.data.cardValue !== undefined && { cardValue: parsed.data.cardValue }),
-        ...(parsed.data.title !== undefined && { title: parsed.data.title }),
-        ...(parsed.data.notes !== undefined && { notes: parsed.data.notes }),
-        ...(parsed.data.issueKey !== undefined && { issueKey: parsed.data.issueKey || null }),
-        ...(parsed.data.issueUrl !== undefined && { issueUrl: parsed.data.issueUrl || null }),
-      })
+      .set(
+        referenceStoriesCodec.encrypt(orgCrypto, {
+          ...(parsed.data.cardValue !== undefined && { cardValue: parsed.data.cardValue }),
+          ...(parsed.data.title !== undefined && { title: parsed.data.title }),
+          ...(parsed.data.notes !== undefined && { notes: parsed.data.notes }),
+          ...(parsed.data.issueKey !== undefined && { issueKey: parsed.data.issueKey || null }),
+          ...(parsed.data.issueUrl !== undefined && { issueUrl: parsed.data.issueUrl || null }),
+        }),
+      )
       .where(eq(referenceStories.id, existing.id))
       .returning();
-    return toView(updated!);
+    return toView(referenceStoriesCodec.decrypt(orgCrypto, updated!));
   });
 
   app.delete<{ Params: { id: string } }>('/api/reference-stories/:id', async (request, reply) => {

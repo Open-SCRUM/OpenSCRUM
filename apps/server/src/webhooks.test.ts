@@ -107,12 +107,22 @@ async function create(
   return response.json() as Created;
 }
 
-const queued = (webhookId: string) =>
-  db
+const queued = async (webhookId: string) => {
+  const { getOrgCrypto } = await import('./org-crypto.ts');
+  const rows = await db
     .select()
     .from(webhookDeliveries)
     .where(eq(webhookDeliveries.webhookId, webhookId))
     .orderBy(asc(webhookDeliveries.createdAt), asc(webhookDeliveries.id));
+  return Promise.all(
+    rows.map(async (row) => ({
+      ...row,
+      payload: row.organizationId
+        ? (await getOrgCrypto(row.organizationId)).decryptJson<unknown>('webhook_deliveries.payload', row.payload)
+        : row.payload,
+    })),
+  );
+};
 
 /** Makes everything waiting to be sent due now. */
 const makeDue = () =>

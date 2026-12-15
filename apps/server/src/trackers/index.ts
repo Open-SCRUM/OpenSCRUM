@@ -31,7 +31,7 @@ import {
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
-import { decrypt, encrypt } from '../crypto.ts';
+import { getOrgCrypto, type OrgCrypto } from '../org-crypto.ts';
 import { db } from '../db/client.ts';
 import { planningSessions, refinements, trackerConnections, verifications } from '../db/schema.ts';
 import { fail } from '../http.ts';
@@ -101,7 +101,11 @@ const renewable = (connection: Connection) =>
  * that happens, so requests made together renew it once: Atlassian gives out a
  * new refresh token each time, and the old one stops working.
  */
-async function currentToken(connection: Connection, token: string): Promise<string> {
+async function currentToken(
+  connection: Connection,
+  token: string,
+  orgCrypto: OrgCrypto,
+): Promise<string> {
   if (!renewable(connection) || !expiresSoon(connection)) return token;
 
   const { provider } = connection;
@@ -113,13 +117,18 @@ async function currentToken(connection: Connection, token: string): Promise<stri
       .for('update');
     // It was disconnected while we waited.
     if (!locked || !renewable(locked)) return token;
-    if (!expiresSoon(locked)) return decrypt(locked.encryptedToken);
+    if (!expiresSoon(locked)) {
+      return orgCrypto.decryptSecret('tracker_connections.encrypted_token', locked.encryptedToken);
+    }
 
     let renewed: OAuthTokens;
     try {
       renewed = locked.installationId
         ? await installationToken(locked.installationId)
-        : await refreshTokens(provider, decrypt(locked.encryptedRefreshToken!));
+        : await refreshTokens(
+            provider,
+            orgCrypto.decryptSecret('tracker_connections.encrypted_refresh_token', locked.encryptedRefreshToken!),
+          );
     } catch (error) {
       if (!(error instanceof TrackerError)) throw error;
       if (error.kind === 'rejected') fail(409, reconnectMessage(provider));
@@ -127,24 +136,28 @@ async function currentToken(connection: Connection, token: string): Promise<stri
     }
     await tx
       .update(trackerConnections)
-      .set(storedTokens(renewed))
+      .set(storedTokens(renewed, orgCrypto))
       .where(eq(trackerConnections.id, locked.id));
     return renewed.accessToken;
   });
 }
 
 /** Reads back tokens put aside while a site is chosen. */
-function readTokens(stored: string): OAuthTokens {
-  const tokens = JSON.parse(decrypt(stored)) as Omit<OAuthTokens, 'expiresAt'> & {
+function readTokens(stored: string, orgCrypto: OrgCrypto): OAuthTokens {
+  const tokens = JSON.parse(
+    orgCrypto.decryptSecret('tracker_oauth.pending_tokens', stored),
+  ) as Omit<OAuthTokens, 'expiresAt'> & {
     expiresAt: string | null;
   };
   return { ...tokens, expiresAt: tokens.expiresAt ? new Date(tokens.expiresAt) : null };
 }
 
-/** How OAuth tokens are kept: encrypted, with when the access token runs out. */
-const storedTokens = (tokens: OAuthTokens) => ({
-  encryptedToken: encrypt(tokens.accessToken),
-  encryptedRefreshToken: tokens.refreshToken ? encrypt(tokens.refreshToken) : null,
+/** How OAuth tokens are kept: encrypted with the organisation's DEK, with when the access token runs out. */
+const storedTokens = (tokens: OAuthTokens, orgCrypto: OrgCrypto) => ({
+  encryptedToken: orgCrypto.encryptSecret('tracker_connections.encrypted_token', tokens.accessToken),
+  encryptedRefreshToken: tokens.refreshToken
+    ? orgCrypto.encryptSecret('tracker_connections.encrypted_refresh_token', tokens.refreshToken)
+    : null,
   expiresAt: tokens.expiresAt,
 });
 
@@ -164,16 +177,17 @@ export async function connectedTracker(
     );
   if (!connection) return undefined;
 
+  const orgCrypto = await getOrgCrypto(organizationId);
   let token: string;
   try {
-    token = decrypt(connection.encryptedToken);
+    token = orgCrypto.decryptSecret('tracker_connections.encrypted_token', connection.encryptedToken);
   } catch {
-    // AUTH_SECRET has changed since the token was stored, so it cannot be read.
+    // Master key has changed since the token was stored, so it cannot be read.
     await noteTrackerRejection(connection.id);
     fail(409, reconnectMessage(provider));
   }
   try {
-    token = await currentToken(connection, token);
+    token = await currentToken(connection, token, orgCrypto);
   } catch (error) {
     // Only a refused refresh token answers 409 here.
     if ((error as { statusCode?: number }).statusCode === 409) await noteTrackerRejection(connection.id);
@@ -643,6 +657,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       fail(error.kind === 'unavailable' ? 502 : 400, error.message);
     }
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     await saveConnection({
       organizationId,
       provider,
@@ -651,7 +666,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       email: details.email,
       deployment: details.deployment,
       method: 'token',
-      encryptedToken: encrypt(details.token),
+      encryptedToken: orgCrypto.encryptSecret('tracker_connections.encrypted_token', details.token),
       encryptedRefreshToken: null,
       expiresAt: null,
       cloudId: null,
@@ -728,12 +743,15 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
   async function revokeStored(connection: Connection) {
     if (connection.method !== 'oauth') return;
     try {
+      const orgCrypto = await getOrgCrypto(connection.organizationId);
       await revokeGrant(connection.provider, {
-        accessToken: decrypt(connection.encryptedToken),
-        refreshToken: connection.encryptedRefreshToken ? decrypt(connection.encryptedRefreshToken) : null,
+        accessToken: orgCrypto.decryptSecret('tracker_connections.encrypted_token', connection.encryptedToken),
+        refreshToken: connection.encryptedRefreshToken
+          ? orgCrypto.decryptSecret('tracker_connections.encrypted_refresh_token', connection.encryptedRefreshToken)
+          : null,
       });
     } catch {
-      // It cannot be read any more (AUTH_SECRET changed), so it cannot be revoked.
+      // It cannot be read any more (master key changed), so it cannot be revoked.
     }
   }
 
@@ -882,12 +900,13 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         const tokens = await azureExchangeCode(request.query.code, pending.codeVerifier ?? '', trackerRedirectUri('azure'));
         const sites = await azureOrganizations(tokens.accessToken);
         if (sites.length === 0) return back('no_site');
+        const orgCrypto = await getOrgCrypto(organizationId);
         // Always a choice, even of one organisation: of all of it, or which project.
         const waiting: PendingSite = {
           organizationId,
           userId: user.id,
           provider: 'azure',
-          tokens: encrypt(JSON.stringify(tokens)),
+          tokens: orgCrypto.encryptSecret('tracker_oauth.pending_tokens', JSON.stringify(tokens)),
           sites,
         };
         return back('choose_site', { pending: await remember('tracker-oauth-site', waiting) });
@@ -923,11 +942,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         return back('connected');
       }
       // Several sites: the admin says which one.
+      const orgCrypto = await getOrgCrypto(organizationId);
       const waiting: PendingSite = {
         organizationId,
         userId: user.id,
         write: pending.write === true,
-        tokens: encrypt(JSON.stringify(tokens)),
+        tokens: orgCrypto.encryptSecret('tracker_oauth.pending_tokens', JSON.stringify(tokens)),
         sites,
       };
       return back('choose_site', { pending: await remember('tracker-oauth-site', waiting) });
@@ -970,7 +990,8 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
   async function waitingOrganization(request: FastifyRequest, pending: string | undefined, organization: string | undefined) {
     const waiting = await waitingSites(request, 'azure', pending);
     const site = waiting.sites.find((entry) => entry.id === organization) ?? fail(400, 'Choose an Azure DevOps organisation.');
-    return { waiting, site, tokens: readTokens(waiting.tokens!) };
+    const orgCrypto = await getOrgCrypto(waiting.organizationId);
+    return { waiting, site, tokens: readTokens(waiting.tokens!, orgCrypto) };
   }
 
   // Azure DevOps only: what the admin may connect in the organisation chosen
@@ -1032,11 +1053,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
           connectGitHub({ organizationId: waiting.organizationId, userId: waiting.userId, installation: site }),
         );
       }
+      const orgCrypto = await getOrgCrypto(waiting.organizationId);
       return connectWithOAuth({
         organizationId: waiting.organizationId,
         userId: waiting.userId,
         provider: 'jira',
-        tokens: readTokens(waiting.tokens!),
+        tokens: readTokens(waiting.tokens!, orgCrypto),
         site,
         write: waiting.write === true,
       });
@@ -1053,6 +1075,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     const { organizationId, userId, installation } = details;
     const tokens = await installationToken(installation.id);
     await githubTracker({ token: tokens.accessToken, installation: true }).verify();
+    const orgCrypto = await getOrgCrypto(organizationId);
     await saveConnection({
       organizationId,
       provider: 'github',
@@ -1065,7 +1088,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       installationId: installation.id,
       oauthWrite: true,
       createdBy: userId,
-      ...storedTokens(tokens),
+      ...storedTokens(tokens, orgCrypto),
     });
     return { provider: 'github' as const, label: installation.name };
   }
@@ -1090,6 +1113,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       oauth: true,
       project: projectScope,
     }).verify();
+    const orgCrypto = await getOrgCrypto(organizationId);
     await saveConnection({
       organizationId,
       provider: 'azure',
@@ -1103,7 +1127,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       projectScope,
       oauthWrite: true,
       createdBy: userId,
-      ...storedTokens(tokens),
+      ...storedTokens(tokens, orgCrypto),
     });
     return { provider: 'azure', label };
   }
@@ -1125,6 +1149,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         ? linearTracker({ token: tokens.accessToken, oauth: true })
         : jiraTracker({ siteUrl: site!.url, cloudId: site!.id, accessToken: tokens.accessToken });
     const label = await tracker.verify();
+    const orgCrypto = await getOrgCrypto(organizationId);
     await saveConnection({
       organizationId,
       provider,
@@ -1138,7 +1163,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       // Connecting again without write access takes back the access estimates were sent with.
       ...(write ? {} : { estimateWriteBack: 'off' as const }),
       createdBy: userId,
-      ...storedTokens(tokens),
+      ...storedTokens(tokens, orgCrypto),
     });
     return { provider, label };
   }

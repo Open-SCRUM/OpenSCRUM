@@ -176,9 +176,35 @@ The copy is a mirror of the dumps in the `backups` folder: what the script delet
 
 ### Your `.env` file
 
-The database backup does not include your `.env` file. Keep a copy of it, and keep it as safe as the backup itself. `AUTH_SECRET` protects more than sign-in sessions: the tokens OpenSCRUM stores for Jira and Linear are encrypted with a key derived from it. Without the same `AUTH_SECRET`, everyone is signed out after a restore, and every tracker connection has to be made again, because the stored tokens can no longer be read.
+The database backup does not include your `.env` file. Keep a copy of it, and keep it as safe as the backup itself. `AUTH_SECRET` signs sign-in sessions, and `ENCRYPTION_KEY` (or `AUTH_SECRET` when `ENCRYPTION_KEY` is not set) wraps every organisation's encryption key and encrypts instance secrets. Without the same `ENCRYPTION_KEY` / `AUTH_SECRET`, encrypted organisation data, tracker connections, webhooks, and saved instance settings cannot be decrypted after a restore.
 
-Anyone who has both the database backup and your `.env` can read those tracker tokens, so store the two with care.
+Anyone who has both the database backup and your `.env` can decrypt the data inside the dump, so store the two separately and with care.
+
+### Encrypting existing data and rotating keys {#rotating-encryption-key}
+
+Every new write is automatically encrypted with its organisation's per-organisation key (derived using that organisation's random salt). Legacy plaintext rows created before upgrading continue to be read seamlessly.
+
+To encrypt all existing plaintext rows in the database (safe and idempotent to run while the app is serving):
+
+```bash
+docker compose exec app node apps/server/src/encrypt-data-cli.ts --backfill
+```
+
+Without Docker, run `pnpm --filter @openscrum/server encrypt-data --backfill`.
+
+To rotate your master encryption key without downtime:
+
+1. Generate a new key of at least 32 characters (`openssl rand -base64 32`).
+2. In `.env`, set `ENCRYPTION_KEY_PREVIOUS` to your old `ENCRYPTION_KEY` (or your `AUTH_SECRET` if `ENCRYPTION_KEY` was not previously set), and set `ENCRYPTION_KEY` to the new key.
+3. Restart OpenSCRUM (`docker compose up -d`). Existing organisation keys unwrap automatically using `ENCRYPTION_KEY_PREVIOUS`.
+4. Re-wrap every organisation's DEK and re-encrypt instance secrets under the new `ENCRYPTION_KEY`:
+
+```bash
+docker compose exec app node apps/server/src/encrypt-data-cli.ts --rotate-master-key
+```
+
+Without Docker, run `pnpm --filter @openscrum/server encrypt-data --rotate-master-key`.
+5. Remove `ENCRYPTION_KEY_PREVIOUS` from `.env` and restart OpenSCRUM.
 
 ### Logs
 

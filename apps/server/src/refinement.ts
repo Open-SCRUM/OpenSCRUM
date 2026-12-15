@@ -88,6 +88,16 @@ import {
 } from './db/schema.ts';
 import { csvField } from './summary.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import {
+  planningSessionsCodec,
+  planningStoriesCodec,
+  refinementCriteriaCodec,
+  refinementGuestsCodec,
+  refinementsCodec,
+  refinementSplitIssuesCodec,
+  refinementStoriesCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -240,7 +250,9 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         and(eq(members.organizationId, refinements.organizationId), eq(members.userId, userId)),
       )
       .where(and(eq(refinements.id, id), eq(refinements.organizationId, organizationId)));
-    return row;
+    if (!row) return undefined;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return { ...row, refinement: refinementsCodec.decrypt(orgCrypto, row.refinement) };
   }
 
   /**
@@ -254,15 +266,21 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       .select()
       .from(refinements)
       .where(and(eq(refinements.id, id), eq(refinements.organizationId, viewer.organizationId)));
-    return refinement && { refinement, role: '' };
+    if (!refinement) return undefined;
+    const orgCrypto = await getOrgCrypto(viewer.organizationId);
+    return { refinement: refinementsCodec.decrypt(orgCrypto, refinement), role: '' };
   }
 
-  const storiesOf = (refinementId: string) =>
-    db
+  const storiesOf = async (refinementId: string) => {
+    const rows = await db
       .select()
       .from(refinementStories)
       .where(eq(refinementStories.refinementId, refinementId))
       .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id));
+    if (rows.length === 0) return rows;
+    const orgCrypto = await getOrgCrypto(rows[0]!.organizationId);
+    return refinementStoriesCodec.decryptAll(orgCrypto, rows);
+  };
 
   /** What the viewer is allowed to see of the meeting right now. A guest sees what a member does. */
   async function loadState(viewer: Viewer, id: string): Promise<(RefinementState & MeetingGuestState) | undefined> {
@@ -277,31 +295,47 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     const current = stories.find((story) => story.id === refinement.currentStoryId);
     const revealed = Boolean(current?.revealedAt);
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     const criteria = current
-      ? await db
-          .select({
-            id: refinementCriteria.id,
-            text: refinementCriteria.text,
-            done: refinementCriteria.done,
-          })
-          .from(refinementCriteria)
-          .where(eq(refinementCriteria.storyId, current.id))
-          .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id))
+      ? refinementCriteriaCodec.decryptAll(
+          orgCrypto,
+          await db
+            .select({
+              id: refinementCriteria.id,
+              text: refinementCriteria.text,
+              done: refinementCriteria.done,
+            })
+            .from(refinementCriteria)
+            .where(eq(refinementCriteria.storyId, current.id))
+            .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id)),
+        )
       : [];
     // A guest's id stands in for a user id in the answers, as in planning poker's votes.
-    const answers = current
+    const rawAnswers = current
       ? await db
           .select({
             userId: sql<string | null>`coalesce(${refinementChecks.userId}, ${refinementChecks.guestId})`,
-            name: sql<string>`coalesce(${users.name}, ${refinementGuests.name}, 'Former member')`,
+            userName: users.name,
+            guestName: refinementGuests.name,
             value: refinementChecks.value,
           })
           .from(refinementChecks)
           .leftJoin(users, eq(users.id, refinementChecks.userId))
           .leftJoin(refinementGuests, eq(refinementGuests.id, refinementChecks.guestId))
           .where(eq(refinementChecks.storyId, current.id))
-          .orderBy(asc(sql`coalesce(${users.name}, ${refinementGuests.name}, 'Former member')`))
       : [];
+    const answers = rawAnswers
+      .map((answer) => ({
+        userId: answer.userId,
+        name:
+          answer.userName ??
+          (answer.guestName !== null
+            ? refinementGuestsCodec.decrypt(orgCrypto, { name: answer.guestName }).name
+            : null) ??
+          'Former member',
+        value: answer.value,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
     // A guest runs nothing: the story, its outcome and the link are for members.
     const facilitates = !guest && canFacilitate(refinement, viewerId);
 
@@ -360,47 +394,54 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   // The meetings in use, newest first, or with `?archived=true` the archived ones.
   // `?team=` limits them to one team's, or with `mine` to those of the person's teams.
-  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/refinements', (request) =>
-    db
-      .select({
-        id: refinements.id,
-        name: refinements.name,
-        createdAt: refinements.createdAt,
-        archivedAt: refinements.archivedAt,
-        teamId: refinements.teamId,
-      })
-      .from(refinements)
-      .where(
-        and(
-          eq(refinements.organizationId, request.org!.organizationId),
-          request.query.archived === 'true'
-            ? isNotNull(refinements.archivedAt)
-            : isNull(refinements.archivedAt),
-          teamFilter(
-            refinements.teamId,
-            request.org!.organizationId,
-            request.org!.user.id,
-            request.query.team,
+  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/refinements', async (request) => {
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: refinements.id,
+          name: refinements.name,
+          createdAt: refinements.createdAt,
+          archivedAt: refinements.archivedAt,
+          teamId: refinements.teamId,
+        })
+        .from(refinements)
+        .where(
+          and(
+            eq(refinements.organizationId, request.org!.organizationId),
+            request.query.archived === 'true'
+              ? isNotNull(refinements.archivedAt)
+              : isNull(refinements.archivedAt),
+            teamFilter(
+              refinements.teamId,
+              request.org!.organizationId,
+              request.org!.user.id,
+              request.query.team,
+            ),
           ),
-        ),
-      )
-      .orderBy(desc(refinements.archivedAt), desc(refinements.createdAt), desc(refinements.id)),
-  );
+        )
+        .orderBy(desc(refinements.archivedAt), desc(refinements.createdAt), desc(refinements.id)),
+      getOrgCrypto(request.org!.organizationId),
+    ]);
+    return refinementsCodec.decryptAll(orgCrypto, rows);
+  });
 
   app.post('/api/refinements', async (request) => {
     const body = createRefinementSchema.safeParse(request.body);
     if (!body.success) fail(400, 'A refinement meeting needs a name.');
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [refinement] = await db
       .insert(refinements)
-      .values({
-        organizationId,
-        name: body.data.name,
-        teamId: await chosenTeam(organizationId, request.body),
-        createdBy: user.id,
-        facilitatorId: user.id,
-      })
+      .values(
+        refinementsCodec.encrypt(orgCrypto, {
+          organizationId,
+          name: body.data.name,
+          teamId: await chosenTeam(organizationId, request.body),
+          createdBy: user.id,
+          facilitatorId: user.id,
+        }),
+      )
       .returning({ id: refinements.id });
     await emit(organizationId, 'meeting.created', () =>
       meetingPayload(organizationId, 'refinement', refinement!.id),
@@ -474,7 +515,11 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   const nothing = z.object({});
 
   action('POST', '/name', createRefinementSchema, async ({ refinement, body }) => {
-    await db.update(refinements).set({ name: body.name }).where(eq(refinements.id, refinement.id));
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
+    await db
+      .update(refinements)
+      .set(refinementsCodec.encrypt(orgCrypto, { name: body.name }))
+      .where(eq(refinements.id, refinement.id));
   });
 
   // Anyone who can rename a meeting can move it to another team, or to the whole organisation.
@@ -591,7 +636,9 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       .where(
         and(eq(refinementStories.id, storyId), eq(refinementStories.refinementId, refinement.id)),
       );
-    return story ?? fail(404, 'Story not found.');
+    if (!story) fail(404, 'Story not found.');
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
+    return refinementStoriesCodec.decrypt(orgCrypto, story);
   }
 
   /** Makes the first story without an outcome the current one, if there is one. */
@@ -609,12 +656,15 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   action('POST', '/stories', addRefinementStorySchema, async ({ refinement, body }) => {
     await checkStoryQuota(refinement.organizationId, app.limits.storiesPerOrganisation);
-    await db.insert(refinementStories).values({
-      organizationId: refinement.organizationId,
-      refinementId: refinement.id,
-      title: body.title,
-      description: body.description || null,
-    });
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
+    await db.insert(refinementStories).values(
+      refinementStoriesCodec.encrypt(orgCrypto, {
+        organizationId: refinement.organizationId,
+        refinementId: refinement.id,
+        title: body.title,
+        description: body.description || null,
+      }),
+    );
     // Start on it straight away if nothing else is being discussed.
     if (!refinement.currentStoryId) await moveToNextStory(refinement.id);
   });
@@ -635,18 +685,21 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     // time, so each is stamped a millisecond after the one before.
     issues.sort((a, b) => body.issueIds.indexOf(a.id) - body.issueIds.indexOf(b.id));
     const now = Date.now();
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
 
     await db
       .insert(refinementStories)
       .values(
-        issues.map((issue, index) => ({
-          ...fromIssue(issue),
-          createdAt: new Date(now + index),
-          organizationId: refinement.organizationId,
-          refinementId: refinement.id,
-          source: body.provider,
-          externalId: issue.id,
-        })),
+        issues.map((issue, index) =>
+          refinementStoriesCodec.encrypt(orgCrypto, {
+            ...fromIssue(issue),
+            createdAt: new Date(now + index),
+            organizationId: refinement.organizationId,
+            refinementId: refinement.id,
+            source: body.provider,
+            externalId: issue.id,
+          }),
+        ),
       )
       // Issues that are already in the meeting are left as they are.
       .onConflictDoNothing();
@@ -657,7 +710,11 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   // sent to its issue (see /send), or the tracker changes it too.
   action('POST', '/stories/:itemId/title', renameStorySchema, async ({ refinement, itemId, body }) => {
     const story = await storyIn(refinement, itemId);
-    await db.update(refinementStories).set({ title: body.title }).where(eq(refinementStories.id, story.id));
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
+    await db
+      .update(refinementStories)
+      .set(refinementStoriesCodec.encrypt(orgCrypto, { title: body.title }))
+      .where(eq(refinementStories.id, story.id));
   });
 
   // Changes a story's description, which an imported story keeps as the title does.
@@ -667,9 +724,10 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     describeStorySchema,
     async ({ refinement, itemId, body }) => {
       const story = await storyIn(refinement, itemId);
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
       await db
         .update(refinementStories)
-        .set({ description: body.description || null })
+        .set(refinementStoriesCodec.encrypt(orgCrypto, { description: body.description || null }))
         .where(eq(refinementStories.id, story.id));
     },
   );
@@ -678,9 +736,10 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   // be its team's, which sending checks; GET .../labels lists them.
   action('POST', '/stories/:itemId/labels', storyLabelsSchema, async ({ refinement, itemId, body }) => {
     const story = await storyIn(refinement, itemId);
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
     await db
       .update(refinementStories)
-      .set({ labels: cleanLabels(body.labels) })
+      .set(refinementStoriesCodec.encrypt(orgCrypto, { labels: cleanLabels(body.labels) }))
       .where(eq(refinementStories.id, story.id));
   });
 
@@ -691,6 +750,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
    */
   async function refresh(refinement: Refinement, stories: Story[]): Promise<RefreshResult> {
     const result: RefreshResult = { updated: 0, missing: [], failed: [] };
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
     for (const provider of TRACKERS) {
       const imported = stories.filter((story) => story.source === provider && story.externalId);
       if (imported.length === 0) continue;
@@ -714,7 +774,12 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
             // Edits not sent yet are kept, unless the tracker changed the same thing.
             await db
               .update(refinementStories)
-              .set({ ...fromIssue(issue), ...refreshedColumns(story, issue) })
+              .set(
+                refinementStoriesCodec.encrypt(orgCrypto, {
+                  ...fromIssue(issue),
+                  ...refreshedColumns(story, issue),
+                }),
+              )
               .where(eq(refinementStories.id, story.id));
             result.updated++;
           }
@@ -731,11 +796,15 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   /** The criteria and notes of a story, and what was last sent of them, for sending it. */
   async function extrasOf(refinement: Refinement, story: Story): Promise<RefinementExtras> {
-    const criteria = await db
-      .select({ text: refinementCriteria.text, done: refinementCriteria.done })
-      .from(refinementCriteria)
-      .where(eq(refinementCriteria.storyId, story.id))
-      .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id));
+    const [rawCriteria, orgCrypto] = await Promise.all([
+      db
+        .select({ text: refinementCriteria.text, done: refinementCriteria.done })
+        .from(refinementCriteria)
+        .where(eq(refinementCriteria.storyId, story.id))
+        .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id)),
+      getOrgCrypto(refinement.organizationId),
+    ]);
+    const criteria = refinementCriteriaCodec.decryptAll(orgCrypto, rawCriteria);
     return {
       criteria,
       sentCriteria: story.sentCriteria,
@@ -749,8 +818,12 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   /** Where a story stands with its tracker, for `viewerId`, with the issues of its Split. */
   async function syncOf(refinement: Refinement, story: Story, viewerId: string): Promise<StorySync> {
     const claimed = (at: Date | null) => at !== null && at > claimsBefore();
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
     const made = story.splitTitles.length
-      ? await db.select().from(refinementSplitIssues).where(eq(refinementSplitIssues.storyId, story.id))
+      ? refinementSplitIssuesCodec.decryptAll(
+          orgCrypto,
+          await db.select().from(refinementSplitIssues).where(eq(refinementSplitIssues.storyId, story.id)),
+        )
       : [];
     const splits = story.splitTitles.map((title): SplitIssue => {
       const row = made.find((entry) => entry.title === title);
@@ -794,7 +867,9 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         ),
       )
       .returning();
-    return claimed;
+    if (!claimed) return undefined;
+    const orgCrypto = await getOrgCrypto(claimed.organizationId);
+    return refinementStoriesCodec.decrypt(orgCrypto, claimed);
   }
 
   /** What to keep when a send or create went wrong, with the reason. Unexpected failures are logged. */
@@ -869,12 +944,13 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       } catch (failure) {
         columns = { trackerError: failed(provider, failure, 'send the story') };
       }
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
       const [after] = await db
         .update(refinementStories)
-        .set({ ...columns, trackerClaimedAt: null })
+        .set(refinementStoriesCodec.encrypt(orgCrypto, { ...columns, trackerClaimedAt: null }))
         .where(eq(refinementStories.id, story.id))
         .returning();
-      return syncOf(refinement, after ?? claimed, userId);
+      return syncOf(refinement, after ? refinementStoriesCodec.decrypt(orgCrypto, after) : claimed, userId);
     },
     { facilitatorOnly: true },
   );
@@ -895,6 +971,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       const { tracker, destination } = await creationTarget(refinement.organizationId, refinement.teamId, body);
       const claimed = await claim(story, true);
       if (!claimed) return syncOf(refinement, await storyIn(refinement, story.id), userId);
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
       let columns: Partial<typeof refinementStories.$inferInsert> = {};
       try {
         const extras = await extrasOf(refinement, claimed);
@@ -902,19 +979,24 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         // Linked straight away, so that whatever happens next it is never created again.
         await db
           .update(refinementStories)
-          .set({
-            source: provider,
-            externalId: created.id,
-            externalKey: created.key,
-            externalUrl: created.url.startsWith('https://') ? created.url : null,
-            sentCriteria: section,
-            trackerSentAt: new Date(),
-            trackerError: null,
-          })
+          .set(
+            refinementStoriesCodec.encrypt(orgCrypto, {
+              source: provider,
+              externalId: created.id,
+              externalKey: created.key,
+              externalUrl: created.url.startsWith('https://') ? created.url : null,
+              sentCriteria: section,
+              trackerSentAt: new Date(),
+              trackerError: null,
+            }),
+          )
           .where(eq(refinementStories.id, story.id));
         const notes = await postNotes(tracker, { id: created.id, key: created.key }, extras);
         if (notes) {
-          await db.update(refinementStories).set(notes).where(eq(refinementStories.id, story.id));
+          await db
+            .update(refinementStories)
+            .set(refinementStoriesCodec.encrypt(orgCrypto, notes))
+            .where(eq(refinementStories.id, story.id));
         }
         const issue = await readBack(tracker, created.id);
         if (issue) {
@@ -925,10 +1007,10 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       }
       const [after] = await db
         .update(refinementStories)
-        .set({ ...columns, trackerClaimedAt: null })
+        .set(refinementStoriesCodec.encrypt(orgCrypto, { ...columns, trackerClaimedAt: null }))
         .where(eq(refinementStories.id, story.id))
         .returning();
-      return syncOf(refinement, after ?? claimed, userId);
+      return syncOf(refinement, after ? refinementStoriesCodec.decrypt(orgCrypto, after) : claimed, userId);
     },
     { facilitatorOnly: true },
   );
@@ -948,22 +1030,39 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       }
       const { provider } = body;
       const { tracker, destination } = await creationTarget(refinement.organizationId, refinement.teamId, body);
-      await db
-        .insert(refinementSplitIssues)
-        .values(story.splitTitles.map((title) => ({ organizationId: refinement.organizationId, storyId: story.id, title })))
-        .onConflictDoNothing();
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
+      const existingSplits = refinementSplitIssuesCodec.decryptAll(
+        orgCrypto,
+        await db.select().from(refinementSplitIssues).where(eq(refinementSplitIssues.storyId, story.id)),
+      );
+      const existingTitles = new Set(existingSplits.map((row) => row.title));
+      const missingSplits = story.splitTitles.filter((title) => !existingTitles.has(title));
+      if (missingSplits.length > 0) {
+        await db
+          .insert(refinementSplitIssues)
+          .values(
+            missingSplits.map((title) => ({
+              organizationId: refinement.organizationId,
+              storyId: story.id,
+              ...refinementSplitIssuesCodec.encrypt(orgCrypto, { title }),
+              titleHash: orgCrypto.hmacIndex('refinement_split_issues.title', title),
+            })),
+          )
+          .onConflictDoNothing();
+      }
       const from =
         story.externalKey && story.externalUrl
           ? `Split from [${story.externalKey.replace(/[\\[\]]/g, '\\$&')}](${story.externalUrl}).`
           : null;
       for (const title of story.splitTitles) {
+        const titleHash = orgCrypto.hmacIndex('refinement_split_issues.title', title);
         const [claimed] = await db
           .update(refinementSplitIssues)
           .set({ createClaimedAt: new Date(), error: null })
           .where(
             and(
               eq(refinementSplitIssues.storyId, story.id),
-              eq(refinementSplitIssues.title, title),
+              or(eq(refinementSplitIssues.titleHash, titleHash), eq(refinementSplitIssues.title, title)),
               isNull(refinementSplitIssues.externalId),
               or(isNull(refinementSplitIssues.createClaimedAt), lt(refinementSplitIssues.createClaimedAt, claimsBefore())),
             ),
@@ -991,7 +1090,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         }
         await db
           .update(refinementSplitIssues)
-          .set({ ...columns, createClaimedAt: null })
+          .set(refinementSplitIssuesCodec.encrypt(orgCrypto, { ...columns, createClaimedAt: null }))
           .where(eq(refinementSplitIssues.id, claimed.id));
       }
       return syncOf(refinement, story, userId);
@@ -1038,9 +1137,10 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     refinementNotesSchema,
     async ({ refinement, itemId, body }) => {
       const story = await storyIn(refinement, itemId);
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
       await db
         .update(refinementStories)
-        .set({ notes: body.notes })
+        .set(refinementStoriesCodec.encrypt(orgCrypto, { notes: body.notes }))
         .where(eq(refinementStories.id, story.id));
     },
     { guestsAllowed: true },
@@ -1053,12 +1153,15 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     async ({ refinement, itemId, body }) => {
       const story = await storyIn(refinement, itemId);
       if (story.plannedAt) fail(409, 'This story has already been handed over to planning.');
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
       await db
         .update(refinementStories)
-        .set({
-          outcome: body.outcome,
-          splitTitles: body.outcome === 'split' ? (body.splitTitles ?? []) : [],
-        })
+        .set(
+          refinementStoriesCodec.encrypt(orgCrypto, {
+            outcome: body.outcome,
+            splitTitles: body.outcome === 'split' ? (body.splitTitles ?? []) : [],
+          }),
+        )
         .where(eq(refinementStories.id, story.id));
       if (body.outcome) {
         await emit(refinement.organizationId, 'refinement.outcome_recorded', () =>
@@ -1075,11 +1178,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     addCriterionSchema,
     async ({ refinement, itemId, body }) => {
       const story = await storyIn(refinement, itemId);
-      await db.insert(refinementCriteria).values({
-        organizationId: refinement.organizationId,
-        storyId: story.id,
-        text: body.text,
-      });
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
+      await db.insert(refinementCriteria).values(
+        refinementCriteriaCodec.encrypt(orgCrypto, {
+          organizationId: refinement.organizationId,
+          storyId: story.id,
+          text: body.text,
+        }),
+      );
     },
     { guestsAllowed: true },
   );
@@ -1184,17 +1290,21 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         .from(refinements)
         .where(eq(refinements.id, refinement.id))
         .for('update');
-      const ready = await tx
-        .select()
-        .from(refinementStories)
-        .where(
-          and(
-            eq(refinementStories.refinementId, refinement.id),
-            eq(refinementStories.outcome, 'ready'),
-            isNull(refinementStories.plannedAt),
-          ),
-        )
-        .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id));
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
+      const ready = refinementStoriesCodec.decryptAll(
+        orgCrypto,
+        await tx
+          .select()
+          .from(refinementStories)
+          .where(
+            and(
+              eq(refinementStories.refinementId, refinement.id),
+              eq(refinementStories.outcome, 'ready'),
+              isNull(refinementStories.plannedAt),
+            ),
+          )
+          .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id)),
+      );
       if (ready.length === 0) fail(409, 'No story is ready to plan.');
       await checkStoryQuota(refinement.organizationId, app.limits.storiesPerOrganisation, ready.length, tx);
 
@@ -1204,12 +1314,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         .where(eq(organisations.id, refinement.organizationId));
       const [session] = await tx
         .insert(planningSessions)
-        .values({
-          organizationId: refinement.organizationId,
-          name: `Planning: ${refinement.name}`.slice(0, 100),
-          cards: organisation?.cards ?? [...DEFAULT_CARDS],
-          createdBy: userId,
-        })
+        .values(
+          planningSessionsCodec.encrypt(orgCrypto, {
+            organizationId: refinement.organizationId,
+            name: `Planning: ${refinement.name}`.slice(0, 100),
+            cards: organisation?.cards ?? [...DEFAULT_CARDS],
+            createdBy: userId,
+          }),
+        )
         .returning({ id: planningSessions.id });
 
       // Planning poker lists stories by creation time, so each is stamped a
@@ -1218,28 +1330,30 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       const planned = await tx
         .insert(planningStories)
         .values(
-          ready.map((story, index) => ({
-            organizationId: refinement.organizationId,
-            sessionId: session!.id,
-            title: story.title,
-            source: story.source,
-            externalId: story.externalId,
-            externalKey: story.externalKey,
-            externalUrl: story.externalUrl,
-            description: story.description,
-            issueType: story.issueType,
-            status: story.status,
-            labels: story.labels,
-            assignee: story.assignee,
-            refreshedAt: story.refreshedAt,
-            // What is known of the issue, so edits not sent yet can still be sent from planning.
-            trackerTitle: story.trackerTitle,
-            trackerDescription: story.trackerDescription,
-            trackerLabels: story.trackerLabels,
-            trackerUpdatedAt: story.trackerUpdatedAt,
-            syncedDescription: story.syncedDescription,
-            createdAt: new Date(now + index),
-          })),
+          ready.map((story, index) =>
+            planningStoriesCodec.encrypt(orgCrypto, {
+              organizationId: refinement.organizationId,
+              sessionId: session!.id,
+              title: story.title,
+              source: story.source,
+              externalId: story.externalId,
+              externalKey: story.externalKey,
+              externalUrl: story.externalUrl,
+              description: story.description,
+              issueType: story.issueType,
+              status: story.status,
+              labels: story.labels,
+              assignee: story.assignee,
+              refreshedAt: story.refreshedAt,
+              // What is known of the issue, so edits not sent yet can still be sent from planning.
+              trackerTitle: story.trackerTitle,
+              trackerDescription: story.trackerDescription,
+              trackerLabels: story.trackerLabels,
+              trackerUpdatedAt: story.trackerUpdatedAt,
+              syncedDescription: story.syncedDescription,
+              createdAt: new Date(now + index),
+            }),
+          ),
         )
         .returning({ id: planningStories.id, createdAt: planningStories.createdAt });
       // Estimating starts with the first story.
@@ -1280,16 +1394,20 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       (await findRefinement(organizationId, id, userId)) ??
       fail(404, 'Refinement meeting not found.');
     const stories = await storiesOf(refinement.id);
-    const criteria = await db
-      .select({
-        storyId: refinementCriteria.storyId,
-        text: refinementCriteria.text,
-        done: refinementCriteria.done,
-      })
-      .from(refinementCriteria)
-      .innerJoin(refinementStories, eq(refinementStories.id, refinementCriteria.storyId))
-      .where(eq(refinementStories.refinementId, refinement.id))
-      .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id));
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const criteria = refinementCriteriaCodec.decryptAll(
+      orgCrypto,
+      await db
+        .select({
+          storyId: refinementCriteria.storyId,
+          text: refinementCriteria.text,
+          done: refinementCriteria.done,
+        })
+        .from(refinementCriteria)
+        .innerJoin(refinementStories, eq(refinementStories.id, refinementCriteria.storyId))
+        .where(eq(refinementStories.refinementId, refinement.id))
+        .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id)),
+    );
     const rows: RefinementSummaryRow[] = stories.map((story) => ({
       title: story.title,
       source: story.source as TrackerProvider | null,

@@ -15,6 +15,20 @@ import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastif
 import { z } from 'zod';
 import { config } from './config.ts';
 import { decrypt, encrypt } from './crypto.ts';
+import {
+  healthCheckActionsCodec,
+  healthCheckAreasCodec,
+  healthChecksCodec,
+  planningSessionsCodec,
+  planningStoriesCodec,
+  refinementsCodec,
+  refinementStoriesCodec,
+  retrospectiveActionsCodec,
+  retrospectivesCodec,
+  sprintReviewActionsCodec,
+  sprintReviewsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { db } from './db/client.ts';
 import {
   healthChecks,
@@ -237,14 +251,14 @@ type StoredDelivery = typeof webhookDeliveries.$inferSelect;
 type StoredWebhook = typeof webhooks.$inferSelect;
 
 /** The body that is sent for a delivery. It is the same on every try. */
-const bodyOf = (delivery: StoredDelivery) =>
+const bodyOf = (delivery: StoredDelivery, payload: unknown) =>
   JSON.stringify({
     id: delivery.id,
     event: delivery.event,
     createdAt: delivery.createdAt.toISOString(),
     // An instance webhook's deliveries belong to no organisation.
     ...(delivery.organizationId && { organizationId: delivery.organizationId }),
-    data: delivery.payload,
+    data: payload,
   });
 
 /**
@@ -254,14 +268,13 @@ const bodyOf = (delivery: StoredDelivery) =>
  * secret that can no longer be decrypted is a failed try like any other.
  */
 async function sendOnce(
-  target: () => { url: string; headers: Record<string, string> },
-  body: string,
+  target: () => Promise<{ url: string; headers: Record<string, string>; body: string }>,
   options: SendOptions,
 ) {
   let responseCode: number | null = null;
   let error: string | null = null;
   try {
-    const { url, headers } = target();
+    const { url, headers, body } = await target();
     responseCode = await post(new URL(url), headers, body, options);
     if (responseCode < 200 || responseCode >= 300) {
       error = responseCode >= 300 && responseCode < 400
@@ -318,21 +331,28 @@ async function attempt(
   webhook: StoredWebhook,
   options: SendOptions = defaultOptions(),
 ) {
-  const body = bodyOf(delivery);
-  const result = await sendOnce(
-    () => ({
-      url: webhook.url,
+  const result = await sendOnce(async () => {
+    const orgCrypto = webhook.organizationId ? await getOrgCrypto(webhook.organizationId) : undefined;
+    const payload = orgCrypto
+      ? orgCrypto.decryptJson('webhook_deliveries.payload', delivery.payload)
+      : delivery.payload;
+    const body = bodyOf(delivery, payload);
+    const url = orgCrypto ? orgCrypto.decrypt('webhooks.url', webhook.url) : webhook.url;
+    const secret = orgCrypto
+      ? orgCrypto.decryptSecret('webhooks.secret', webhook.secret)
+      : decrypt(webhook.secret);
+    return {
+      url,
+      body,
       headers: {
         'content-type': 'application/json',
         'user-agent': 'OpenSCRUM-Webhooks',
         'openscrum-event': delivery.event,
         'openscrum-delivery': delivery.id,
-        'openscrum-signature': sign(decrypt(webhook.secret), body),
+        'openscrum-signature': sign(secret, body),
       },
-    }),
-    body,
-    options,
-  );
+    };
+  }, options);
   const now = new Date();
   await recordTry(delivery, result, now);
   const { error } = result;
@@ -373,14 +393,15 @@ async function attemptChat(
   channel: StoredChatChannel,
   options: SendOptions = defaultOptions(),
 ) {
-  const result = await sendOnce(
-    () => ({
-      url: decrypt(channel.url),
+  const result = await sendOnce(async () => {
+    const orgCrypto = await getOrgCrypto(channel.organizationId);
+    const payload = orgCrypto.decryptJson('webhook_deliveries.payload', delivery.payload);
+    return {
+      url: orgCrypto.decryptSecret('team_chat_channels.url', channel.url),
+      body: JSON.stringify(payload),
       headers: { 'content-type': 'application/json', 'user-agent': 'OpenSCRUM-Webhooks' },
-    }),
-    JSON.stringify(delivery.payload),
-    options,
-  );
+    };
+  }, options);
   const now = new Date();
   await recordTry(delivery, result, now);
   if (!result.error) {
@@ -543,9 +564,12 @@ async function queueWith(
     .where(and(ofScope(organizationId), eq(webhooks.enabled, true), arrayContains(webhooks.events, [event])));
   if (listening.length === 0) return;
   const data = typeof payload === 'function' ? await payload() : payload;
+  const storedPayload = organizationId
+    ? (await getOrgCrypto(organizationId)).encryptJson('webhook_deliveries.payload', data)
+    : data;
   await executor
     .insert(webhookDeliveries)
-    .values(listening.map(({ id }) => ({ organizationId, webhookId: id, event, payload: data })));
+    .values(listening.map(({ id }) => ({ organizationId, webhookId: id, event, payload: storedPayload })));
 }
 
 /**
@@ -558,9 +582,13 @@ export async function queueChat(
   body: object,
   executor: Executor = db,
 ) {
-  await executor
-    .insert(webhookDeliveries)
-    .values({ organizationId: channel.organizationId, chatChannelId: channel.id, event, payload: body });
+  const orgCrypto = await getOrgCrypto(channel.organizationId);
+  await executor.insert(webhookDeliveries).values({
+    organizationId: channel.organizationId,
+    chatChannelId: channel.id,
+    event,
+    payload: orgCrypto.encryptJson('webhook_deliveries.payload', body),
+  });
 }
 
 /**
@@ -569,13 +597,14 @@ export async function queueChat(
  * is tried once.
  */
 export async function sendChatTest(channel: StoredChatChannel, body: object, options: SendOptions) {
+  const orgCrypto = await getOrgCrypto(channel.organizationId);
   const [delivery] = await db
     .insert(webhookDeliveries)
     .values({
       organizationId: channel.organizationId,
       chatChannelId: channel.id,
       event: CHAT_TEST_EVENT,
-      payload: body,
+      payload: orgCrypto.encryptJson('webhook_deliveries.payload', body),
       nextAttemptAt: new Date(Date.now() + MINUTE_MS),
     })
     .returning();
@@ -628,25 +657,36 @@ export async function meetingPayload(organizationId: string, type: WebhookMeetin
     } satisfies Record<WebhookMeetingType, () => Promise<{ name: string; teamId: string | null }[]>>
   )[type]();
   if (!meeting) throw new Error(`The ${type} meeting ${id} does not exist`);
-  return { meeting: { id, type, name: meeting.name, teamId: meeting.teamId, url: meetingLink(type, id) } };
+  const orgCrypto = await getOrgCrypto(organizationId);
+  const nameCodec = {
+    planning: planningSessionsCodec,
+    retrospective: retrospectivesCodec,
+    refinement: refinementsCodec,
+    health_check: healthChecksCodec,
+    sprint_review: sprintReviewsCodec,
+  }[type];
+  const { name } = nameCodec.decrypt(orgCrypto, { name: meeting.name });
+  return { meeting: { id, type, name, teamId: meeting.teamId, url: meetingLink(type, id) } };
 }
 
 /** What `estimate.agreed` says: the story and its estimate, never how anyone voted. */
 export async function estimatePayload(organizationId: string, storyId: string) {
-  const [story] = await db
+  const [rawStory] = await db
     .select({
       sessionId: planningStories.sessionId,
       title: planningStories.title,
       key: planningStories.externalKey,
-      url: planningStories.externalUrl,
+      externalUrl: planningStories.externalUrl,
       estimate: planningStories.estimate,
     })
     .from(planningStories)
     .where(and(eq(planningStories.id, storyId), eq(planningStories.organizationId, organizationId)));
-  if (!story) throw new Error(`The story ${storyId} does not exist`);
+  if (!rawStory) throw new Error(`The story ${storyId} does not exist`);
+  const orgCrypto = await getOrgCrypto(organizationId);
+  const story = planningStoriesCodec.decrypt(orgCrypto, rawStory);
   return {
     ...(await meetingPayload(organizationId, 'planning', story.sessionId)),
-    story: { id: storyId, title: story.title, key: story.key, url: story.url },
+    story: { id: storyId, title: story.title, key: story.key, url: story.externalUrl },
     estimate: story.estimate,
   };
 }
@@ -709,34 +749,50 @@ export async function actionItemPayload(
             );
   const action = found[0];
   if (!action) throw new Error(`The action item ${actionId} does not exist`);
+  const orgCrypto = await getOrgCrypto(organizationId);
+  const actionCodec =
+    type === 'retrospective'
+      ? retrospectiveActionsCodec
+      : type === 'sprint_review'
+        ? sprintReviewActionsCodec
+        : healthCheckActionsCodec;
+  const { title } = actionCodec.decrypt(orgCrypto, { title: action.title });
+  const area =
+    'area' in action
+      ? action.area !== null
+        ? healthCheckAreasCodec.decrypt(orgCrypto, { name: action.area }).name
+        : null
+      : undefined;
   return {
     ...(await meetingPayload(organizationId, type, action.meetingId)),
     actionItem: {
       id: actionId,
-      title: action.title,
+      title,
       owner: action.ownerId ? { id: action.ownerId, name: action.ownerName } : null,
-      ...('area' in action && { area: action.area }),
+      ...('area' in action && { area }),
     },
   };
 }
 
 /** What `refinement.outcome_recorded` says: the story and the outcome it was given. */
 export async function outcomePayload(organizationId: string, storyId: string) {
-  const [story] = await db
+  const [rawStory] = await db
     .select({
       refinementId: refinementStories.refinementId,
       title: refinementStories.title,
       key: refinementStories.externalKey,
-      url: refinementStories.externalUrl,
+      externalUrl: refinementStories.externalUrl,
       outcome: refinementStories.outcome,
       splitTitles: refinementStories.splitTitles,
     })
     .from(refinementStories)
     .where(and(eq(refinementStories.id, storyId), eq(refinementStories.organizationId, organizationId)));
-  if (!story) throw new Error(`The story ${storyId} does not exist`);
+  if (!rawStory) throw new Error(`The story ${storyId} does not exist`);
+  const orgCrypto = await getOrgCrypto(organizationId);
+  const story = refinementStoriesCodec.decrypt(orgCrypto, rawStory);
   return {
     ...(await meetingPayload(organizationId, 'refinement', story.refinementId)),
-    story: { id: storyId, title: story.title, key: story.key, url: story.url },
+    story: { id: storyId, title: story.title, key: story.key, url: story.externalUrl },
     outcome: story.outcome,
     ...(story.outcome === 'split' && { splitTitles: story.splitTitles }),
   };
@@ -748,9 +804,12 @@ const newSecret = () => `whsec_${randomBytes(24).toString('base64url')}`;
 const hintOf = (secret: string) => secret.slice(0, 10);
 
 /** A webhook as the people who manage it see it, without its secret. */
-const view = <Event extends string = WebhookEvent>(row: StoredWebhook) => ({
+const view = <Event extends string = WebhookEvent>(
+  row: StoredWebhook,
+  decryptUrl: (value: string) => string = (value) => value,
+) => ({
   id: row.id,
-  url: row.url,
+  url: decryptUrl(row.url),
   events: row.events as Event[],
   enabled: row.enabled,
   secretHint: row.secretHint,
@@ -810,13 +869,16 @@ export async function manageWebhooks(
    */
   async function sendNow(webhook: StoredWebhook, event: string, payload: object) {
     await enforce(app.limits.webhookTests, webhook.organizationId ?? 'instance');
+    const storedPayload = webhook.organizationId
+      ? (await getOrgCrypto(webhook.organizationId)).encryptJson('webhook_deliveries.payload', payload)
+      : payload;
     const [delivery] = await db
       .insert(webhookDeliveries)
       .values({
         organizationId: webhook.organizationId,
         webhookId: webhook.id,
         event,
-        payload,
+        payload: storedPayload,
         nextAttemptAt: new Date(Date.now() + MINUTE_MS),
       })
       .returning();
@@ -832,12 +894,15 @@ export async function manageWebhooks(
   };
 
   app.get(path, async (request) => {
+    const organizationId = organizationIdOf(request);
     const rows = await db
       .select()
       .from(webhooks)
-      .where(ofScope(organizationIdOf(request)))
+      .where(ofScope(organizationId))
       .orderBy(asc(webhooks.createdAt), asc(webhooks.id));
-    return rows.map((row) => view(row));
+    const orgCrypto = organizationId ? await getOrgCrypto(organizationId) : undefined;
+    const decryptUrl = orgCrypto ? (value: string) => orgCrypto.decrypt('webhooks.url', value) : undefined;
+    return rows.map((row) => view(row, decryptUrl));
   });
 
   // The only time the whole secret is shown, apart from when it is regenerated.
@@ -847,28 +912,32 @@ export async function manageWebhooks(
     if ((await db.$count(webhooks, ofScope(organizationId))) >= MAX_WEBHOOKS) fail(409, tooMany);
     const url = await parseUrl(body.url, multiTenant);
     const secret = newSecret();
+    const orgCrypto = organizationId ? await getOrgCrypto(organizationId) : undefined;
     const [created] = await db
       .insert(webhooks)
       .values({
         organizationId,
-        url: url.href,
+        url: orgCrypto ? orgCrypto.encrypt('webhooks.url', url.href) : url.href,
         events: [...new Set(body.events)],
         enabled: body.enabled,
-        secret: encrypt(secret),
+        secret: orgCrypto ? orgCrypto.encryptSecret('webhooks.secret', secret) : encrypt(secret),
         secretHint: hintOf(secret),
       })
       .returning();
-    return { ...view(created!), secret };
+    const decryptUrl = orgCrypto ? (value: string) => orgCrypto.decrypt('webhooks.url', value) : undefined;
+    return { ...view(created!, decryptUrl), secret };
   });
 
   app.put<{ Params: { id: string } }>(`${path}/:id`, async (request) => {
     const body = parse(request.body);
-    const webhook = await find(organizationIdOf(request), request.params.id);
+    const organizationId = organizationIdOf(request);
+    const webhook = await find(organizationId, request.params.id);
     const url = await parseUrl(body.url, multiTenant);
+    const orgCrypto = organizationId ? await getOrgCrypto(organizationId) : undefined;
     const [updated] = await db
       .update(webhooks)
       .set({
-        url: url.href,
+        url: orgCrypto ? orgCrypto.encrypt('webhooks.url', url.href) : url.href,
         events: [...new Set(body.events)],
         enabled: body.enabled,
         // Turning it on again, or off by hand, clears why it was turned off.
@@ -877,15 +946,22 @@ export async function manageWebhooks(
       })
       .where(eq(webhooks.id, webhook.id))
       .returning();
-    return view(updated!);
+    const decryptUrl = orgCrypto ? (value: string) => orgCrypto.decrypt('webhooks.url', value) : undefined;
+    return view(updated!, decryptUrl);
   });
 
   app.post<{ Params: { id: string } }>(`${path}/:id/secret`, async (request) => {
-    const webhook = await find(organizationIdOf(request), request.params.id);
+    const organizationId = organizationIdOf(request);
+    const webhook = await find(organizationId, request.params.id);
     const secret = newSecret();
+    const orgCrypto = organizationId ? await getOrgCrypto(organizationId) : undefined;
     await db
       .update(webhooks)
-      .set({ secret: encrypt(secret), secretHint: hintOf(secret), updatedAt: new Date() })
+      .set({
+        secret: orgCrypto ? orgCrypto.encryptSecret('webhooks.secret', secret) : encrypt(secret),
+        secretHint: hintOf(secret),
+        updatedAt: new Date(),
+      })
       .where(eq(webhooks.id, webhook.id));
     return { secret, secretHint: hintOf(secret) };
   });
@@ -929,7 +1005,13 @@ export async function manageWebhooks(
           ),
         );
       if (!original) fail(404, 'Delivery not found.');
-      return sendNow(webhook, original.event, original.payload as object);
+      const payload = webhook.organizationId
+        ? (await getOrgCrypto(webhook.organizationId)).decryptJson(
+            'webhook_deliveries.payload',
+            original.payload as object,
+          )
+        : (original.payload as object);
+      return sendNow(webhook, original.event, payload);
     },
   );
 }

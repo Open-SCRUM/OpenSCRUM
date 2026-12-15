@@ -44,6 +44,10 @@ services:
     environment:
       DATABASE_URL: postgres://openscrum:${POSTGRES_PASSWORD:-openscrum}@db:5432/openscrum
       AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (generate one with "openssl rand -base64 32")}
+      # Optional: separate master key for per-organisation encryption at rest
+      # (falls back to AUTH_SECRET when unset), and previous key during rotation.
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       MULTI_TENANT: ${MULTI_TENANT:-false}
       INSTANCE_ADMIN_EMAILS: ${INSTANCE_ADMIN_EMAILS:-}

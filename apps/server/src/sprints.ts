@@ -58,6 +58,23 @@ import {
   users,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import {
+  capacityPlansCodec,
+  healthCheckActionsCodec,
+  healthChecksCodec,
+  planningSessionsCodec,
+  refinementsCodec,
+  retrospectiveActionsCodec,
+  retrospectiveCardsCodec,
+  retrospectivesCodec,
+  sprintReviewActionsCodec,
+  sprintReviewsCodec,
+  sprintsCodec,
+  standupActionsCodec,
+  standupsCodec,
+  teamsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { summaryTemplates, type SummaryTemplates } from './i18n/index.ts';
 import { requestLocale } from './i18n/locale.ts';
 import { attachment } from './pdf.ts';
@@ -148,21 +165,26 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       .leftJoin(teams, eq(teams.id, sprints.teamId))
       .where(and(eq(sprints.id, id), eq(sprints.organizationId, organizationId)));
     if (!row) fail(404, 'Sprint not found.');
-    return row;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return {
+      sprint: sprintsCodec.decrypt(orgCrypto, row.sprint),
+      teamName: row.teamName !== null ? teamsCodec.decrypt(orgCrypto, { name: row.teamName }).name : null,
+    };
   }
 
   /** Computes the full SprintDetail payload for one sprint, respecting team privacy. */
   async function loadSprintDetail(organizationId: string, userId: string, sprintId: string): Promise<SprintDetail> {
     const { sprint, teamName } = await requireSprint(organizationId, sprintId);
+    const orgCrypto = await getOrgCrypto(organizationId);
 
     const [
-      capacityRows,
-      planningRows,
-      refinementRows,
-      standupRows,
-      reviewRows,
-      retroRows,
-      healthRows,
+      rawCapacityRows,
+      rawPlanningRows,
+      rawRefinementRows,
+      rawStandupRows,
+      rawReviewRows,
+      rawRetroRows,
+      rawHealthRows,
     ] = await Promise.all([
       db
         .select()
@@ -212,6 +234,14 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         )
         .orderBy(desc(healthChecks.createdAt)),
     ]);
+
+    const capacityRows = capacityPlansCodec.decryptAll(orgCrypto, rawCapacityRows);
+    const planningRows = planningSessionsCodec.decryptAll(orgCrypto, rawPlanningRows);
+    const refinementRows = refinementsCodec.decryptAll(orgCrypto, rawRefinementRows);
+    const standupRows = standupsCodec.decryptAll(orgCrypto, rawStandupRows);
+    const reviewRows = sprintReviewsCodec.decryptAll(orgCrypto, rawReviewRows);
+    const retroRows = retrospectivesCodec.decryptAll(orgCrypto, rawRetroRows);
+    const healthRows = healthChecksCodec.decryptAll(orgCrypto, rawHealthRows);
 
     // Capacity plan person-days
     const capacityIds = capacityRows.map((p) => p.id);
@@ -478,20 +508,23 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     const standupNameById = new Map(standupRows.map((s) => [s.id, s.name]));
 
     if (retroIds.length > 0) {
-      const rows = await db
-        .select({
-          id: retrospectiveActions.id,
-          meetingId: retrospectiveActions.retrospectiveId,
-          title: retrospectiveActions.title,
-          doneAt: retrospectiveActions.doneAt,
-          droppedAt: retrospectiveActions.droppedAt,
-          dueOn: retrospectiveActions.dueOn,
-          ownerName: users.name,
-        })
-        .from(retrospectiveActions)
-        .leftJoin(users, eq(users.id, retrospectiveActions.ownerId))
-        .where(inArray(retrospectiveActions.retrospectiveId, retroIds))
-        .orderBy(retrospectiveActions.createdAt);
+      const rows = retrospectiveActionsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: retrospectiveActions.id,
+            meetingId: retrospectiveActions.retrospectiveId,
+            title: retrospectiveActions.title,
+            doneAt: retrospectiveActions.doneAt,
+            droppedAt: retrospectiveActions.droppedAt,
+            dueOn: retrospectiveActions.dueOn,
+            ownerName: users.name,
+          })
+          .from(retrospectiveActions)
+          .leftJoin(users, eq(users.id, retrospectiveActions.ownerId))
+          .where(inArray(retrospectiveActions.retrospectiveId, retroIds))
+          .orderBy(retrospectiveActions.createdAt),
+      );
       for (const row of rows) {
         actionItems.push({
           id: row.id,
@@ -508,20 +541,23 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     }
 
     if (reviewIds.length > 0) {
-      const rows = await db
-        .select({
-          id: sprintReviewActions.id,
-          meetingId: sprintReviewActions.sprintReviewId,
-          title: sprintReviewActions.title,
-          doneAt: sprintReviewActions.doneAt,
-          droppedAt: sprintReviewActions.droppedAt,
-          dueOn: sprintReviewActions.dueOn,
-          ownerName: users.name,
-        })
-        .from(sprintReviewActions)
-        .leftJoin(users, eq(users.id, sprintReviewActions.ownerId))
-        .where(inArray(sprintReviewActions.sprintReviewId, reviewIds))
-        .orderBy(sprintReviewActions.createdAt);
+      const rows = sprintReviewActionsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: sprintReviewActions.id,
+            meetingId: sprintReviewActions.sprintReviewId,
+            title: sprintReviewActions.title,
+            doneAt: sprintReviewActions.doneAt,
+            droppedAt: sprintReviewActions.droppedAt,
+            dueOn: sprintReviewActions.dueOn,
+            ownerName: users.name,
+          })
+          .from(sprintReviewActions)
+          .leftJoin(users, eq(users.id, sprintReviewActions.ownerId))
+          .where(inArray(sprintReviewActions.sprintReviewId, reviewIds))
+          .orderBy(sprintReviewActions.createdAt),
+      );
       for (const row of rows) {
         actionItems.push({
           id: row.id,
@@ -538,20 +574,23 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     }
 
     if (healthIds.length > 0) {
-      const rows = await db
-        .select({
-          id: healthCheckActions.id,
-          meetingId: healthCheckActions.healthCheckId,
-          title: healthCheckActions.title,
-          doneAt: healthCheckActions.doneAt,
-          droppedAt: healthCheckActions.droppedAt,
-          dueOn: healthCheckActions.dueOn,
-          ownerName: users.name,
-        })
-        .from(healthCheckActions)
-        .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
-        .where(inArray(healthCheckActions.healthCheckId, healthIds))
-        .orderBy(healthCheckActions.createdAt);
+      const rows = healthCheckActionsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: healthCheckActions.id,
+            meetingId: healthCheckActions.healthCheckId,
+            title: healthCheckActions.title,
+            doneAt: healthCheckActions.doneAt,
+            droppedAt: healthCheckActions.droppedAt,
+            dueOn: healthCheckActions.dueOn,
+            ownerName: users.name,
+          })
+          .from(healthCheckActions)
+          .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
+          .where(inArray(healthCheckActions.healthCheckId, healthIds))
+          .orderBy(healthCheckActions.createdAt),
+      );
       for (const row of rows) {
         actionItems.push({
           id: row.id,
@@ -568,21 +607,24 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     }
 
     if (standupIds.length > 0) {
-      const rows = await db
-        .select({
-          id: standupActions.id,
-          meetingId: standupActions.standupId,
-          title: standupActions.title,
-          doneAt: standupActions.doneAt,
-          droppedAt: standupActionDetails.droppedAt,
-          dueOn: standupActionDetails.dueOn,
-          ownerName: users.name,
-        })
-        .from(standupActions)
-        .leftJoin(standupActionDetails, eq(standupActionDetails.actionId, standupActions.id))
-        .leftJoin(users, eq(users.id, standupActions.ownerId))
-        .where(inArray(standupActions.standupId, standupIds))
-        .orderBy(standupActions.createdAt);
+      const rows = standupActionsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: standupActions.id,
+            meetingId: standupActions.standupId,
+            title: standupActions.title,
+            doneAt: standupActions.doneAt,
+            droppedAt: standupActionDetails.droppedAt,
+            dueOn: standupActionDetails.dueOn,
+            ownerName: users.name,
+          })
+          .from(standupActions)
+          .leftJoin(standupActionDetails, eq(standupActionDetails.actionId, standupActions.id))
+          .leftJoin(users, eq(users.id, standupActions.ownerId))
+          .where(inArray(standupActions.standupId, standupIds))
+          .orderBy(standupActions.createdAt),
+      );
       for (const row of rows) {
         actionItems.push({
           id: row.id,
@@ -650,7 +692,7 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     const ids = visibleRetros.map((r) => r.id);
     if (ids.length === 0) return new Map<string, { text: string; votes: number }[]>();
 
-    const [cards, voteTotals] = await Promise.all([
+    const [rawCards, voteTotals, orgCrypto] = await Promise.all([
       db
         .select({
           id: retrospectiveCards.id,
@@ -669,7 +711,9 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         .from(retrospectiveVotes)
         .where(inArray(retrospectiveVotes.retrospectiveId, ids))
         .groupBy(retrospectiveVotes.targetId),
+      getOrgCrypto(organizationId),
     ]);
+    const cards = retrospectiveCardsCodec.decryptAll(orgCrypto, rawCards);
 
     const votesByTarget = new Map(voteTotals.map((v) => [v.targetId, v.votes]));
     const scored = cards.map((card) => ({
@@ -901,21 +945,28 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       const archived = request.query.archived === 'true';
       const team = teamFilter(sprints.teamId, organizationId, user.id, request.query.team);
 
-      const rows = await db
-        .select({
-          sprint: sprints,
-          teamName: teams.name,
-        })
-        .from(sprints)
-        .leftJoin(teams, eq(teams.id, sprints.teamId))
-        .where(
-          and(
-            eq(sprints.organizationId, organizationId),
-            archived ? isNotNull(sprints.archivedAt) : isNull(sprints.archivedAt),
-            ...(team ? [team] : []),
-          ),
-        )
-        .orderBy(desc(sprints.createdAt));
+      const [rawRows, orgCrypto] = await Promise.all([
+        db
+          .select({
+            sprint: sprints,
+            teamName: teams.name,
+          })
+          .from(sprints)
+          .leftJoin(teams, eq(teams.id, sprints.teamId))
+          .where(
+            and(
+              eq(sprints.organizationId, organizationId),
+              archived ? isNotNull(sprints.archivedAt) : isNull(sprints.archivedAt),
+              ...(team ? [team] : []),
+            ),
+          )
+          .orderBy(desc(sprints.createdAt)),
+        getOrgCrypto(organizationId),
+      ]);
+      const rows = rawRows.map(({ sprint, teamName }) => ({
+        sprint: sprintsCodec.decrypt(orgCrypto, sprint),
+        teamName: teamName !== null ? teamsCodec.decrypt(orgCrypto, { name: teamName }).name : null,
+      }));
 
       const sprintIds = rows.map((r) => r.sprint.id);
       if (sprintIds.length === 0) return [];
@@ -1087,22 +1138,25 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
     const body = validate(createSprintSchema, request.body);
     const teamId = await chosenTeam(organizationId, { teamId: body.teamId });
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     const [created] = await db
       .insert(sprints)
-      .values({
-        organizationId,
-        teamId,
-        name: body.name,
-        goal: body.goal ?? '',
-        status: body.status ?? 'active',
-        startDate: body.startDate ?? null,
-        endDate: body.endDate ?? null,
-        provider: body.tracker?.provider ?? null,
-        externalSprintId: body.tracker?.sprintId ?? null,
-        boardId: body.tracker?.boardId ?? null,
-        externalSprintName: body.tracker?.name ?? null,
-        createdBy: user.id,
-      })
+      .values(
+        sprintsCodec.encrypt(orgCrypto, {
+          organizationId,
+          teamId,
+          name: body.name,
+          goal: body.goal ?? '',
+          status: body.status ?? 'active',
+          startDate: body.startDate ?? null,
+          endDate: body.endDate ?? null,
+          provider: body.tracker?.provider ?? null,
+          externalSprintId: body.tracker?.sprintId ?? null,
+          boardId: body.tracker?.boardId ?? null,
+          externalSprintName: body.tracker?.name ?? null,
+          createdBy: user.id,
+        }),
+      )
       .returning({ id: sprints.id });
 
     if (body.tracker) {
@@ -1142,23 +1196,26 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
 
     const teamId = body.teamId !== undefined ? await chosenTeam(organizationId, { teamId: body.teamId }) : sprint.teamId;
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     await db
       .update(sprints)
-      .set({
-        ...(body.name !== undefined && { name: body.name }),
-        ...(body.goal !== undefined && { goal: body.goal }),
-        ...(body.status !== undefined && { status: body.status }),
-        ...(body.startDate !== undefined && { startDate: body.startDate }),
-        ...(body.endDate !== undefined && { endDate: body.endDate }),
-        ...(body.teamId !== undefined && { teamId }),
-        ...(body.tracker !== undefined && {
-          provider: body.tracker?.provider ?? null,
-          externalSprintId: body.tracker?.sprintId ?? null,
-          boardId: body.tracker?.boardId ?? null,
-          externalSprintName: body.tracker?.name ?? null,
+      .set(
+        sprintsCodec.encrypt(orgCrypto, {
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.goal !== undefined && { goal: body.goal }),
+          ...(body.status !== undefined && { status: body.status }),
+          ...(body.startDate !== undefined && { startDate: body.startDate }),
+          ...(body.endDate !== undefined && { endDate: body.endDate }),
+          ...(body.teamId !== undefined && { teamId }),
+          ...(body.tracker !== undefined && {
+            provider: body.tracker?.provider ?? null,
+            externalSprintId: body.tracker?.sprintId ?? null,
+            boardId: body.tracker?.boardId ?? null,
+            externalSprintName: body.tracker?.name ?? null,
+          }),
+          updatedAt: new Date(),
         }),
-        updatedAt: new Date(),
-      })
+      )
       .where(eq(sprints.id, sprint.id));
 
     return reply.code(204).send();
@@ -1497,15 +1554,27 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
         }
       };
 
-      const rows = await loadRows();
+      const [rows, orgCrypto] = await Promise.all([loadRows(), getOrgCrypto(organizationId)]);
+      const kindCodec = {
+        capacity: capacityPlansCodec,
+        planning: planningSessionsCodec,
+        refinement: refinementsCodec,
+        standup: standupsCodec,
+        'sprint-review': sprintReviewsCodec,
+        retrospective: retrospectivesCodec,
+        'health-check': healthChecksCodec,
+      }[kind];
       return rows
         .filter((row) => row.currentSprintId !== sprint.id)
         .map((row) => ({
           id: row.id,
-          name: row.name,
+          name: kindCodec.decrypt(orgCrypto, { name: row.name }).name,
           createdAt: row.createdAt.toISOString(),
           currentSprintId: row.currentSprintId,
-          currentSprintName: row.currentSprintName ?? null,
+          currentSprintName:
+            row.currentSprintName !== null
+              ? sprintsCodec.decrypt(orgCrypto, { name: row.currentSprintName }).name
+              : null,
         }));
     },
   );

@@ -483,8 +483,13 @@ describe('how many places guests take', () => {
     const { guest, link } = await guestInSession(hosted);
     assert.equal((await joinLink(guest, link, 'Gwendolyn')).statusCode, 200);
     assert.equal(await guestCount(), 1);
-    const [row] = await db.execute(sql`select name from planning_guests`);
-    assert.equal(row!.name, 'Gwendolyn');
+    const [row] = await db.execute<{ organization_id: string; name: string }>(
+      sql`select organization_id, name from planning_guests`,
+    );
+    const { getOrgCrypto, isEncryptedValue } = await import('./org-crypto.ts');
+    const { planningGuestsCodec } = await import('./org-codecs.ts');
+    assert.equal(isEncryptedValue(row!.name), true);
+    assert.equal(planningGuestsCodec.decrypt(await getOrgCrypto(row!.organization_id), { name: row!.name }).name, 'Gwendolyn');
   });
 
   test('joining is limited per address, links that do not work included', async () => {
@@ -689,7 +694,12 @@ describe('how many places guests take in the other meetings', () => {
     await joinLink(guest, link, 'Gwen');
     assert.equal((await joinLink(guest, link, 'Gwendolyn')).statusCode, 200);
     assert.equal(await meetingGuestCount(), 1);
-    const [row] = await db.execute(sql`select name from refinement_guests`);
-    assert.equal(row!.name, 'Gwendolyn');
+    const [row] = await db.execute<{ organization_id: string; name: string }>(
+      sql`select organization_id, name from refinement_guests`,
+    );
+    const { getOrgCrypto, isEncryptedValue } = await import('./org-crypto.ts');
+    const { refinementGuestsCodec } = await import('./org-codecs.ts');
+    assert.equal(isEncryptedValue(row!.name), true);
+    assert.equal(refinementGuestsCodec.decrypt(await getOrgCrypto(row!.organization_id), { name: row!.name }).name, 'Gwendolyn');
   });
 });

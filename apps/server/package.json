@@ -7,6 +7,7 @@
     "dev": "node --watch --env-file-if-exists=../../.env src/index.ts",
     "start": "node src/index.ts",
     "migrate": "node --env-file-if-exists=../../.env src/migrate-cli.ts",
+    "encrypt-data": "node --env-file-if-exists=../../.env src/encrypt-data-cli.ts",
     "reset-password": "node --env-file-if-exists=../../.env src/reset-password-cli.ts",
     "enable-password-sign-in": "node --env-file-if-exists=../../.env src/enable-password-sign-in-cli.ts",
     "typecheck": "tsc",

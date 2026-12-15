@@ -27,6 +27,21 @@ import {
   users,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import {
+  capacityPlansCodec,
+  planningSessionsCodec,
+  planningStoriesCodec,
+  recurringMeetingsCodec,
+  refinementsCodec,
+  refinementStoriesCodec,
+  retrospectiveCardsCodec,
+  retrospectiveGroupsCodec,
+  retrospectivesCodec,
+  standupAnswersCodec,
+  standupDaysCodec,
+  standupsCodec,
+} from './org-codecs.ts';
+import { getOrgCryptoMap } from './org-crypto.ts';
 
 /**
  * What a person can do with their own account, whichever organisation they
@@ -116,8 +131,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .where(eq(members.userId, user.id))
       .orderBy(asc(members.createdAt));
 
-    const planningVotesCast = await db
+    const rawPlanningVotes = await db
       .select({
+        organizationId: planningVotes.organizationId,
         organisation: organisations.name,
         session: planningSessions.name,
         story: planningStories.title,
@@ -129,8 +145,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .innerJoin(organisations, eq(organisations.id, planningVotes.organizationId))
       .where(eq(planningVotes.userId, user.id))
       .orderBy(asc(planningSessions.createdAt), asc(planningStories.createdAt));
-    const refinementAnswers = await db
+    const rawRefinementAnswers = await db
       .select({
+        organizationId: refinementChecks.organizationId,
         organisation: organisations.name,
         refinement: refinements.name,
         story: refinementStories.title,
@@ -142,8 +159,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .innerJoin(organisations, eq(organisations.id, refinementChecks.organizationId))
       .where(eq(refinementChecks.userId, user.id))
       .orderBy(asc(refinements.createdAt), asc(refinementStories.createdAt));
-    const retrospectiveCardsWritten = await db
+    const rawRetrospectiveCards = await db
       .select({
+        organizationId: retrospectiveCards.organizationId,
         organisation: organisations.name,
         retrospective: retrospectives.name,
         column: retrospectiveCards.column,
@@ -157,15 +175,14 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .orderBy(asc(retrospectiveCards.createdAt));
     // A vote goes to a card or a group, which have no name of their own, so
     // say which retrospective it was in and what the card or group says.
-    const retrospectiveVotesCast = await db
+    const rawRetrospectiveVotes = await db
       .select({
+        organizationId: retrospectiveVotes.organizationId,
         organisation: organisations.name,
         retrospective: retrospectives.name,
         votes: retrospectiveVotes.count,
-        target: sql<string | null>`coalesce(
-          (select c.text from retrospective_cards c where c.id = ${retrospectiveVotes.targetId}),
-          (select g.title from retrospective_groups g where g.id = ${retrospectiveVotes.targetId})
-        )`,
+        cardText: sql<string | null>`(select c.text from retrospective_cards c where c.id = ${retrospectiveVotes.targetId})`,
+        groupTitle: sql<string | null>`(select g.title from retrospective_groups g where g.id = ${retrospectiveVotes.targetId})`,
       })
       .from(retrospectiveVotes)
       .innerJoin(retrospectives, eq(retrospectives.id, retrospectiveVotes.retrospectiveId))
@@ -200,8 +217,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .where(eq(actionReminderOptOuts.userId, user.id));
     // The meetings they scheduled. Deleting the account keeps these, without
     // them: the meetings are the team's, and an owner or admin can stop them.
-    const scheduledMeetings = await db
+    const rawScheduledMeetings = await db
       .select({
+        organizationId: recurringMeetings.organizationId,
         organisation: organisations.name,
         kind: recurringMeetings.kind,
         name: recurringMeetings.name,
@@ -216,8 +234,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .where(eq(recurringMeetings.createdBy, user.id))
       .orderBy(asc(recurringMeetings.createdAt));
 
-    const standupUpdates = await db
+    const rawStandupUpdates = await db
       .select({
+        organizationId: standupAnswers.organizationId,
         organisation: organisations.name,
         standup: standups.name,
         day: standupDays.day,
@@ -231,8 +250,9 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .where(eq(standupAnswers.userId, user.id))
       .orderBy(asc(standupDays.day));
 
-    const capacityDaysAway = await db
+    const rawCapacityDaysAway = await db
       .select({
+        organizationId: capacityAvailability.organizationId,
         organisation: organisations.name,
         plan: capacityPlans.name,
         startDate: capacityPlans.startDate,
@@ -245,6 +265,80 @@ export const accountRoutes: FastifyPluginAsync<{ auth: Auth }> = async (app, { a
       .innerJoin(organisations, eq(organisations.id, capacityAvailability.organizationId))
       .where(eq(capacityAvailability.userId, user.id))
       .orderBy(asc(capacityPlans.createdAt));
+
+    const orgCryptoMap = await getOrgCryptoMap([
+      ...rawPlanningVotes.map((row) => row.organizationId),
+      ...rawRefinementAnswers.map((row) => row.organizationId),
+      ...rawRetrospectiveCards.map((row) => row.organizationId),
+      ...rawRetrospectiveVotes.map((row) => row.organizationId),
+      ...rawScheduledMeetings.map((row) => row.organizationId),
+      ...rawStandupUpdates.map((row) => row.organizationId),
+      ...rawCapacityDaysAway.map((row) => row.organizationId),
+    ]);
+
+    const planningVotesCast = rawPlanningVotes.map(({ organizationId, session, story, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        session: planningSessionsCodec.decrypt(orgCrypto, { name: session }).name,
+        story: planningStoriesCodec.decrypt(orgCrypto, { title: story }).title,
+      };
+    });
+    const refinementAnswers = rawRefinementAnswers.map(({ organizationId, refinement, story, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        refinement: refinementsCodec.decrypt(orgCrypto, { name: refinement }).name,
+        story: refinementStoriesCodec.decrypt(orgCrypto, { title: story }).title,
+      };
+    });
+    const retrospectiveCardsWritten = rawRetrospectiveCards.map(({ organizationId, retrospective, text, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        retrospective: retrospectivesCodec.decrypt(orgCrypto, { name: retrospective }).name,
+        text: retrospectiveCardsCodec.decrypt(orgCrypto, { text }).text,
+      };
+    });
+    const retrospectiveVotesCast = rawRetrospectiveVotes.map(
+      ({ organizationId, retrospective, cardText, groupTitle, ...rest }) => {
+        const orgCrypto = orgCryptoMap.get(organizationId)!;
+        const target =
+          cardText !== null
+            ? retrospectiveCardsCodec.decrypt(orgCrypto, { text: cardText }).text
+            : groupTitle !== null
+              ? retrospectiveGroupsCodec.decrypt(orgCrypto, { title: groupTitle }).title
+              : null;
+        return {
+          ...rest,
+          retrospective: retrospectivesCodec.decrypt(orgCrypto, { name: retrospective }).name,
+          target,
+        };
+      },
+    );
+    const scheduledMeetings = rawScheduledMeetings.map(({ organizationId, name, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        name: recurringMeetingsCodec.decrypt(orgCrypto, { name }).name,
+      };
+    });
+    const standupUpdates = rawStandupUpdates.map(({ organizationId, standup, questions, answers, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        standup: standupsCodec.decrypt(orgCrypto, { name: standup }).name,
+        questions: standupDaysCodec.decrypt(orgCrypto, { questions }).questions,
+        answers: standupAnswersCodec.decrypt(orgCrypto, { answers }).answers,
+      };
+    });
+    const capacityDaysAway = rawCapacityDaysAway.map(({ organizationId, plan, ...rest }) => {
+      const orgCrypto = orgCryptoMap.get(organizationId)!;
+      return {
+        ...rest,
+        plan: capacityPlansCodec.decrypt(orgCrypto, { name: plan }).name,
+      };
+    });
 
     reply.header('content-type', 'application/json; charset=utf-8');
     reply.header('content-disposition', 'attachment; filename="openscrum-my-data.json"');

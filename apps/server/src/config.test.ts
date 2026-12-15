@@ -49,4 +49,16 @@ describe('configuration', () => {
     assert.equal(usesDefaultDatabasePassword('postgres://openscrum@db:5432/openscrum'), false);
     assert.equal(usesDefaultDatabasePassword('not a url'), false);
   });
+
+  test('ENCRYPTION_KEY and ENCRYPTION_KEY_PREVIOUS are optional and require at least 32 characters', () => {
+    assert.equal(parseConfig(required).ENCRYPTION_KEY, undefined);
+    assert.equal(parseConfig({ ...required, ENCRYPTION_KEY: '' }).ENCRYPTION_KEY, undefined);
+    const keyA = 'a'.repeat(32);
+    const keyB = 'b'.repeat(32);
+    const parsed = parseConfig({ ...required, ENCRYPTION_KEY: keyA, ENCRYPTION_KEY_PREVIOUS: keyB });
+    assert.equal(parsed.ENCRYPTION_KEY, keyA);
+    assert.equal(parsed.ENCRYPTION_KEY_PREVIOUS, keyB);
+    assert.throws(() => parseConfig({ ...required, ENCRYPTION_KEY: 'too-short' }));
+    assert.throws(() => parseConfig({ ...required, ENCRYPTION_KEY_PREVIOUS: 'too-short' }));
+  });
 });

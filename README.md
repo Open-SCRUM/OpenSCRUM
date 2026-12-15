@@ -56,6 +56,7 @@ Set `AUTH_SECRET` in `.env` first (the file explains how). Then open http://loca
 | `pnpm build` | Builds the web app for production |
 | `pnpm db:generate` | Creates a migration after changing the database schema |
 | `pnpm --filter @openscrum/server migrate` | Applies the pending migrations and exits, without starting the server |
+| `pnpm --filter @openscrum/server encrypt-data --backfill` | Encrypts existing plaintext organisation rows at rest (or `--rotate-master-key` to re-wrap org DEKs and instance secrets) |
 | `pnpm docs:dev` | Previews the documentation site with reloading |
 | `pnpm docs:build` | Builds the documentation site into `docs/.vitepress/dist` |
 
@@ -160,7 +161,7 @@ OpenSCRUM is built self-hosted first, but the same code also runs as a hosted mu
 3. **The only difference between editions is the `MULTI_TENANT` setting**, which controls who may sign up and create organisations (`apps/server/src/auth.ts`). Avoid adding other edition-specific branches.
 4. **Real-time state goes through the `PubSub` and `Presence` interfaces** (`apps/server/src/realtime/`), on channels prefixed with the organisation, so they can be backed by Redis when running several server instances. Anything that must survive a restart (votes, estimates) lives in the database, not in memory.
 5. **The server is stateless and configured only by environment variables** (`apps/server/src/config.ts`).
-6. **Issue trackers are adapters behind the `Tracker` interface** (`apps/server/src/trackers/`), built on each tracker's SDK: `@linear/sdk` for Linear and `jira.js` for Jira. Use the SDK rather than hand-written requests when adding to them. Code that uses a tracker must not depend on which one it is, so that more trackers and other ways of signing in (such as OAuth for the hosted service) can be added without touching it. Their tokens are encrypted at rest (`apps/server/src/crypto.ts`) and never sent to the browser.
+6. **Issue trackers are adapters behind the `Tracker` interface** (`apps/server/src/trackers/`), built on each tracker's SDK: `@linear/sdk` for Linear and `jira.js` for Jira. Use the SDK rather than hand-written requests when adding to them. Code that uses a tracker must not depend on which one it is, so that more trackers and other ways of signing in (such as OAuth for the hosted service) can be added without touching it. Organisation content and credentials are encrypted at rest with per-organisation salted DEKs (`apps/server/src/org-crypto.ts` and `apps/server/src/org-codecs.ts`), and tracker tokens are never sent to the browser.
 
 ## Licence
 

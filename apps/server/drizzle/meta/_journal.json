@@ -386,6 +386,13 @@
       "when": 1796914040930,
       "tag": "0054_sprint_hub",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797344953238,
+      "tag": "0055_org_encryption_at_rest",
+      "breakpoints": true
     }
   ]
 }

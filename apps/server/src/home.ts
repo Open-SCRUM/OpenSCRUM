@@ -19,6 +19,15 @@ import {
   standups,
   teamMembers,
 } from './db/schema.ts';
+import {
+  healthChecksCodec,
+  planningSessionsCodec,
+  refinementsCodec,
+  retrospectivesCodec,
+  sprintReviewsCodec,
+  standupsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto, type OrgCrypto } from './org-crypto.ts';
 import type { LiveChannel, Presence } from './realtime/presence.ts';
 
 /** How many meetings Recent shows. */
@@ -84,10 +93,19 @@ const everyMeeting = sql`(
 
 const iso = (value: Date | string) => new Date(value).toISOString();
 
-const toMeeting = (row: Row): HomeMeeting => ({
+const meetingNameCodec = {
+  planning: planningSessionsCodec,
+  refinement: refinementsCodec,
+  retrospective: retrospectivesCodec,
+  'health-check': healthChecksCodec,
+  standup: standupsCodec,
+  'sprint-review': sprintReviewsCodec,
+} as const;
+
+const toMeeting = (row: Row, orgCrypto: OrgCrypto): HomeMeeting => ({
   type: row.type,
   id: row.id,
-  name: row.name,
+  name: meetingNameCodec[row.type].decrypt(orgCrypto, { name: row.name }).name,
   teamId: row.team_id,
   startedAt: iso(row.started_at),
   phase: (row.phase as RetroPhase | null) ?? null,
@@ -151,10 +169,11 @@ export const homeRoutes: FastifyPluginAsync<{ presence: Presence }> = async (app
     const ids = [...new Set([...channels.keys()].map((key) => key.split(':')[1]!))];
     const keyOf = (meeting: HomeMeeting) => `${meeting.type}:${meeting.id}`;
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     // An id is one meeting's, but the kind is checked too, as the channel names it.
     const most = ids.length * HOME_MEETING_TYPES.length;
     const live: LiveMeeting[] = (ids.length > 0 ? await find([sql`id in (${uuids(ids)})`], most) : [])
-      .map(toMeeting)
+      .map((row) => toMeeting(row, orgCrypto))
       .flatMap((meeting) => {
         const channel = channels.get(keyOf(meeting));
         return channel
@@ -166,7 +185,7 @@ export const homeRoutes: FastifyPluginAsync<{ presence: Presence }> = async (app
     // The live ones are already at the top, so Recent is the others.
     const isLive = new Set(live.map(keyOf));
     const recent = (await find([], RECENT + live.length))
-      .map(toMeeting)
+      .map((row) => toMeeting(row, orgCrypto))
       .filter((meeting) => !isLive.has(keyOf(meeting)))
       .slice(0, RECENT);
 

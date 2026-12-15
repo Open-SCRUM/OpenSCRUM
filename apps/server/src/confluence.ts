@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { db } from './db/client.ts';
 import { confluencePages, confluenceTeamTargets, trackerConnections } from './db/schema.ts';
 import { fail } from './http.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { enforce } from './rate-limits.ts';
 import {
   loadSummary,
@@ -419,12 +420,13 @@ async function publish(
       }
     }
 
+    const orgCrypto = await getOrgCrypto(where.organizationId);
     const url = pageUrl(access, page);
     const row = {
       site: access.site,
       pageId: String(page.id),
       spaceId: String(page.spaceId ?? existing?.spaceId ?? target.spaceId),
-      url,
+      url: orgCrypto.encrypt('confluence_pages.url', url),
       publishedBy: where.userId,
       publishedAt: new Date(),
     };
@@ -541,7 +543,11 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
           : [];
         // A page deleted in Confluence is not one to update: the summary is
         // published afresh, offered in the space its page was in.
-        const page = stored && (await currentPage(clientFor(found.access), stored.pageId)) ? { url: stored.url } : null;
+        const orgCrypto = stored ? await getOrgCrypto(organizationId) : undefined;
+        const page =
+          stored && (await currentPage(clientFor(found.access), stored.pageId))
+            ? { url: orgCrypto!.decrypt('confluence_pages.url', stored.url) }
+            : null;
         const offered = target ?? (stored && !page ? { spaceId: stored.spaceId, parentId: null } : null);
         return { state: 'ready', page, target: offered };
       },

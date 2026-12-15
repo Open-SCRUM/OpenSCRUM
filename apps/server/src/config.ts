@@ -27,6 +27,11 @@ const schema = z.object({
   WEB_DIST: z.string().optional(),
   // Signs session cookies. Generate with: openssl rand -base64 32
   AUTH_SECRET: z.string().min(32),
+  // Optional master key for encrypting stored secrets and organisation data at
+  // rest. Falls back to AUTH_SECRET when unset. Generate with: openssl rand -base64 32
+  ENCRYPTION_KEY: optional(z.string().min(32)),
+  // Previous master key, accepted for decryption while rotating ENCRYPTION_KEY.
+  ENCRYPTION_KEY_PREVIOUS: optional(z.string().min(32)),
   // The address people open in their browser, e.g. https://scrum.example.com
   PUBLIC_URL: z.url(),
   // The proxies allowed to say, in X-Forwarded-For, which address a request

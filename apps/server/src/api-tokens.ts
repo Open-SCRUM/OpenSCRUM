@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { db } from './db/client.ts';
 import { apiTokens, members, users } from './db/schema.ts';
 import { fail } from './http.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 
 // A personal API token lets a script act as the person who made it, in the
 // organisation they made it in, with exactly the permissions they have there.
@@ -190,25 +191,33 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
   };
 
   // The person's own tokens in the organisation they are working in.
-  app.get('/api/api-tokens', (request) => {
+  app.get('/api/api-tokens', async (request) => {
     const { user, organizationId } = request.org!;
-    return db
-      .select(listed)
-      .from(apiTokens)
-      .where(and(eq(apiTokens.organizationId, organizationId), eq(apiTokens.userId, user.id)))
-      .orderBy(asc(apiTokens.createdAt));
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select(listed)
+        .from(apiTokens)
+        .where(and(eq(apiTokens.organizationId, organizationId), eq(apiTokens.userId, user.id)))
+        .orderBy(asc(apiTokens.createdAt)),
+      getOrgCrypto(organizationId),
+    ]);
+    return rows.map((row) => ({ ...row, name: orgCrypto.decrypt('api_tokens.name', row.name) }));
   });
 
   // Every token in the organisation, for owners and admins to keep an eye on.
-  app.get('/api/api-tokens/organisation', (request) => {
+  app.get('/api/api-tokens/organisation', async (request) => {
     const { organizationId, role } = request.org!;
     if (role !== 'owner' && role !== 'admin') fail(403, 'Only an owner or admin can see everyone’s tokens.');
-    return db
-      .select({ ...listed, ownerName: users.name, ownerEmail: users.email })
-      .from(apiTokens)
-      .innerJoin(users, eq(users.id, apiTokens.userId))
-      .where(eq(apiTokens.organizationId, organizationId))
-      .orderBy(asc(users.name), asc(apiTokens.createdAt));
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({ ...listed, ownerName: users.name, ownerEmail: users.email })
+        .from(apiTokens)
+        .innerJoin(users, eq(users.id, apiTokens.userId))
+        .where(eq(apiTokens.organizationId, organizationId))
+        .orderBy(asc(users.name), asc(apiTokens.createdAt)),
+      getOrgCrypto(organizationId),
+    ]);
+    return rows.map((row) => ({ ...row, name: orgCrypto.decrypt('api_tokens.name', row.name) }));
   });
 
   // The only time the whole token is ever shown.
@@ -221,13 +230,14 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
       fail(409, `You can have ${MAX_TOKENS} tokens. Revoke one you no longer use first.`);
     }
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     const token = `${API_TOKEN_PREFIX}${randomBytes(32).toString('base64url')}`;
     const [created] = await db
       .insert(apiTokens)
       .values({
         organizationId,
         userId: user.id,
-        name: body.data.name,
+        name: orgCrypto.encrypt('api_tokens.name', body.data.name),
         scope: body.data.scope,
         tokenHash: hash(token),
         hint: token.slice(0, API_TOKEN_PREFIX.length + 4),
@@ -236,7 +246,7 @@ export const apiTokenRoutes: FastifyPluginAsync = async (app) => {
           : null,
       })
       .returning(listed);
-    return { ...created!, token };
+    return { ...created!, name: body.data.name, token };
   });
 
   // People revoke their own tokens; owners and admins can revoke anyone's in their organisation.

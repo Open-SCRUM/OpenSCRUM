@@ -284,10 +284,16 @@ describe('keeping a skeleton', () => {
 
     assert.deepEqual(await meetings(organizationId), [1, 1, 1]);
     assert.equal(await count('planning_observers', organizationId), 0);
-    const [session] = await db.execute(
-      sql`select name, created_at, guest_link, created_by from planning_sessions`,
-    );
-    assert.equal(session!.name, 'Sprint 12');
+    const { getOrgCrypto } = await import('./org-crypto.ts');
+    const { planningSessionsCodec, refinementsCodec, retrospectivesCodec } = await import('./org-codecs.ts');
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const [session] = await db.execute<{
+      name: string;
+      created_at: Date;
+      guest_link: string | null;
+      created_by: string | null;
+    }>(sql`select name, created_at, guest_link, created_by from planning_sessions`);
+    assert.equal(planningSessionsCodec.decrypt(orgCrypto, { name: session!.name }).name, 'Sprint 12');
     assert.ok(session!.created_at);
     assert.equal(session!.created_by, null);
     // The story with an estimate stays, without its words; the other goes.
@@ -307,10 +313,10 @@ describe('keeping a skeleton', () => {
     ]) {
       assert.equal(await count(table, organizationId), 0, table);
     }
-    const [retro] = await db.execute(sql`select name from retrospectives`);
-    assert.equal(retro!.name, 'Retro 12');
-    const [refinement] = await db.execute(sql`select name from refinements`);
-    assert.equal(refinement!.name, 'Refine 12');
+    const [retro] = await db.execute<{ name: string }>(sql`select name from retrospectives`);
+    assert.equal(retrospectivesCodec.decrypt(orgCrypto, { name: retro!.name }).name, 'Retro 12');
+    const [refinement] = await db.execute<{ name: string }>(sql`select name from refinements`);
+    assert.equal(refinementsCodec.decrypt(orgCrypto, { name: refinement!.name }).name, 'Refine 12');
   });
 
   test('does the same again harmlessly, and deleting later removes the skeletons', async () => {
@@ -460,13 +466,27 @@ describe('guests of retrospectives, refinement meetings and health checks', () =
 
     await runRetention();
 
+    const { getOrgCrypto } = await import('./org-crypto.ts');
+    const { healthChecksCodec, refinementsCodec, retrospectivesCodec } = await import('./org-codecs.ts');
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const codecs = {
+      retrospective: retrospectivesCodec,
+      refinement: refinementsCodec,
+      'health-check': healthChecksCodec,
+    } as const;
     for (const { kind, id, link, guest } of joined) {
       const [meetingTable, guestTable] = tables[kind];
       assert.equal(await count(guestTable, organizationId), 0, guestTable);
-      const [row] = await db.execute(
-        sql.raw(`select name, guest_link, guest_link_expires_at from ${meetingTable} where id = '${id}'`),
+      const [row] = await db.execute<{
+        name: string;
+        guest_link: string | null;
+        guest_link_expires_at: Date | null;
+      }>(sql.raw(`select name, guest_link, guest_link_expires_at from ${meetingTable} where id = '${id}'`));
+      assert.deepEqual(
+        { ...row, name: codecs[kind].decrypt(orgCrypto, { name: row!.name }).name },
+        { name: `Old ${kind}`, guest_link: null, guest_link_expires_at: null },
+        kind,
       );
-      assert.deepEqual(row, { name: `Old ${kind}`, guest_link: null, guest_link_expires_at: null }, kind);
       assert.equal((await visitor(hosted)('POST', `/api/guest/links/${link}/join`, { name: 'Late' })).statusCode, 404);
       assert.equal((await guest('GET', `${bases[kind]}/${id}`)).statusCode, 401, kind);
     }

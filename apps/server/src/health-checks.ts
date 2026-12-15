@@ -86,6 +86,12 @@ import {
 } from './db/schema.ts';
 import { escapeMarkdown, seriesShownFor } from './retrospectives.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import {
+  healthCheckActionsCodec,
+  healthCheckAreasCodec,
+  healthChecksCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -165,22 +171,25 @@ export async function insertHealthCheck(
   { areas, ...values }: NewHealthCheck,
   tx: Pick<typeof db, 'insert'>,
 ): Promise<string | undefined> {
+  const orgCrypto = await getOrgCrypto(values.organizationId);
   const [healthCheck] = await tx
     .insert(healthChecks)
-    .values({ ...values, facilitatorId: values.createdBy })
+    .values(healthChecksCodec.encrypt(orgCrypto, { ...values, facilitatorId: values.createdBy }))
     .onConflictDoNothing()
     .returning({ id: healthChecks.id });
   if (!healthCheck) return undefined;
   if (areas.length > 0) {
     await tx.insert(healthCheckAreas).values(
-      areas.map((area, position) => ({
-        organizationId: values.organizationId,
-        healthCheckId: healthCheck.id,
-        name: area.name,
-        greenText: area.green,
-        redText: area.red,
-        position,
-      })),
+      areas.map((area, position) =>
+        healthCheckAreasCodec.encrypt(orgCrypto, {
+          organizationId: values.organizationId,
+          healthCheckId: healthCheck.id,
+          name: area.name,
+          greenText: area.green,
+          redText: area.red,
+          position,
+        }),
+      ),
     );
   }
   return healthCheck.id;
@@ -321,7 +330,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, organizationId)));
     if (!row) return undefined;
     if (!(await canAccessPrivateMeeting(organizationId, row.healthCheck, userId))) return undefined;
-    return row;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return { ...row, healthCheck: healthChecksCodec.decrypt(orgCrypto, row.healthCheck) };
   }
 
   /**
@@ -336,32 +346,41 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .select()
       .from(healthChecks)
       .where(and(eq(healthChecks.id, id), eq(healthChecks.organizationId, viewer.organizationId)));
-    return healthCheck && { healthCheck, role: '' };
+    if (!healthCheck) return undefined;
+    const orgCrypto = await getOrgCrypto(viewer.organizationId);
+    return { healthCheck: healthChecksCodec.decrypt(orgCrypto, healthCheck), role: '' };
   }
 
-  const areasOf = (healthCheckId: string) =>
-    db
+  const areasOf = async (healthCheckId: string) => {
+    const rows = await db
       .select()
       .from(healthCheckAreas)
       .where(eq(healthCheckAreas.healthCheckId, healthCheckId))
       .orderBy(asc(healthCheckAreas.position), asc(healthCheckAreas.id));
+    if (rows.length === 0) return rows;
+    const orgCrypto = await getOrgCrypto(rows[0]!.organizationId);
+    return healthCheckAreasCodec.decryptAll(orgCrypto, rows);
+  };
 
   /** The action items, each with its owner's name; "Former member" if the owner has left. */
-  async function actionsOf(healthCheckId: string) {
-    const rows = await db
-      .select({
-        id: healthCheckActions.id,
-        areaId: healthCheckActions.areaId,
-        title: healthCheckActions.title,
-        ownerId: healthCheckActions.ownerId,
-        ownerName: users.name,
-        doneAt: healthCheckActions.doneAt,
-      })
-      .from(healthCheckActions)
-      .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
-      .where(eq(healthCheckActions.healthCheckId, healthCheckId))
-      .orderBy(asc(healthCheckActions.createdAt), asc(healthCheckActions.id));
-    return rows.map(
+  async function actionsOf(organizationId: string, healthCheckId: string) {
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: healthCheckActions.id,
+          areaId: healthCheckActions.areaId,
+          title: healthCheckActions.title,
+          ownerId: healthCheckActions.ownerId,
+          ownerName: users.name,
+          doneAt: healthCheckActions.doneAt,
+        })
+        .from(healthCheckActions)
+        .leftJoin(users, eq(users.id, healthCheckActions.ownerId))
+        .where(eq(healthCheckActions.healthCheckId, healthCheckId))
+        .orderBy(asc(healthCheckActions.createdAt), asc(healthCheckActions.id)),
+      getOrgCrypto(organizationId),
+    ]);
+    return healthCheckActionsCodec.decryptAll(orgCrypto, rows).map(
       (row): HealthActionState => ({
         id: row.id,
         areaId: row.areaId,
@@ -394,7 +413,9 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       )
       .orderBy(desc(healthChecks.createdAt), desc(healthChecks.id))
       .limit(1);
-    return previous;
+    if (!previous) return undefined;
+    const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
+    return healthChecksCodec.decrypt(orgCrypto, previous);
   }
 
   /**
@@ -489,7 +510,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           }
         : null,
       currentAreaId: healthCheck.currentAreaId,
-      actions: await actionsOf(healthCheck.id),
+      actions: await actionsOf(organizationId, healthCheck.id),
       // The series is the members' to see and change.
       seriesId: guest ? null : await seriesShownFor(healthCheck),
       isPrivate: Boolean(healthCheck.isPrivate && healthCheck.teamId),
@@ -508,39 +529,43 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
 
   // The health checks in use, newest first, or with `?archived=true` the archived ones.
   // `?team=` limits them to one team's, or with `mine` to those of the person's teams.
-  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/health-checks', (request) =>
-    db
-      .select({
-        id: healthChecks.id,
-        name: healthChecks.name,
-        createdAt: healthChecks.createdAt,
-        archivedAt: healthChecks.archivedAt,
-        teamId: healthChecks.teamId,
-        isPrivate: healthChecks.isPrivate,
-      })
-      .from(healthChecks)
-      .where(
-        and(
-          eq(healthChecks.organizationId, request.org!.organizationId),
-          request.query.archived === 'true'
-            ? isNotNull(healthChecks.archivedAt)
-            : isNull(healthChecks.archivedAt),
-          privateMeetingFilter(
-            healthChecks.teamId,
-            healthChecks.isPrivate,
-            request.org!.organizationId,
-            request.org!.user.id,
+  app.get<{ Querystring: { archived?: string; team?: string } }>('/api/health-checks', async (request) => {
+    const [rows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: healthChecks.id,
+          name: healthChecks.name,
+          createdAt: healthChecks.createdAt,
+          archivedAt: healthChecks.archivedAt,
+          teamId: healthChecks.teamId,
+          isPrivate: healthChecks.isPrivate,
+        })
+        .from(healthChecks)
+        .where(
+          and(
+            eq(healthChecks.organizationId, request.org!.organizationId),
+            request.query.archived === 'true'
+              ? isNotNull(healthChecks.archivedAt)
+              : isNull(healthChecks.archivedAt),
+            privateMeetingFilter(
+              healthChecks.teamId,
+              healthChecks.isPrivate,
+              request.org!.organizationId,
+              request.org!.user.id,
+            ),
+            teamFilter(
+              healthChecks.teamId,
+              request.org!.organizationId,
+              request.org!.user.id,
+              request.query.team,
+            ),
           ),
-          teamFilter(
-            healthChecks.teamId,
-            request.org!.organizationId,
-            request.org!.user.id,
-            request.query.team,
-          ),
-        ),
-      )
-      .orderBy(desc(healthChecks.archivedAt), desc(healthChecks.createdAt), desc(healthChecks.id)),
-  );
+        )
+        .orderBy(desc(healthChecks.archivedAt), desc(healthChecks.createdAt), desc(healthChecks.id)),
+      getOrgCrypto(request.org!.organizationId),
+    ]);
+    return healthChecksCodec.decryptAll(orgCrypto, rows);
+  });
 
   app.get<{ Querystring: { team?: string } }>('/api/health-checks/start-defaults', async (request) => {
     const { organizationId } = request.org!;
@@ -590,29 +615,36 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   app.get<{ Querystring: { team?: string } }>('/api/health-checks/history', async (request) => {
     const { organizationId, user } = request.org!;
     const teamId = await chosenTeam(organizationId, { teamId: request.query.team ?? null });
-    const checks = (
-      await db
-        .select({ id: healthChecks.id, name: healthChecks.name, createdAt: healthChecks.createdAt })
-        .from(healthChecks)
-        .where(
-          and(
-            eq(healthChecks.organizationId, organizationId),
-            teamId ? eq(healthChecks.teamId, teamId) : isNull(healthChecks.teamId),
-            privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, organizationId, user.id),
-            eq(healthChecks.phase, 'discuss'),
-          ),
-        )
-        .orderBy(desc(healthChecks.createdAt), desc(healthChecks.id))
-        .limit(12)
-    ).reverse();
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const checks = healthChecksCodec.decryptAll(
+      orgCrypto,
+      (
+        await db
+          .select({ id: healthChecks.id, name: healthChecks.name, createdAt: healthChecks.createdAt })
+          .from(healthChecks)
+          .where(
+            and(
+              eq(healthChecks.organizationId, organizationId),
+              teamId ? eq(healthChecks.teamId, teamId) : isNull(healthChecks.teamId),
+              privateMeetingFilter(healthChecks.teamId, healthChecks.isPrivate, organizationId, user.id),
+              eq(healthChecks.phase, 'discuss'),
+            ),
+          )
+          .orderBy(desc(healthChecks.createdAt), desc(healthChecks.id))
+          .limit(12)
+      ).reverse(),
+    );
 
     const ids = checks.map((check) => check.id);
     const areas = ids.length
-      ? await db
-          .select()
-          .from(healthCheckAreas)
-          .where(inArray(healthCheckAreas.healthCheckId, ids))
-          .orderBy(asc(healthCheckAreas.position))
+      ? healthCheckAreasCodec.decryptAll(
+          orgCrypto,
+          await db
+            .select()
+            .from(healthCheckAreas)
+            .where(inArray(healthCheckAreas.healthCheckId, ids))
+            .orderBy(asc(healthCheckAreas.position)),
+        )
       : [];
     const results = await resultsOf(ids);
 
@@ -712,7 +744,11 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   const nothing = z.object({});
 
   action('POST', '/name', createHealthCheckSchema, async ({ healthCheck, body }) => {
-    await db.update(healthChecks).set({ name: body.name }).where(eq(healthChecks.id, healthCheck.id));
+    const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
+    await db
+      .update(healthChecks)
+      .set(healthChecksCodec.encrypt(orgCrypto, { name: body.name }))
+      .where(eq(healthChecks.id, healthCheck.id));
   });
 
   // Anyone who can rename a health check can move it to another team, or to the whole organisation.
@@ -861,7 +897,9 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       .where(
         and(eq(healthCheckAreas.id, areaId), eq(healthCheckAreas.healthCheckId, healthCheck.id)),
       );
-    return area ?? fail(404, 'Area not found.');
+    if (!area) fail(404, 'Area not found.');
+    const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
+    return healthCheckAreasCodec.decrypt(orgCrypto, area);
   }
 
   /** Whoever may set a health check up is checked here, once, for the steps that only they take. */
@@ -881,14 +919,17 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     if (areas.some((area) => area.name.toLowerCase() === body.name.toLowerCase())) {
       fail(409, 'There is already an area with that name.');
     }
-    await db.insert(healthCheckAreas).values({
-      organizationId: healthCheck.organizationId,
-      healthCheckId: healthCheck.id,
-      name: body.name,
-      greenText: body.green,
-      redText: body.red,
-      position: Math.max(-1, ...areas.map((area) => area.position)) + 1,
-    });
+    const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
+    await db.insert(healthCheckAreas).values(
+      healthCheckAreasCodec.encrypt(orgCrypto, {
+        organizationId: healthCheck.organizationId,
+        healthCheckId: healthCheck.id,
+        name: body.name,
+        greenText: body.green,
+        redText: body.red,
+        position: Math.max(-1, ...areas.map((area) => area.position)) + 1,
+      }),
+    );
   });
 
   action('DELETE', '/areas/:itemId', nothing, async ({ healthCheck, itemId, userId, role }) => {
@@ -976,9 +1017,10 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     async ({ healthCheck, itemId, body }) => {
       requirePhase(healthCheck, 'discuss', 'Notes can be written once the votes are revealed.');
       const area = await areaIn(healthCheck, itemId);
+      const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
       await db
         .update(healthCheckAreas)
-        .set({ notes: body.notes })
+        .set(healthCheckAreasCodec.encrypt(orgCrypto, { notes: body.notes }))
         .where(eq(healthCheckAreas.id, area.id));
     },
     { guestsAllowed: true },
@@ -998,16 +1040,19 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         if (guest) fail(403, 'Only members can choose who owns an action item.');
         await requireOwner(healthCheck.organizationId, healthCheck.teamId, body.ownerId);
       }
+      const orgCrypto = await getOrgCrypto(healthCheck.organizationId);
       const [created] = await db
         .insert(healthCheckActions)
-        .values({
-          organizationId: healthCheck.organizationId,
-          healthCheckId: healthCheck.id,
-          areaId: area.id,
-          title: body.title,
-          ownerId: body.ownerId ?? null,
-          dueOn: body.dueOn ?? null,
-        })
+        .values(
+          healthCheckActionsCodec.encrypt(orgCrypto, {
+            organizationId: healthCheck.organizationId,
+            healthCheckId: healthCheck.id,
+            areaId: area.id,
+            title: body.title,
+            ownerId: body.ownerId ?? null,
+            dueOn: body.dueOn ?? null,
+          }),
+        )
         .returning({ id: healthCheckActions.id });
       pubsub.publish(teamActionsChannel(healthCheck.organizationId, healthCheck.teamId), 'changed');
       if (!healthCheck.isPrivate) {

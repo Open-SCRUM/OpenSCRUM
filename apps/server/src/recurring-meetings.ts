@@ -33,6 +33,8 @@ import { insertHealthCheck } from './health-checks.ts';
 import { fail } from './http.ts';
 import { jobs, type Job } from './jobs.ts';
 import { meetingCount } from './quotas.ts';
+import { healthCheckAreasCodec, recurringMeetingsCodec, retrospectivesCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { limitsFor } from './rate-limits.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { insertRetrospective, seriesShownFor } from './retrospectives.ts';
@@ -92,12 +94,14 @@ function stateOf(series: Series, userId: string, role: string): RecurringSeries 
 
 /** What the next meetings copy from this one: its board or areas, and how it is run. */
 async function settingsOf(kind: RecurringKind, organizationId: string, meetingId: string, userId: string) {
+  const orgCrypto = await getOrgCrypto(organizationId);
   if (kind === 'retrospective') {
-    const [meeting] = await db
+    const [rawMeeting] = await db
       .select()
       .from(retrospectives)
       .where(and(eq(retrospectives.id, meetingId), eq(retrospectives.organizationId, organizationId)));
-    if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) return undefined;
+    if (!rawMeeting || !(await canAccessPrivateMeeting(organizationId, rawMeeting, userId))) return undefined;
+    const meeting = retrospectivesCodec.decrypt(orgCrypto, rawMeeting);
     const settings: RecurringSettings = {
       kind,
       columns: meeting.columns,
@@ -113,11 +117,15 @@ async function settingsOf(kind: RecurringKind, organizationId: string, meetingId
     .from(healthChecks)
     .where(and(eq(healthChecks.id, meetingId), eq(healthChecks.organizationId, organizationId)));
   if (!meeting || !(await canAccessPrivateMeeting(organizationId, meeting, userId))) return undefined;
-  const areas = await db
-    .select({ name: healthCheckAreas.name, green: healthCheckAreas.greenText, red: healthCheckAreas.redText })
+  const rawAreas = await db
+    .select({ name: healthCheckAreas.name, greenText: healthCheckAreas.greenText, redText: healthCheckAreas.redText })
     .from(healthCheckAreas)
     .where(eq(healthCheckAreas.healthCheckId, meeting.id))
     .orderBy(asc(healthCheckAreas.position), asc(healthCheckAreas.id));
+  const areas = rawAreas.map((area) => {
+    const plain = healthCheckAreasCodec.decrypt(orgCrypto, area);
+    return { name: plain.name, green: plain.greenText, red: plain.redText };
+  });
   const settings: RecurringSettings = {
     kind,
     areas,
@@ -148,15 +156,17 @@ function upcoming(series: Pick<Series, 'repeatWeeks' | 'timeZone'>, from: Date, 
  */
 export async function createNextMeeting(seriesId: string, now = new Date()) {
   const created = await db.transaction(async (tx) => {
-    const [series] = await tx
+    const [rawSeries] = await tx
       .select()
       .from(recurringMeetings)
       .where(eq(recurringMeetings.id, seriesId))
       .for('update');
-    if (!series?.nextAt || series.pausedAt) return undefined;
-    const at = upcoming(series, series.nextAt, now);
+    if (!rawSeries?.nextAt || rawSeries.pausedAt) return undefined;
+    const orgCrypto = await getOrgCrypto(rawSeries.organizationId);
+    const series = recurringMeetingsCodec.decrypt(orgCrypto, rawSeries);
+    const at = upcoming(series, rawSeries.nextAt, now);
     if (at.getTime() - CREATE_AHEAD_MS > now.getTime()) {
-      if (at.getTime() !== series.nextAt.getTime()) {
+      if (at.getTime() !== rawSeries.nextAt.getTime()) {
         await tx.update(recurringMeetings).set({ nextAt: at }).where(eq(recurringMeetings.id, series.id));
       }
       return undefined;
@@ -266,12 +276,14 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
   async function findSeries(request: FastifyRequest<{ Params: { id: string } }>) {
     const { organizationId, user } = request.org!;
     if (!isUuid(request.params.id)) fail(404, 'Scheduled meeting not found.');
-    const [series] = await db
+    const [rawSeries] = await db
       .select()
       .from(recurringMeetings)
       .where(and(eq(recurringMeetings.id, request.params.id), eq(recurringMeetings.organizationId, organizationId)));
+    if (!rawSeries) fail(404, 'Scheduled meeting not found.');
+    const orgCrypto = await getOrgCrypto(organizationId);
+    const series = recurringMeetingsCodec.decrypt(orgCrypto, rawSeries);
     if (
-      !series ||
       !(await canAccessPrivateMeeting(
         organizationId,
         { teamId: series.teamId, isPrivate: Boolean(series.settings.isPrivate) },
@@ -308,8 +320,10 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
         ),
       )
       .orderBy(asc(recurringMeetings.nextAt), asc(recurringMeetings.id));
+    const orgCrypto = await getOrgCrypto(organizationId);
     const visible: Series[] = [];
-    for (const series of rows) {
+    for (const rawSeries of rows) {
+      const series = recurringMeetingsCodec.decrypt(orgCrypto, rawSeries);
       if (
         await canAccessPrivateMeeting(
           organizationId,
@@ -341,16 +355,16 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
     const scheduled = 'The next one is already scheduled.';
     if (await seriesShownFor({ id: meetingId, seriesId: from.seriesId })) fail(409, scheduled);
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     // The meeting keeps the series that created it, so that series' link still
     // opens it. The new one names it instead, once: two requests at once make one.
-    const [series] = await db
+    const [rawSeries] = await db
       .insert(recurringMeetings)
       .values({
         organizationId,
         kind,
         teamId: from.teamId,
-        name,
-        settings: from.settings,
+        ...recurringMeetingsCodec.encrypt(orgCrypto, { name, settings: from.settings }),
         startsAt,
         nextAt: startsAt,
         timeZone,
@@ -360,7 +374,8 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
       })
       .onConflictDoNothing()
       .returning();
-    if (!series) fail(409, scheduled);
+    if (!rawSeries) fail(409, scheduled);
+    const series = recurringMeetingsCodec.decrypt(orgCrypto, rawSeries);
     await announce(series);
     return stateOf(series, user.id, role);
   });
@@ -399,8 +414,9 @@ export const recurringRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (ap
       })
       .where(eq(recurringMeetings.id, series.id))
       .returning();
+    const orgCrypto = await getOrgCrypto(series.organizationId);
     await announce(series);
-    return stateOf(updated!, request.org!.user.id, request.org!.role);
+    return stateOf(recurringMeetingsCodec.decrypt(orgCrypto, updated!), request.org!.user.id, request.org!.role);
   });
 
   // Stops the series. The meetings it created stay, without it.

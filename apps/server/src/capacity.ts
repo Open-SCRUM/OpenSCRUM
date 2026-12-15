@@ -37,6 +37,14 @@ import {
 } from './db/schema.ts';
 import { fail } from './http.ts';
 import { admitConnection } from './live-limits.ts';
+import {
+  capacityAdditionsCodec,
+  capacityPlansCodec,
+  planningSessionsCodec,
+  planningStoriesCodec,
+  teamsCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { PubSub } from './realtime/pubsub.ts';
 import { teamTrackerDefault } from './team-settings.ts';
@@ -114,7 +122,9 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       .select()
       .from(capacityPlans)
       .where(and(eq(capacityPlans.id, id), eq(capacityPlans.organizationId, organizationId)));
-    return plan;
+    if (!plan) return undefined;
+    const orgCrypto = await getOrgCrypto(organizationId);
+    return capacityPlansCodec.decrypt(orgCrypto, plan);
   }
 
   const requirePlan = async (organizationId: string, id: string) =>
@@ -189,14 +199,19 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
         };
       },
     );
-    const [team] = plan.teamId
+    const orgCrypto = await getOrgCrypto(plan.organizationId);
+    const [rawTeam] = plan.teamId
       ? await db.select({ name: teams.name }).from(teams).where(eq(teams.id, plan.teamId))
       : [];
-    const added = await db
-      .select()
-      .from(capacityAdditions)
-      .where(eq(capacityAdditions.planId, plan.id))
-      .orderBy(asc(capacityAdditions.addedAt), asc(capacityAdditions.id));
+    const team = rawTeam ? teamsCodec.decrypt(orgCrypto, rawTeam) : undefined;
+    const added = capacityAdditionsCodec.decryptAll(
+      orgCrypto,
+      await db
+        .select()
+        .from(capacityAdditions)
+        .where(eq(capacityAdditions.planId, plan.id))
+        .orderBy(asc(capacityAdditions.addedAt), asc(capacityAdditions.id)),
+    );
     const connection = await connectionFor(plan);
     return {
       id: plan.id,
@@ -284,24 +299,29 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
   app.get<{ Querystring: { team?: string } }>('/api/capacity/plans', async (request) => {
     const { organizationId } = request.org!;
     const teamId = await teamOf(organizationId, request.query.team);
-    const rows = await db
-      .select({
-        id: capacityPlans.id,
-        name: capacityPlans.name,
-        startDate: capacityPlans.startDate,
-        endDate: capacityPlans.endDate,
-        updatedAt: capacityPlans.updatedAt,
-      })
-      .from(capacityPlans)
-      .where(
-        and(
-          eq(capacityPlans.organizationId, organizationId),
-          teamId ? eq(capacityPlans.teamId, teamId) : isNull(capacityPlans.teamId),
-        ),
-      )
-      .orderBy(desc(capacityPlans.updatedAt))
-      .limit(PLANS_LISTED);
-    return rows.map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
+    const [rawRows, orgCrypto] = await Promise.all([
+      db
+        .select({
+          id: capacityPlans.id,
+          name: capacityPlans.name,
+          startDate: capacityPlans.startDate,
+          endDate: capacityPlans.endDate,
+          updatedAt: capacityPlans.updatedAt,
+        })
+        .from(capacityPlans)
+        .where(
+          and(
+            eq(capacityPlans.organizationId, organizationId),
+            teamId ? eq(capacityPlans.teamId, teamId) : isNull(capacityPlans.teamId),
+          ),
+        )
+        .orderBy(desc(capacityPlans.updatedAt))
+        .limit(PLANS_LISTED),
+      getOrgCrypto(organizationId),
+    ]);
+    return capacityPlansCodec
+      .decryptAll(orgCrypto, rawRows)
+      .map((row) => ({ ...row, updatedAt: row.updatedAt.toISOString() }));
   });
 
   // Opens the plan for a sprint (or a range of dates), starting it if there is
@@ -348,19 +368,22 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       eq(capacityPlans.sprintKey, sprintKey),
     );
 
+    const orgCrypto = await getOrgCrypto(organizationId);
     let [plan] = await db.select().from(capacityPlans).where(where);
     if (!plan) {
       // Two people opening the same sprint at once make one plan between them.
       await db
         .insert(capacityPlans)
-        .values({
-          organizationId,
-          teamId,
-          sprintKey,
-          ...details,
-          startDate: sprint.startDate,
-          endDate: sprint.endDate,
-        })
+        .values(
+          capacityPlansCodec.encrypt(orgCrypto, {
+            organizationId,
+            teamId,
+            sprintKey,
+            ...details,
+            startDate: sprint.startDate,
+            endDate: sprint.endDate,
+          }),
+        )
         .onConflictDoNothing();
       [plan] = await db.select().from(capacityPlans).where(where);
     } else if (sprint.kind === 'tracker') {
@@ -368,19 +391,21 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       // someone types dates in, on when it runs.
       const [updated] = await db
         .update(capacityPlans)
-        .set({
-          name: details.name,
-          boardId: details.boardId,
-          ...(plan.startDate === null && plan.endDate === null
-            ? { startDate: sprint.startDate, endDate: sprint.endDate }
-            : {}),
-        })
+        .set(
+          capacityPlansCodec.encrypt(orgCrypto, {
+            name: details.name,
+            boardId: details.boardId,
+            ...(plan.startDate === null && plan.endDate === null
+              ? { startDate: sprint.startDate, endDate: sprint.endDate }
+              : {}),
+          }),
+        )
         .where(eq(capacityPlans.id, plan.id))
         .returning();
       plan = updated;
     }
     if (!plan) fail(500, 'Could not open the plan.');
-    return stateOf(plan, user.id, role);
+    return stateOf(capacityPlansCodec.decrypt(orgCrypto, plan), user.id, role);
   });
 
   // ── One plan ──────────────────────────────────────────────────────────────
@@ -495,13 +520,18 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       const { user, organizationId, role } = request.org!;
       const plan = await requirePlan(organizationId, request.params.id);
       await requireStoryAdding(plan, user.id, role);
-      const rows = await db
-        .select({ id: planningSessions.id, name: planningSessions.name, createdAt: planningSessions.createdAt })
-        .from(planningSessions)
-        .where(sessionsOfPlan(plan))
-        .orderBy(desc(planningSessions.createdAt))
-        .limit(SESSIONS_LISTED);
-      return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+      const [rows, orgCrypto] = await Promise.all([
+        db
+          .select({ id: planningSessions.id, name: planningSessions.name, createdAt: planningSessions.createdAt })
+          .from(planningSessions)
+          .where(sessionsOfPlan(plan))
+          .orderBy(desc(planningSessions.createdAt))
+          .limit(SESSIONS_LISTED),
+        getOrgCrypto(organizationId),
+      ]);
+      return planningSessionsCodec
+        .decryptAll(orgCrypto, rows)
+        .map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
     },
   );
 
@@ -513,11 +543,15 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       .from(planningSessions)
       .where(and(eq(planningSessions.id, sessionId), sessionsOfPlan(plan)));
     if (!session) fail(404, 'Planning session not found.');
-    const stories = await db
-      .select()
-      .from(planningStories)
-      .where(eq(planningStories.sessionId, session.id))
-      .orderBy(asc(planningStories.position), asc(planningStories.createdAt), asc(planningStories.id));
+    const [rawStories, orgCrypto] = await Promise.all([
+      db
+        .select()
+        .from(planningStories)
+        .where(eq(planningStories.sessionId, session.id))
+        .orderBy(asc(planningStories.position), asc(planningStories.createdAt), asc(planningStories.id)),
+      getOrgCrypto(plan.organizationId),
+    ]);
+    const stories = planningStoriesCodec.decryptAll(orgCrypto, rawStories);
     return stories.filter(
       (story) => story.estimate !== null && story.source === plan.provider && story.externalId !== null,
     );
@@ -590,19 +624,22 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
         await usingTracker(provider, () => tracker.addToSprint(sprintId, todo.map((story) => story.externalId!)));
         // Each gets its own moment, a millisecond apart, so they are listed in the order they were added in.
         const now = Date.now();
+        const orgCrypto = await getOrgCrypto(organizationId);
         await db
           .insert(capacityAdditions)
           .values(
-            todo.map((story, index) => ({
-              planId: plan.id,
-              organizationId,
-              externalId: story.externalId!,
-              externalKey: story.externalKey,
-              title: story.title,
-              estimate: story.estimate,
-              addedBy: user.id,
-              addedAt: new Date(now + index),
-            })),
+            todo.map((story, index) =>
+              capacityAdditionsCodec.encrypt(orgCrypto, {
+                planId: plan.id,
+                organizationId,
+                externalId: story.externalId!,
+                externalKey: story.externalKey,
+                title: story.title,
+                estimate: story.estimate,
+                addedBy: user.id,
+                addedAt: new Date(now + index),
+              }),
+            ),
           )
           .onConflictDoNothing();
         await changed(plan);

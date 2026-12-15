@@ -777,12 +777,23 @@ describe('adding, editing and ordering stories', () => {
     call('POST', `${sessions}/${id}/stories/${storyId}/move`, body);
 
   /** The stored places and titles of a session's stories, in place order. */
-  const stored = async (id: string) =>
-    (
-      await db.execute(
-        sql`select title, position from planning_stories where session_id = ${id} order by position, created_at, id`,
-      )
-    ) as unknown as { title: string; position: number }[];
+  const stored = async (id: string) => {
+    const rows = (await db.execute(
+      sql`select organization_id, title, position from planning_stories where session_id = ${id} order by position, created_at, id`,
+    )) as unknown as { organization_id: string; title: string; position: number }[];
+    const { getOrgCrypto, isEncryptedValue } = await import('./org-crypto.ts');
+    const { planningStoriesCodec } = await import('./org-codecs.ts');
+    return Promise.all(
+      rows.map(async (row) => {
+        assert.equal(isEncryptedValue(row.title), true);
+        const orgCrypto = await getOrgCrypto(row.organization_id);
+        return {
+          title: planningStoriesCodec.decrypt(orgCrypto, { title: row.title }).title,
+          position: row.position,
+        };
+      }),
+    );
+  };
 
   test('a pasted list of 50 lines adds 50 stories in one request, skipping blank lines', async () => {
     const { owner } = await organisationWithMember(selfHosted);
@@ -987,9 +998,13 @@ describe('adding, editing and ordering stories', () => {
   test('stories sharing a place are listed by when they were made, and a move settles them', async () => {
     const { owner } = await organisationWithMember(selfHosted);
     const id = await sessionWith(owner, 'Newest', 'Oldest', 'Middle');
+    const ids = Object.fromEntries((await stateFor(owner, id)).stories.map((story) => [story.title, story.id])) as Record<
+      string,
+      string
+    >;
     // Stories made before places existed, or together by a refinement, all share one.
     await db.execute(
-      sql`update planning_stories set position = 0, created_at = case title when 'Oldest' then now() - interval '2 days' when 'Middle' then now() - interval '1 day' else now() end where session_id = ${id}`,
+      sql`update planning_stories set position = 0, created_at = case id when ${ids.Oldest}::uuid then now() - interval '2 days' when ${ids.Middle}::uuid then now() - interval '1 day' else now() end where session_id = ${id}`,
     );
     assert.deepEqual(await titlesOf(owner, id), ['Oldest', 'Middle', 'Newest']);
 
@@ -1013,8 +1028,14 @@ describe('adding, editing and ordering stories', () => {
     const { owner } = await organisationWithMember(selfHosted);
     const first = await sessionWith(owner, 'C', 'A', 'B');
     const second = await sessionWith(owner, 'Z', 'Y');
+    const ids = Object.fromEntries(
+      [...(await stateFor(owner, first)).stories, ...(await stateFor(owner, second)).stories].map((story) => [
+        story.title,
+        story.id,
+      ]),
+    ) as Record<string, string>;
     await db.execute(
-      sql`update planning_stories set position = 0, created_at = case title when 'A' then now() - interval '3 days' when 'B' then now() - interval '2 days' when 'C' then now() - interval '1 day' when 'Y' then now() - interval '1 day' else now() end`,
+      sql`update planning_stories set position = 0, created_at = case id when ${ids.A}::uuid then now() - interval '3 days' when ${ids.B}::uuid then now() - interval '2 days' when ${ids.C}::uuid then now() - interval '1 day' when ${ids.Y}::uuid then now() - interval '1 day' else now() end`,
     );
     await db.execute(sql.raw(backfill));
     assert.deepEqual(

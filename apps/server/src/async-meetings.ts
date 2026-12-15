@@ -25,6 +25,8 @@ import { createSendEmail, linkEmail, type SendEmail } from './email.ts';
 import { emailTemplates, type ReminderProgress } from './emails/index.ts';
 import { fail } from './http.ts';
 import { jobs, type Job } from './jobs.ts';
+import { planningSessionsCodec, retrospectivesCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { emit, meetingPayload } from './webhooks.ts';
 
 /** The meetings that can be async. */
@@ -286,11 +288,12 @@ async function sendReminders(sendEmail: SendEmail | undefined) {
       .where(and(eq(planningSessions.id, session.id), isNull(planningSessions.asyncRemindedAt)))
       .returning({ id: planningSessions.id });
     if (!claimed) continue;
+    const sessionName = planningSessionsCodec.decrypt(await getOrgCrypto(session.organizationId), { name: session.name }).name;
     for (const person of (await planningProgress(session)).filter((entry) => !entry.finished)) {
       await remind(sendEmail, person, {
         kind: 'planning',
         id: session.id,
-        name: session.name,
+        name: sessionName,
         endsAt: session.asyncEndsAt!,
         progress: { kind: 'voted', done: person.done, total: person.total ?? 0 },
         // Nobody is waited for until there is something to vote on.
@@ -320,11 +323,12 @@ async function sendReminders(sendEmail: SendEmail | undefined) {
       .where(and(eq(retrospectives.id, board.id), isNull(retrospectives.asyncRemindedAt)))
       .returning({ id: retrospectives.id });
     if (!claimed) continue;
+    const boardName = retrospectivesCodec.decrypt(await getOrgCrypto(board.organizationId), { name: board.name }).name;
     for (const person of (await retrospectiveProgress(board)).filter((entry) => !entry.finished)) {
       await remind(sendEmail, person, {
         kind: 'retrospective',
         id: board.id,
-        name: board.name,
+        name: boardName,
         endsAt: board.asyncEndsAt!,
         progress: { kind: 'written', done: person.done },
         skip: false,

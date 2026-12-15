@@ -135,6 +135,8 @@ export const refinementSplitIssues = pgTable(
       .notNull()
       .references(() => refinementStories.id, { onDelete: 'cascade' }),
     title: text('title').notNull(),
+    /** Keyed HMAC-SHA256 of the plaintext title (with the org DEK) for deduplication and claiming. */
+    titleHash: text('title_hash'),
     /** The tracker, the issue's id, key and link once it exists. */
     source: text('source'),
     externalId: text('external_id'),
@@ -145,7 +147,12 @@ export const refinementSplitIssues = pgTable(
     error: text('error'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [unique('refinement_split_issues_story_title_unique').on(table.storyId, table.title)],
+  (table) => [
+    unique('refinement_split_issues_story_title_unique').on(table.storyId, table.title),
+    uniqueIndex('refinement_split_issues_story_title_hash_unique')
+      .on(table.storyId, table.titleHash)
+      .where(sql`${table.titleHash} is not null`),
+  ],
 );
 
 /** An acceptance criterion on a story: one line of its checklist. */

@@ -15,6 +15,8 @@ import {
 
 // Loaded after testing.ts, which switches to the test database first.
 const { CREATE_AHEAD_MS, createNextMeeting, runRecurringMeetings } = await import('./recurring-meetings.ts');
+const { healthChecksCodec, retrospectivesCodec } = await import('./org-codecs.ts');
+const { getOrgCrypto, isEncryptedValue } = await import('./org-crypto.ts');
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -52,9 +54,10 @@ async function scheduledRetro(call: Visitor, repeatWeeks: number | null = 2) {
   return { id, team, series: response.json() as RecurringSeries };
 }
 
-const meetingsOf = (table: 'retrospectives' | 'health_checks', seriesId: string) =>
-  db.execute<{
+const meetingsOf = async (table: 'retrospectives' | 'health_checks', seriesId: string) => {
+  const rows = await db.execute<{
     id: string;
+    organization_id: string;
     name: string;
     team_id: string | null;
     scheduled_for: string | null;
@@ -63,6 +66,15 @@ const meetingsOf = (table: 'retrospectives' | 'health_checks', seriesId: string)
     facilitated: boolean;
   }>(sql`select * from ${sql.raw(table)} where series_id = ${seriesId} and scheduled_for is not null
     order by scheduled_for`);
+  const codec = table === 'retrospectives' ? retrospectivesCodec : healthChecksCodec;
+  return Promise.all(
+    rows.map(async (row) => {
+      assert.equal(isEncryptedValue(row.name), true);
+      const orgCrypto = await getOrgCrypto(row.organization_id);
+      return { ...row, name: codec.decrypt(orgCrypto, { name: row.name }).name };
+    }),
+  );
+};
 
 const seriesRow = async (id: string) =>
   (await db.execute<{ next_at: string | null; paused_at: string | null }>(

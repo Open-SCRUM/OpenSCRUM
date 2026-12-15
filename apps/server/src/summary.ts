@@ -26,6 +26,8 @@ import {
 } from './db/schema.ts';
 import { english, type SummaryTemplates } from './i18n/index.ts';
 import { requestLocale } from './i18n/locale.ts';
+import { teamsCodec } from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 
 /** One story as the summary of a session shows it. */
 export type SummaryStory = {
@@ -406,7 +408,9 @@ async function meetingOf(type: MeetingType, organizationId: string, id: string) 
     .from(table)
     .leftJoin(teams, eq(teams.id, table.teamId))
     .where(and(eq(table.id, id), eq(table.organizationId, organizationId)));
-  return meeting;
+  if (!meeting) return undefined;
+  const team = meeting.team ? teamsCodec.decrypt(await getOrgCrypto(organizationId), { name: meeting.team }).name : null;
+  return { ...meeting, team };
 }
 
 /** The headers of a request that say who is asking and in which language. */

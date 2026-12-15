@@ -101,6 +101,13 @@ import {
   users,
 } from './db/schema.ts';
 import { admitConnection, presenceChanged } from './live-limits.ts';
+import {
+  retrospectiveActionsCodec,
+  retrospectiveCardsCodec,
+  retrospectiveGroupsCodec,
+  retrospectivesCodec,
+} from './org-codecs.ts';
+import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
@@ -157,13 +164,16 @@ export async function insertRetrospective(
   executor: Pick<typeof db, 'insert'> = db,
 ): Promise<string | undefined> {
   const { icebreaker, ...rest } = values;
+  const orgCrypto = await getOrgCrypto(values.organizationId);
   const [retrospective] = await executor
     .insert(retrospectives)
-    .values({
-      ...rest,
-      facilitatorId: values.createdBy,
-      icebreaker: icebreaker ? pickIcebreaker(null) : null,
-    })
+    .values(
+      retrospectivesCodec.encrypt(orgCrypto, {
+        ...rest,
+        facilitatorId: values.createdBy,
+        icebreaker: icebreaker ? pickIcebreaker(null) : null,
+      }),
+    )
     .onConflictDoNothing()
     .returning({ id: retrospectives.id });
   return retrospective?.id;
@@ -385,7 +395,8 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, organizationId)));
       if (!row) return undefined;
       if (!(await canAccessPrivateMeeting(organizationId, row.retrospective, userId))) return undefined;
-      return row;
+      const orgCrypto = await getOrgCrypto(organizationId);
+      return { ...row, retrospective: retrospectivesCodec.decrypt(orgCrypto, row.retrospective) };
     }
 
     /**
@@ -400,29 +411,34 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         .select()
         .from(retrospectives)
         .where(and(eq(retrospectives.id, id), eq(retrospectives.organizationId, viewer.organizationId)));
-      return retrospective && { retrospective, role: '' };
+      if (!retrospective) return undefined;
+      const orgCrypto = await getOrgCrypto(viewer.organizationId);
+      return { retrospective: retrospectivesCodec.decrypt(orgCrypto, retrospective), role: '' };
     }
 
     /** The actions of the given retrospectives, with their owners' names. */
-    async function actionsOf(...retrospectiveIds: string[]) {
-      const rows = await db
-        .select({
-          id: retrospectiveActions.id,
-          retrospectiveId: retrospectiveActions.retrospectiveId,
-          title: retrospectiveActions.title,
-          ownerId: retrospectiveActions.ownerId,
-          ownerName: users.name,
-          doneAt: retrospectiveActions.doneAt,
-          sentProvider: retrospectiveActions.sentProvider,
-          sentIssueKey: retrospectiveActions.sentIssueKey,
-          sentIssueUrl: retrospectiveActions.sentIssueUrl,
-          sendError: retrospectiveActions.sendError,
-        })
-        .from(retrospectiveActions)
-        .leftJoin(users, eq(users.id, retrospectiveActions.ownerId))
-        .where(inArray(retrospectiveActions.retrospectiveId, retrospectiveIds))
-        .orderBy(asc(retrospectiveActions.createdAt), asc(retrospectiveActions.id));
-      return rows.map(
+    async function actionsOf(organizationId: string, ...retrospectiveIds: string[]) {
+      const [rows, orgCrypto] = await Promise.all([
+        db
+          .select({
+            id: retrospectiveActions.id,
+            retrospectiveId: retrospectiveActions.retrospectiveId,
+            title: retrospectiveActions.title,
+            ownerId: retrospectiveActions.ownerId,
+            ownerName: users.name,
+            doneAt: retrospectiveActions.doneAt,
+            sentProvider: retrospectiveActions.sentProvider,
+            sentIssueKey: retrospectiveActions.sentIssueKey,
+            sentIssueUrl: retrospectiveActions.sentIssueUrl,
+            sendError: retrospectiveActions.sendError,
+          })
+          .from(retrospectiveActions)
+          .leftJoin(users, eq(users.id, retrospectiveActions.ownerId))
+          .where(inArray(retrospectiveActions.retrospectiveId, retrospectiveIds))
+          .orderBy(asc(retrospectiveActions.createdAt), asc(retrospectiveActions.id)),
+        getOrgCrypto(organizationId),
+      ]);
+      return retrospectiveActionsCodec.decryptAll(orgCrypto, rows).map(
         ({ retrospectiveId, ownerId, ownerName, doneAt, sentProvider, sentIssueKey, sentIssueUrl, ...action }) => ({
           retrospectiveId,
           action: {
@@ -460,7 +476,9 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         )
         .orderBy(desc(retrospectives.createdAt))
         .limit(1);
-      return previous;
+      if (!previous) return undefined;
+      const orgCrypto = await getOrgCrypto(retrospective.organizationId);
+      return retrospectivesCodec.decrypt(orgCrypto, previous);
     }
 
     /**
@@ -523,13 +541,17 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       // from writing. They are filtered here, so a hidden card never leaves the
       // server, and the author, a member or a guest, is only ever used to tell
       // you which are yours.
-      const written = await db
-        .select()
-        .from(retrospectiveCards)
-        .where(eq(retrospectiveCards.retrospectiveId, retrospective.id))
-        // Once revealed, cards are in no particular order, so that the order
-        // gives nothing away about who wrote what.
-        .orderBy(writing ? asc(retrospectiveCards.createdAt) : asc(retrospectiveCards.id));
+      const orgCrypto = await getOrgCrypto(organizationId);
+      const written = retrospectiveCardsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select()
+          .from(retrospectiveCards)
+          .where(eq(retrospectiveCards.retrospectiveId, retrospective.id))
+          // Once revealed, cards are in no particular order, so that the order
+          // gives nothing away about who wrote what.
+          .orderBy(writing ? asc(retrospectiveCards.createdAt) : asc(retrospectiveCards.id)),
+      );
       const isMine = (card: (typeof written)[number]) =>
         (guest ? card.guestAuthorId : card.authorId) === viewerId;
       const seen = writing ? written.filter(isMine) : written;
@@ -544,11 +566,14 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
       const groups = writing
         ? []
-        : await db
-            .select({ id: retrospectiveGroups.id, title: retrospectiveGroups.title })
-            .from(retrospectiveGroups)
-            .where(eq(retrospectiveGroups.retrospectiveId, retrospective.id))
-            .orderBy(asc(retrospectiveGroups.createdAt), asc(retrospectiveGroups.id));
+        : retrospectiveGroupsCodec.decryptAll(
+            orgCrypto,
+            await db
+              .select({ id: retrospectiveGroups.id, title: retrospectiveGroups.title })
+              .from(retrospectiveGroups)
+              .where(eq(retrospectiveGroups.retrospectiveId, retrospective.id))
+              .orderBy(asc(retrospectiveGroups.createdAt), asc(retrospectiveGroups.id)),
+          );
 
       const votes = await db
         .select({
@@ -569,7 +594,10 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       const spent = Object.values(myVotes).reduce((sum, count) => sum + count, 0);
 
       const previous = guest ? undefined : await previousOf(retrospective, viewerId);
-      const actions = await actionsOf(...(previous ? [retrospective.id, previous.id] : [retrospective.id]));
+      const actions = await actionsOf(
+        organizationId,
+        ...(previous ? [retrospective.id, previous.id] : [retrospective.id]),
+      );
       // A guest runs nothing: the board moves on, and the link is managed, by members.
       const facilitates = !guest && canFacilitate(retrospective, viewerId);
       const canChangePrivacy =
@@ -631,46 +659,50 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
 
     // The retrospectives in use, newest first, or with `?archived=true` the archived ones.
     // `?team=` limits them to one team's, or with `mine` to those of the person's teams.
-    app.get<{ Querystring: { archived?: string; team?: string } }>('/api/retrospectives', (request) =>
-      db
-        .select({
-          id: retrospectives.id,
-          name: retrospectives.name,
-          phase: retrospectives.phase,
-          createdAt: retrospectives.createdAt,
-          archivedAt: retrospectives.archivedAt,
-          teamId: retrospectives.teamId,
-          isPrivate: retrospectives.isPrivate,
-          asyncEndsAt: retrospectives.asyncEndsAt,
-          asyncRevealedAt: retrospectives.asyncRevealedAt,
-        })
-        .from(retrospectives)
-        .where(
-          and(
-            eq(retrospectives.organizationId, request.org!.organizationId),
-            request.query.archived === 'true'
-              ? isNotNull(retrospectives.archivedAt)
-              : isNull(retrospectives.archivedAt),
-            privateMeetingFilter(
-              retrospectives.teamId,
-              retrospectives.isPrivate,
-              request.org!.organizationId,
-              request.org!.user.id,
+    app.get<{ Querystring: { archived?: string; team?: string } }>('/api/retrospectives', async (request) => {
+      const [rows, orgCrypto] = await Promise.all([
+        db
+          .select({
+            id: retrospectives.id,
+            name: retrospectives.name,
+            phase: retrospectives.phase,
+            createdAt: retrospectives.createdAt,
+            archivedAt: retrospectives.archivedAt,
+            teamId: retrospectives.teamId,
+            isPrivate: retrospectives.isPrivate,
+            asyncEndsAt: retrospectives.asyncEndsAt,
+            asyncRevealedAt: retrospectives.asyncRevealedAt,
+          })
+          .from(retrospectives)
+          .where(
+            and(
+              eq(retrospectives.organizationId, request.org!.organizationId),
+              request.query.archived === 'true'
+                ? isNotNull(retrospectives.archivedAt)
+                : isNull(retrospectives.archivedAt),
+              privateMeetingFilter(
+                retrospectives.teamId,
+                retrospectives.isPrivate,
+                request.org!.organizationId,
+                request.org!.user.id,
+              ),
+              teamFilter(
+                retrospectives.teamId,
+                request.org!.organizationId,
+                request.org!.user.id,
+                request.query.team,
+              ),
             ),
-            teamFilter(
-              retrospectives.teamId,
-              request.org!.organizationId,
-              request.org!.user.id,
-              request.query.team,
-            ),
+          )
+          .orderBy(
+            desc(retrospectives.archivedAt),
+            desc(retrospectives.createdAt),
+            desc(retrospectives.id),
           ),
-        )
-        .orderBy(
-          desc(retrospectives.archivedAt),
-          desc(retrospectives.createdAt),
-          desc(retrospectives.id),
-        ),
-    );
+        getOrgCrypto(request.org!.organizationId),
+      ]);
+      return retrospectivesCodec.decryptAll(orgCrypto, rows);
+    });
 
     /** What a new retrospective starts with: the team's (named by `?team=`) where it has its own, otherwise the organisation's. */
     async function startDefaults(request: FastifyRequest<{ Querystring: { team?: string } }>) {
@@ -838,9 +870,10 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
     };
 
     action('POST', '/name', createRetrospectiveSchema.pick({ name: true }), async ({ retrospective, body }) => {
+      const orgCrypto = await getOrgCrypto(retrospective.organizationId);
       await db
         .update(retrospectives)
-        .set({ name: body.name })
+        .set(retrospectivesCodec.encrypt(orgCrypto, { name: body.name }))
         .where(eq(retrospectives.id, retrospective.id));
     });
 
@@ -1122,13 +1155,16 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         if (!retrospective.columns.some((column) => column.key === body.column)) {
           fail(400, 'That column is not on this retrospective.');
         }
-        await db.insert(retrospectiveCards).values({
-          organizationId: retrospective.organizationId,
-          retrospectiveId: retrospective.id,
-          column: body.column,
-          text: body.text,
-          ...(guest ? { guestAuthorId: userId } : { authorId: userId }),
-        });
+        const orgCrypto = await getOrgCrypto(retrospective.organizationId);
+        await db.insert(retrospectiveCards).values(
+          retrospectiveCardsCodec.encrypt(orgCrypto, {
+            organizationId: retrospective.organizationId,
+            retrospectiveId: retrospective.id,
+            column: body.column,
+            text: body.text,
+            ...(guest ? { guestAuthorId: userId } : { authorId: userId }),
+          }),
+        );
       },
       { guestsAllowed: true },
     );
@@ -1166,9 +1202,10 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
         requirePhase(retrospective, 'write');
         requireWriting(retrospective);
         if (!isUuid(itemId)) fail(404, 'Card not found.');
+        const orgCrypto = await getOrgCrypto(retrospective.organizationId);
         const [edited] = await db
           .update(retrospectiveCards)
-          .set({ text: body.text })
+          .set(retrospectiveCardsCodec.encrypt(orgCrypto, { text: body.text }))
           .where(
             and(
               eq(retrospectiveCards.id, itemId),
@@ -1277,9 +1314,10 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       async ({ retrospective, body, itemId }) => {
         requirePhase(retrospective, 'group', 'vote', 'discuss');
         const group = await groupIn(retrospective, itemId);
+        const orgCrypto = await getOrgCrypto(retrospective.organizationId);
         await db
           .update(retrospectiveGroups)
-          .set({ title: body.title })
+          .set(retrospectiveGroupsCodec.encrypt(orgCrypto, { title: body.title }))
           .where(eq(retrospectiveGroups.id, group.id));
       },
       { guestsAllowed: true },
@@ -1372,15 +1410,18 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
           if (guest) fail(403, 'Only members can choose who owns an action item.');
           await requireOwner(retrospective.organizationId, retrospective.teamId, body.ownerId);
         }
+        const orgCrypto = await getOrgCrypto(retrospective.organizationId);
         const [created] = await db
           .insert(retrospectiveActions)
-          .values({
-            organizationId: retrospective.organizationId,
-            retrospectiveId: retrospective.id,
-            title: body.title,
-            ownerId: body.ownerId ?? null,
-            dueOn: body.dueOn ?? null,
-          })
+          .values(
+            retrospectiveActionsCodec.encrypt(orgCrypto, {
+              organizationId: retrospective.organizationId,
+              retrospectiveId: retrospective.id,
+              title: body.title,
+              ownerId: body.ownerId ?? null,
+              dueOn: body.dueOn ?? null,
+            }),
+          )
           .returning({ id: retrospectiveActions.id });
         pubsub.publish(teamActionsChannel(retrospective.organizationId, retrospective.teamId), 'changed');
         if (!retrospective.isPrivate) {
@@ -1489,20 +1530,27 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       if (retrospective.phase !== 'discuss') {
         fail(409, 'The summary is available once voting has ended.');
       }
-      const cards = await db
-        .select({
-          id: retrospectiveCards.id,
-          column: retrospectiveCards.column,
-          text: retrospectiveCards.text,
-          groupId: retrospectiveCards.groupId,
-        })
-        .from(retrospectiveCards)
-        .where(eq(retrospectiveCards.retrospectiveId, retrospective.id));
-      const groups = await db
-        .select({ id: retrospectiveGroups.id, title: retrospectiveGroups.title })
-        .from(retrospectiveGroups)
-        .where(eq(retrospectiveGroups.retrospectiveId, retrospective.id))
-        .orderBy(asc(retrospectiveGroups.createdAt), asc(retrospectiveGroups.id));
+      const orgCrypto = await getOrgCrypto(organizationId);
+      const cards = retrospectiveCardsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: retrospectiveCards.id,
+            column: retrospectiveCards.column,
+            text: retrospectiveCards.text,
+            groupId: retrospectiveCards.groupId,
+          })
+          .from(retrospectiveCards)
+          .where(eq(retrospectiveCards.retrospectiveId, retrospective.id)),
+      );
+      const groups = retrospectiveGroupsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({ id: retrospectiveGroups.id, title: retrospectiveGroups.title })
+          .from(retrospectiveGroups)
+          .where(eq(retrospectiveGroups.retrospectiveId, retrospective.id))
+          .orderBy(asc(retrospectiveGroups.createdAt), asc(retrospectiveGroups.id)),
+      );
       const totals: Record<string, number> = {};
       const votes = await db
         .select({ targetId: retrospectiveVotes.targetId, count: retrospectiveVotes.count })
