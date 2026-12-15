@@ -1,0 +1,145 @@
+{
+  "title": "Team insights",
+  "description": "Team-level trends across estimation, action items, capacity and health checks.",
+  "privacy": {
+    "title": "Team-level only — no individual tracking",
+    "body": "These trends aggregate revealed ceremony outcomes across the team. Individual votes, voter names, per-person metrics and retrospective card authorship are never shown or tracked."
+  },
+  "controls": {
+    "team": "Team",
+    "wholeOrganisation": "Whole organisation (no team)",
+    "window": "Time window",
+    "windowOption": "Last {{days}} days"
+  },
+  "common": {
+    "noData": "–",
+    "showTable": "Show figures as a table",
+    "percent": "{{value}}%",
+    "points": "{{value}} pts",
+    "days_one": "{{value}} day",
+    "days_other": "{{value}} days",
+    "confidenceScore": "{{value}} / 5"
+  },
+  "estimation": {
+    "title": "Estimation alignment",
+    "description": "Share of revealed planning poker stories agreed unanimously on first reveal versus split votes, and which labels or story types spark the most discussion.",
+    "empty": "No revealed planning stories with two or more votes in this time window.",
+    "metrics": {
+      "agreementRate": "Agreed on first reveal",
+      "storiesEstimated": "Stories estimated",
+      "splitVotes": "Split votes",
+      "revoted": "Re-voted stories"
+    },
+    "chart": {
+      "title": "Weekly estimation alignment",
+      "summary": "Estimation alignment over {{weeks}} weeks: {{agreed}} agreed on first reveal, {{split}} split across {{total}} revealed stories.",
+      "agreedLegend": "Agreed on first reveal",
+      "splitLegend": "Split votes",
+      "tableCaption": "Weekly estimation alignment counts",
+      "week": "Week starting",
+      "stories": "Stories",
+      "agreed": "Agreed",
+      "split": "Split"
+    },
+    "disagreement": {
+      "byLabelTitle": "Labels with the most disagreement",
+      "byLabelHint": "Frequent splits often point to unclear acceptance criteria or shared dependencies.",
+      "byTypeTitle": "Story types with the most disagreement",
+      "emptyLabels": "No story labels recorded on revealed stories in this window.",
+      "emptyTypes": "No story types recorded on revealed stories in this window.",
+      "name": "Category",
+      "stories": "Stories",
+      "split": "Split",
+      "splitRate": "Split rate",
+      "avgRevotes": "Avg re-votes"
+    }
+  },
+  "actions": {
+    "title": "Action-item follow-through",
+    "description": "Action items opened, completed and dropped over time across retrospectives, health checks, stand-ups, sprint reviews and confidence votes.",
+    "empty": "No action-item activity recorded in this time window.",
+    "openList": "Open action list",
+    "metrics": {
+      "opened": "Opened",
+      "completed": "Completed",
+      "dropped": "Dropped",
+      "currentlyOpen": "Currently open",
+      "completionRate": "Completion rate",
+      "medianClose": "Median time to close"
+    },
+    "chart": {
+      "title": "Weekly action items",
+      "summary": "Action items over {{weeks}} weeks: {{opened}} opened, {{completed}} completed, {{dropped}} dropped.",
+      "openedLegend": "Opened",
+      "completedLegend": "Completed",
+      "droppedLegend": "Dropped",
+      "tableCaption": "Weekly action-item counts",
+      "week": "Week starting",
+      "opened": "Opened",
+      "completed": "Completed",
+      "dropped": "Dropped"
+    },
+    "sources": {
+      "title": "By ceremony",
+      "source": "Ceremony",
+      "retrospective": "Retrospectives",
+      "health-check": "Health checks",
+      "standup": "Daily stand-ups",
+      "sprint-review": "Sprint reviews",
+      "confidence-vote": "Confidence votes"
+    }
+  },
+  "capacity": {
+    "title": "Capacity and velocity",
+    "description": "Planned team capacity against recorded velocity across sprints, alongside average revealed sprint confidence votes.",
+    "empty": "No sprint capacity plans or sprint metrics recorded in this time window.",
+    "openCapacity": "Open capacity planning",
+    "metrics": {
+      "sprints": "Sprints tracked",
+      "avgCapacity": "Avg planned capacity",
+      "avgVelocity": "Avg velocity",
+      "avgAvailability": "Avg availability",
+      "avgConfidence": "Avg sprint confidence"
+    },
+    "chart": {
+      "title": "Planned capacity vs. velocity by sprint",
+      "summary": "Capacity and velocity across {{count}} sprints: average planned capacity {{capacity}} points, average velocity {{velocity}} points.",
+      "capacityLegend": "Planned capacity",
+      "velocityLegend": "Velocity",
+      "estimatedLegend": "Estimated / added",
+      "tableCaption": "Capacity, velocity and confidence by sprint",
+      "sprint": "Sprint",
+      "planned": "Planned capacity",
+      "velocity": "Velocity",
+      "estimated": "Estimated",
+      "availability": "Availability",
+      "confidence": "Confidence",
+      "goalOutcome": "Goal outcome"
+    },
+    "outcomes": {
+      "met": "Met",
+      "partially-met": "Partially met",
+      "missed": "Missed"
+    }
+  },
+  "health": {
+    "title": "Health-check summary",
+    "description": "Aggregate team health-check ratings over the selected window. Private team health checks are only visible to team members.",
+    "empty": "No revealed health checks in this time window.",
+    "openHistory": "Full health-check history",
+    "metrics": {
+      "checks": "Health checks",
+      "latestGreen": "Latest green areas",
+      "latestAmber": "Latest amber areas",
+      "latestRed": "Latest red areas",
+      "improving": "Improving areas",
+      "declining": "Declining areas"
+    },
+    "table": {
+      "showFigures": "Show exact vote counts",
+      "caption": "Health-check area vote counts by check",
+      "area": "Area",
+      "counts": "{{green}} green, {{amber}} amber, {{red}} red"
+    }
+  }
+}

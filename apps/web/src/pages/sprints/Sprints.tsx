@@ -8,7 +8,7 @@ import {
   type TrackerProvider,
   type TrackerSprint,
 } from '@openscrum/shared';
-import { CalendarRange, Plus } from 'lucide-react';
+import { CalendarRange, Plus, TrendingUp } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -170,6 +170,12 @@ export function Sprints() {
       <PageTitle title={t('title')} />
       <PageHeader title={t('title')} description={t('subtitle')}>
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="sm">
+            <Link to="/insights">
+              <TrendingUp className="size-4" aria-hidden />
+              {t('actions.insights')}
+            </Link>
+          </Button>
           <div className="inline-flex rounded-md border bg-panel p-0.5">
             <Button
               type="button"

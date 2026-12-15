@@ -23,6 +23,7 @@ export default defineConfig({
           { text: 'Overview', link: '/features/' },
           { text: 'Getting started', link: '/features/getting-started' },
           { text: 'Sprints', link: '/features/sprints' },
+          { text: 'Team insights', link: '/features/insights' },
           { text: 'Planning poker', link: '/features/planning-poker' },
           { text: 'Refinement', link: '/features/refinement' },
           { text: 'Sprint reviews', link: '/features/sprint-reviews' },

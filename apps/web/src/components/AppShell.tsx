@@ -15,6 +15,7 @@ import {
   Settings,
   ShieldCheck,
   Sun,
+  TrendingUp,
   UserRound,
   Users,
 } from 'lucide-react';
@@ -210,7 +211,7 @@ function Navigation({ className, scrolls = false }: { className: string; scrolls
 function OrganisationMenu({ name }: { name: string }) {
   const { t } = useTranslation('shell');
   const { pathname } = useLocation();
-  const inside = ['/team', '/settings'].some(
+  const inside = ['/team', '/insights', '/settings'].some(
     (path) => pathname === path || pathname.startsWith(`${path}/`),
   );
 
@@ -249,6 +250,12 @@ function OrganisationMenu({ name }: { name: string }) {
           <Link to="/sprints">
             <CalendarRange />
             {t('nav.sprints')}
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link to="/insights">
+            <TrendingUp />
+            {t('nav.insights')}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

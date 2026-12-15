@@ -1,0 +1,145 @@
+{
+  "title": "Team-Einblicke",
+  "description": "Teamweite Trends für Schätzungen, Aktionspunkte, Kapazität und Health-Checks.",
+  "privacy": {
+    "title": "Nur auf Teamebene — keine Einzelauswertung",
+    "body": "Diese Trends fassen aufgedeckte Ergebnisse auf Teamebene zusammen. Einzelne Stimmen, Namen von Abstimmenden, personenbezogene Kennzahlen oder Karten-Autoren in Retrospektiven werden weder erfasst noch angezeigt."
+  },
+  "controls": {
+    "team": "Team",
+    "wholeOrganisation": "Gesamte Organisation (kein Team)",
+    "window": "Zeitraum",
+    "windowOption": "Letzte {{days}} Tage"
+  },
+  "common": {
+    "noData": "–",
+    "showTable": "Zahlen als Tabelle anzeigen",
+    "percent": "{{value}} %",
+    "points": "{{value}} Pkt.",
+    "days_one": "{{value}} Tag",
+    "days_other": "{{value}} Tage",
+    "confidenceScore": "{{value}} / 5"
+  },
+  "estimation": {
+    "title": "Schätz-Übereinstimmung",
+    "description": "Anteil der aufgedeckten Planning-Poker-Stories mit sofortiger Einigung im Vergleich zu geteilten Stimmen sowie Labels und Typen mit dem größten Diskussionsbedarf.",
+    "empty": "Keine aufgedeckten Planning-Stories mit mindestens zwei Stimmen in diesem Zeitraum.",
+    "metrics": {
+      "agreementRate": "Sofortige Einigung",
+      "storiesEstimated": "Geschätzte Stories",
+      "splitVotes": "Geteilte Stimmen",
+      "revoted": "Neu abgestimmt"
+    },
+    "chart": {
+      "title": "Wöchentliche Schätz-Übereinstimmung",
+      "summary": "Schätz-Übereinstimmung über {{weeks}} Wochen: {{agreed}} sofort einig, {{split}} geteilt bei insgesamt {{total}} aufgedeckten Stories.",
+      "agreedLegend": "Sofort einig",
+      "splitLegend": "Geteilte Stimmen",
+      "tableCaption": "Wöchentliche Schätz-Übereinstimmung",
+      "week": "Woche ab",
+      "stories": "Stories",
+      "agreed": "Einig",
+      "split": "Geteilt"
+    },
+    "disagreement": {
+      "byLabelTitle": "Labels mit den meisten Abweichungen",
+      "byLabelHint": "Häufige Abweichungen deuten oft auf unklare Akzeptanzkriterien oder gemeinsame Abhängigkeiten hin.",
+      "byTypeTitle": "Story-Typen mit den meisten Abweichungen",
+      "emptyLabels": "Keine Story-Labels bei aufgedeckten Stories in diesem Zeitraum.",
+      "emptyTypes": "Keine Story-Typen bei aufgedeckten Stories in diesem Zeitraum.",
+      "name": "Kategorie",
+      "stories": "Stories",
+      "split": "Geteilt",
+      "splitRate": "Abweichungsrate",
+      "avgRevotes": "Ø Neuabstimmungen"
+    }
+  },
+  "actions": {
+    "title": "Umsetzung von Aktionspunkten",
+    "description": "Erstellte, erledigte und verworfene Aktionspunkte im Zeitverlauf aus Retrospektiven, Health-Checks, Stand-ups, Sprint-Reviews und Zuversichts-Abstimmungen.",
+    "empty": "Keine Aktionspunkt-Aktivität in diesem Zeitraum.",
+    "openList": "Aktionsliste öffnen",
+    "metrics": {
+      "opened": "Erstellt",
+      "completed": "Erledigt",
+      "dropped": "Verworfen",
+      "currentlyOpen": "Aktuell offen",
+      "completionRate": "Abschlussrate",
+      "medianClose": "Median bis Abschluss"
+    },
+    "chart": {
+      "title": "Wöchentliche Aktionspunkte",
+      "summary": "Aktionspunkte über {{weeks}} Wochen: {{opened}} erstellt, {{completed}} erledigt, {{dropped}} verworfen.",
+      "openedLegend": "Erstellt",
+      "completedLegend": "Erledigt",
+      "droppedLegend": "Verworfen",
+      "tableCaption": "Wöchentliche Aktionspunkte",
+      "week": "Woche ab",
+      "opened": "Erstellt",
+      "completed": "Erledigt",
+      "dropped": "Verworfen"
+    },
+    "sources": {
+      "title": "Nach Zeremonie",
+      "source": "Zeremonie",
+      "retrospective": "Retrospektiven",
+      "health-check": "Health-Checks",
+      "standup": "Daily Stand-ups",
+      "sprint-review": "Sprint-Reviews",
+      "confidence-vote": "Zuversichts-Abstimmungen"
+    }
+  },
+  "capacity": {
+    "title": "Kapazität und Velocity",
+    "description": "Geplante Teamkapazität im Vergleich zur erfassten Velocity über Sprints hinweg sowie die durchschnittliche aufgedeckte Sprint-Zuversicht.",
+    "empty": "Keine Sprint-Kapazitätspläne oder Sprint-Kennzahlen in diesem Zeitraum.",
+    "openCapacity": "Kapazitätsplanung öffnen",
+    "metrics": {
+      "sprints": "Erfasste Sprints",
+      "avgCapacity": "Ø geplante Kapazität",
+      "avgVelocity": "Ø Velocity",
+      "avgAvailability": "Ø Verfügbarkeit",
+      "avgConfidence": "Ø Sprint-Zuversicht"
+    },
+    "chart": {
+      "title": "Geplante Kapazität vs. Velocity nach Sprint",
+      "summary": "Kapazität und Velocity über {{count}} Sprints: durchschnittlich geplante Kapazität {{capacity}} Punkte, durchschnittliche Velocity {{velocity}} Punkte.",
+      "capacityLegend": "Geplante Kapazität",
+      "velocityLegend": "Velocity",
+      "estimatedLegend": "Geschätzt / hinzugefügt",
+      "tableCaption": "Kapazität, Velocity und Zuversicht nach Sprint",
+      "sprint": "Sprint",
+      "planned": "Geplante Kapazität",
+      "velocity": "Velocity",
+      "estimated": "Geschätzt",
+      "availability": "Verfügbarkeit",
+      "confidence": "Zuversicht",
+      "goalOutcome": "Zielergebnis"
+    },
+    "outcomes": {
+      "met": "Erreicht",
+      "partially-met": "Teilweise erreicht",
+      "missed": "Verfehlt"
+    }
+  },
+  "health": {
+    "title": "Health-Check-Übersicht",
+    "description": "Aggregierte Health-Check-Bewertungen des Teams im gewählten Zeitraum. Private Team-Health-Checks sind nur für Teammitglieder sichtbar.",
+    "empty": "Keine aufgedeckten Health-Checks in diesem Zeitraum.",
+    "openHistory": "Vollständiger Health-Check-Verlauf",
+    "metrics": {
+      "checks": "Health-Checks",
+      "latestGreen": "Zuletzt grüne Bereiche",
+      "latestAmber": "Zuletzt gelbe Bereiche",
+      "latestRed": "Zuletzt rote Bereiche",
+      "improving": "Verbesserte Bereiche",
+      "declining": "Verschlechterte Bereiche"
+    },
+    "table": {
+      "showFigures": "Genaue Stimmenzahlen anzeigen",
+      "caption": "Stimmenzahlen der Health-Check-Bereiche pro Check",
+      "area": "Bereich",
+      "counts": "{{green}} grün, {{amber}} gelb, {{red}} rot"
+    }
+  }
+}

@@ -10,7 +10,7 @@ import {
   type SprintLinkableMeeting,
   type SprintStatus,
 } from '@openscrum/shared';
-import { ArrowLeft, FileText, Hand, Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
+import { ArrowLeft, FileText, Hand, Link2, Pencil, Plus, Trash2, TrendingUp, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -493,6 +493,12 @@ export function SprintHub() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to={sprint.teamId ? `/insights?team=${sprint.teamId}` : '/insights'}>
+                <TrendingUp className="size-4" aria-hidden />
+                {t('actions.insights')}
+              </Link>
+            </Button>
             <Button
               type="button"
               variant={showDigest ? 'secondary' : 'outline'}
