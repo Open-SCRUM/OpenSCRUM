@@ -1,18 +1,18 @@
-# Jira, Linear, GitHub and Azure DevOps
+# Jira, Linear, GitHub, Azure DevOps and GitLab
 
-OpenSCRUM can connect to Jira (Cloud or Data Center), Linear, GitHub Issues and [Azure DevOps Services](#azure-devops) so that you can import issues into a [planning poker](./planning-poker) session or a [refinement](./refinement) meeting as stories, instead of typing them in.
+OpenSCRUM can connect to Jira (Cloud or Data Center), Linear, GitHub Issues, [Azure DevOps Services](#azure-devops) and [GitLab](#gitlab) (GitLab.com and self-managed) so that you can import issues into a [planning poker](./planning-poker) session or a [refinement](./refinement) meeting as stories, instead of typing them in.
 
 OpenSCRUM reads issues from your tracker. It writes to them only when someone asks it to:
 
 - If an owner or admin turns it on, the [agreed estimate](#sending-agreed-estimates) is written onto the issue a story was imported from. Sending estimates is off until it is turned on.
-- A story's title, description and labels, and in refinement its acceptance criteria and notes, are [sent to its issue](#sending-story-changes) when someone chooses **Send to Jira** (or **Linear**, **GitHub** or **Azure DevOps**) on that story.
+- A story's title, description and labels, and in refinement its acceptance criteria and notes, are [sent to its issue](#sending-story-changes) when someone chooses **Send to Jira** (or **Linear**, **GitHub**, **Azure DevOps** or **GitLab**) on that story.
 - Issues are created only when someone chooses to, from a [typed-in story or a Split](#creating-issues), or from a [retrospective action item](#sending-action-items).
 
 It does not change anything else on issues. Through a Jira Cloud connection, it can also [publish meeting summaries to Confluence](#confluence) when someone chooses to.
 
 ## Connecting a tracker
 
-An organisation has one connection to each of Jira, Linear, GitHub and Azure DevOps. An **owner** or **admin** sets each up once, in **Settings** under **Issue trackers**, and everyone in the organisation can then import through it.
+An organisation has one connection to each of Jira, Linear, GitHub, Azure DevOps and GitLab. An **owner** or **admin** sets each up once, in **Settings** under **Issue trackers**, and everyone in the organisation can then import through it.
 
 Other members only see a tracker in **Settings** once it is connected. Until then there is nothing there for them to do, so it is not shown.
 
@@ -182,11 +182,67 @@ In [stand-ups](./standups), a person's **issues in progress** are the work items
 
 In [capacity planning](./capacity#azure-devops-iterations), a team plans its Azure DevOps team's iterations, and velocity comes from the last three past iterations.
 
+### GitLab {#gitlab}
+
+OpenSCRUM works with **GitLab.com** and **self-managed GitLab** instances (including instances hosted under a relative path such as `https://git.example.com/gitlab`). A "project" here is a GitLab **project** (shown as `group/project`): you import from a project or across a **group**, and new issues and action items go to a project.
+
+On the hosted service (`MULTI_TENANT=true`), self-managed GitLab URLs must use `https://` and resolve to public internet addresses (localhost and private or link-local network ranges are refused). Self-hosted OpenSCRUM installs may connect to internal HTTPS GitLab servers; if your server uses a private certificate authority, see [private certificate authorities](/self-hosting/configuration#network-access).
+
+#### Connect with GitLab (OAuth) {#connect-with-gitlab}
+
+Where the person who runs OpenSCRUM has [registered a GitLab OAuth application](/self-hosting/configuration#connect-with-gitlab), the **GitLab** box has a **Connect with GitLab** button.
+
+1. Choose **Connect with GitLab**. GitLab asks you to sign in and authorise OpenSCRUM.
+2. Allow it. You come back to **Settings**, and the box shows **Connected**.
+
+By default OpenSCRUM asks for the `read_api` scope so it can read issues without changing them. To [send estimates](#sending-agreed-estimates), edit issues or create new ones, choose **Connect again to send estimates** to authorise the `api` scope. OpenSCRUM renews access tokens automatically before they expire, stores all tokens encrypted at rest, and revokes the grant at GitLab when you disconnect.
+
+#### Connect with a personal or group access token {#gitlab-token}
+
+Without an OAuth app, or to connect a self-managed instance or a specific group:
+
+1. In GitLab, create a **Personal Access Token** (under **User settings → Access tokens**) or a **Group Access Token** (under your group's **Settings → Access tokens**):
+   - Give it the **`read_api`** scope for importing, stand-ups and capacity planning only.
+   - Give it the **`api`** scope to also send agreed estimates, story edits, refinement notes and new issues back to GitLab.
+   - For a group access token, give the bot role at least **Reporter** to read issues, or **Developer** to edit issues, set weights/labels and create issues.
+2. In OpenSCRUM, in the **GitLab** box under **Issue trackers**, enter:
+   - **GitLab address** — leave empty for `https://gitlab.com`, or enter your self-managed GitLab server's `https://` address (such as `https://gitlab.example.com`).
+   - **Personal or group access token** — the token from step 1.
+3. Choose **Connect GitLab**.
+
+#### Free vs. Premium and Ultimate tiers {#gitlab-tiers}
+
+GitLab reserves issue **Weights** and **Iterations** for Premium and Ultimate tiers. OpenSCRUM adapts automatically with no extra configuration:
+
+- **Agreed estimates:** When the card is a non-negative integer, OpenSCRUM writes it to GitLab's **Weight** field first. If Weight is unavailable on the tier (GitLab Free ignores it) or the card is not a non-negative integer (such as `½` or a T-shirt size), OpenSCRUM falls back cleanly to an `estimate: N` label on the issue (creating the label in the project if needed and replacing any earlier `estimate:` label).
+- **Sprints and velocity:** Capacity planning reads **Iterations** when available on the project's group; on GitLab Free (or when no iterations exist), it falls back automatically to **Milestones**. Velocity counts Weight when present, and falls back to `estimate: N` labels otherwise.
+- **Import filters:** Milestones, labels and state (`Open` / `Closed`) are always available; the **Iteration** filter appears automatically when the project or group has iterations.
+
+#### What maps to what {#gitlab-mapping}
+
+| In OpenSCRUM | In GitLab |
+|---|---|
+| Project or team | A project, such as `acme/web`. Archived projects and projects with issues disabled are not offered. Groups can also be chosen in the import picker to browse issues across a group. |
+| A story's key | The project name and issue number, such as `web#12`, linking to the issue. |
+| Description | The issue's description, in Markdown as GitLab keeps it. |
+| Status | **Open** or **Closed**. |
+| Labels | The issue's labels (project and ancestor group labels). `estimate: N` labels are managed separately and hidden from story labels. |
+| Assignee | The issue's first assignee. |
+| Issue type | Shown when not a plain issue (for example **Incident** or **Task**). |
+| Sprint | An **iteration** (Premium/Ultimate) or **milestone** (Free or when no iterations exist). |
+| Estimate | The issue's **Weight** field (non-negative integer on Premium/Ultimate), or an `estimate: N` label fallback on Free and for non-integer cards. |
+| Notes (refinement) | A comment (note) on the issue. |
+| A person | The GitLab user matched by email address. |
+
+In [stand-ups](./standups), a person's **issues in progress** are their open GitLab issues assigned to them. If an issue carries a scoped workflow/status label (`workflow::*`, `status::*` or `state::*`), it counts only while that value indicates active work (such as `workflow::in dev`, `status::in progress` or `state::doing`); issues without a scoped workflow label count while open and assigned.
+
+In [capacity planning](./capacity#gitlab-sprints), a team whose [default](#team-defaults) is a GitLab project plans its iterations (when available) or milestones, with start and due dates read from GitLab and velocity averaged from the last three closed iterations or milestones.
+
 ### What happens when you connect
 
 OpenSCRUM checks the details with the tracker straight away. If the tracker does not accept them you see a message and nothing is saved.
 
-Once connected, the box is marked **Connected** and shows what it is connected to: your Jira site's address, your Linear workspace's name, your GitHub account's, or your Azure DevOps organisation's (and the project's, for a connection to one project).
+Once connected, the box is marked **Connected** and shows what it is connected to: your Jira site's address, your Linear workspace's name, your GitHub account's, your Azure DevOps organisation's (and the project's, for a connection to one project), or your GitLab account/group (and host for self-managed GitLab).
 
 The token is encrypted before it is stored in OpenSCRUM's database, and it is never shown again or sent to anyone's browser.
 
@@ -194,7 +250,7 @@ The token is encrypted before it is stored in OpenSCRUM's database, and it is ne
 
 An owner or admin can choose **Disconnect** in a tracker's box and confirm. Stories that were already imported stay in their sessions, with their links.
 
-When a connection was made with OAuth, disconnecting also revokes OpenSCRUM's access at Linear, and the installation's current token at GitHub. Atlassian does not let an app revoke its own access, so for Jira the connection is removed from OpenSCRUM and the access itself is removed in your Atlassian account, under **Connected apps**. Microsoft does not either: for Azure DevOps, remove OpenSCRUM's access under **Apps** in your Microsoft account (myapps.microsoft.com), or have a tenant administrator remove it.
+When a connection was made with OAuth, disconnecting also revokes OpenSCRUM's access at Linear and GitLab, and the installation's current token at GitHub. Atlassian does not let an app revoke its own access, so for Jira the connection is removed from OpenSCRUM and the access itself is removed in your Atlassian account, under **Connected apps**. Microsoft does not either: for Azure DevOps, remove OpenSCRUM's access under **Apps** in your Microsoft account (myapps.microsoft.com), or have a tenant administrator remove it.
 
 To use a different account or token, disconnect and connect again.
 
@@ -202,9 +258,9 @@ If a tracker stops accepting the saved token — for example because the token w
 
 ## Importing stories
 
-In a planning poker session, under **Stories**, choose **Import from Jira**, **Import from Linear**, **Import from GitHub** or **Import from Azure DevOps**. Only connected trackers are offered.
+In a planning poker session, under **Stories**, choose **Import from Jira**, **Import from Linear**, **Import from GitHub**, **Import from Azure DevOps** or **Import from GitLab**. Only connected trackers are offered.
 
-1. Choose the Jira **project**, Linear **team**, GitHub **repository**, or Azure DevOps **project or team** to import from.
+1. Choose the Jira **project**, Linear **team**, GitHub **repository**, Azure DevOps **project or team**, or GitLab **group / project** to import from.
 2. Narrow the list down with the [filters](#filtering-the-list) if you need to, then tick the issues you want. Issues you have already ticked stay ticked while you search and filter.
 3. Choose **Import**.
 
@@ -219,9 +275,10 @@ The filters sit in a row under the project or team, and they combine: an issue i
 - **Title, key or number:** part of an issue's title, or its key, such as `PAY-214`, or just its number, `214`, which finds that issue in the chosen project or team as well as titles with the number in them.
 - **Sprint** (Jira) or **Cycle** (Linear): the current one, the next one, or only issues in neither. The names come from the tracker. In Jira, **Backlog (no sprint)** means issues in no sprint that is running or still to come, so it includes unfinished issues left over from a closed sprint; in Linear, **No cycle** means issues in no cycle. A Jira project's sprints come from its scrum boards, as for [capacity planning](./capacity). If it has only a kanban board, or a Linear team has no cycles, there is no sprint or cycle filter.
 - **Status:** the tracker's own statuses for that project or team, leaving out the finished ones, which are never listed.
-- **Milestone** (GitHub): any of the repository's open milestones, or **No milestone**.
-- **Label** (GitHub): one of the repository's labels.
-- **State** (GitHub): **Open**, as at first, or **Closed**, to import closed issues too.
+- **Milestone** (GitHub and GitLab): any of the repository's or project's open milestones (including ancestor group milestones in GitLab), or **No milestone**.
+- **Group** and **Iteration** (GitLab): narrow to a GitLab group (importing across all projects in the group or picking one project inside it), and filter by an open iteration when Iterations are enabled on your GitLab tier.
+- **Label** (GitHub and GitLab): one of the repository's, project's or group's labels.
+- **State** (GitHub and GitLab): **Open**, as at first, or **Closed**, to import closed issues too.
 - **JQL** (Jira only): any JQL, to narrow the list further, such as `labels = checkout` or `assignee = currentUser()`. It is added to the picker's own query in brackets, so it only ever narrows the issues of the chosen project, and runs with the connected account's access. Any `ORDER BY` is left out, as the list is always most recently updated first. If Jira will not run the JQL, its own message is shown where the list would be.
 - **Iteration** (Azure DevOps): the team's current iteration, its next one, or **Backlog (no iteration)**, the team's backlog iteration itself. For a project with several teams, the iterations of its first teams are offered; choose a team, rather than the project, for its own.
 - **Area path** (Azure DevOps): one of the project's area paths, with the paths under it.
@@ -260,6 +317,7 @@ After the team agrees an estimate on a story that was imported from Jira, Linear
 - **Jira Cloud and Jira Data Center:** the issue's story points. The story points field has a different name and id on every site: **Story point estimate** in team-managed projects, often a custom **Story Points** field in company-managed ones. OpenSCRUM finds it in the issue's own field list, so nothing needs configuring. If the issue's project has no story points field on its edit screen, the story says so.
 - **GitHub:** a number field of a GitHub project, or an `estimate: N` label. See [GitHub estimates](#github-estimates).
 - **Azure DevOps:** the field the project's process keeps estimates in, or one you choose. See [Azure DevOps estimates](#azure-devops-estimates).
+- **GitLab:** the issue's **Weight** field when available on your tier and the card is a non-negative integer, or an `estimate: N` label fallback on GitLab Free and for non-integer cards. See [GitLab tiers](#gitlab-tiers).
 
 Only the estimate is changed. A story typed into OpenSCRUM has no issue to send its estimate to until it is [created in the tracker](#creating-issues).
 
@@ -468,6 +526,7 @@ A [team](./accounts-and-organisations#team-settings) can choose its own place in
 - **Jira:** which project, and the issue type for action items (offered when the connection can create issues).
 - **GitHub:** which repository.
 - **Azure DevOps:** which project, or which team of a project. A team narrows everything to its area paths and its iterations.
+- **GitLab:** which project.
 
 It is used in five places:
 
@@ -483,7 +542,7 @@ If the Linear team, Jira project, GitHub repository or Azure DevOps project or t
 
 ## Requirements for self-hosting
 
-The OpenSCRUM server contacts the trackers directly, so it needs outbound HTTPS access to your Jira site (`*.atlassian.net`, or your own Jira Data Center server), to `api.linear.app`, to `api.github.com`, and to `dev.azure.com`. Connecting with OAuth also uses `linear.app`, `auth.atlassian.com`, `api.atlassian.com`, `github.com`, and for Azure DevOps `login.microsoftonline.com` and `app.vssps.visualstudio.com`, and needs an [OAuth app registered with each tracker](/self-hosting/configuration#connect-with-linear-and-jira), for GitHub a [GitHub App](/self-hosting/configuration#connect-with-github), and for Azure DevOps the [Microsoft sign-in app given access to it](/self-hosting/configuration#connect-with-azure-devops). A Jira Data Center server whose certificate comes from a private certificate authority also needs that authority added: see [Network access and private certificate authorities](/self-hosting/configuration#network-access).
+The OpenSCRUM server contacts the trackers directly, so it needs outbound HTTPS access to your Jira site (`*.atlassian.net`, or your own Jira Data Center server), to `api.linear.app`, to `api.github.com`, to `dev.azure.com`, and to `gitlab.com` (or your own self-managed GitLab server). Connecting with OAuth also uses `linear.app`, `auth.atlassian.com`, `api.atlassian.com`, `github.com`, and for Azure DevOps `login.microsoftonline.com` and `app.vssps.visualstudio.com`, and needs an [OAuth app registered with each tracker](/self-hosting/configuration#connect-with-linear-and-jira), for GitHub a [GitHub App](/self-hosting/configuration#connect-with-github), for Azure DevOps the [Microsoft sign-in app given access to it](/self-hosting/configuration#connect-with-azure-devops), and for GitLab a [GitLab OAuth application](/self-hosting/configuration#connect-with-gitlab). A Jira Data Center or self-managed GitLab server whose certificate comes from a private certificate authority also needs that authority added: see [Network access and private certificate authorities](/self-hosting/configuration#network-access).
 
 Stored tokens are encrypted with a key derived from [`AUTH_SECRET`](/self-hosting/configuration#auth-secret). If you change `AUTH_SECRET`, the stored tokens (pasted or from OAuth) can no longer be read and each tracker must be connected again.
 
@@ -499,4 +558,4 @@ Stored tokens are encrypted with a key derived from [`AUTH_SECRET`](/self-hostin
 - A team's own field for Azure DevOps estimates: the field chosen is the organisation's, for every project.
 - Azure DevOps' own team capacity (each person's capacity and days off): a plan's days away are entered in OpenSCRUM.
 - Connecting Azure DevOps with Microsoft as a guest from another Entra tenant: use a personal access token.
-- Trackers other than Jira, Linear, GitHub and Azure DevOps.
+- Trackers other than Jira, Linear, GitHub, Azure DevOps and GitLab.

@@ -1489,7 +1489,7 @@ describe('team defaults in every tracker', () => {
     assert.equal((await save({ projectId: `${FABRIKAM}/${WEB_TEAM}`, projectName: 'Fabrikam / Web' })).statusCode, 204);
     const settings = (await owner('GET', `/api/teams/${team}/settings`)).json();
     assert.deepEqual(settings.azure, { projectId: `${FABRIKAM}/${WEB_TEAM}`, projectName: 'Fabrikam / Web' });
-    assert.deepEqual(settings.gone, { jira: false, linear: false, github: false, azure: false });
+    assert.deepEqual(settings.gone, { jira: false, linear: false, github: false, azure: false, gitlab: false });
     // Imports open on it.
     const id = (await owner('POST', '/api/planning/sessions', { name: 'Sprint 12', teamId: team })).json().id as string;
     const chosen = await owner('GET', `/api/trackers/azure/team-default?meeting=${encodeURIComponent(`/api/planning/sessions/${id}/import`)}`);

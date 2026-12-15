@@ -8,9 +8,10 @@ import {
   refreshOAuth2Token,
 } from 'jira.js/core';
 import { config } from '../config.ts';
-import { trackerApp } from '../instance-settings.ts';
+import { gitlabOAuthBaseUrl, trackerApp } from '../instance-settings.ts';
 import { AZURE_DEVOPS_SCOPE, azureRefresh } from './azure-devops-oauth.ts';
 import { githubSignInUrl, revokeInstallationToken } from './github-app.ts';
+import { assertGitLabUrlAllowed } from './gitlab.ts';
 import { TrackerError } from './tracker.ts';
 
 /**
@@ -26,6 +27,8 @@ const SCOPES: Record<TrackerProvider, string[]> = {
   github: [],
   // Azure DevOps has one: acting as the person, with what they can do there.
   azure: [AZURE_DEVOPS_SCOPE],
+  // GitLab: read_api for reading issues; `api` replaces it when write access is requested.
+  gitlab: ['read_api'],
 };
 
 /**
@@ -36,20 +39,21 @@ const SCOPES: Record<TrackerProvider, string[]> = {
  */
 export const CONFLUENCE_SCOPES = ['read:space:confluence', 'read:page:confluence', 'write:page:confluence'];
 
-/** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`. */
+/** The extra scopes that let OpenSCRUM change an issue: Linear `write`, Jira `write:jira-work`, GitLab `api`. */
 const WRITE_SCOPES: Record<TrackerProvider, string[]> = {
   linear: ['write'],
   // Matching an action item's owner to a Jira user by email address needs to read users.
   jira: ['write:jira-work', 'read:jira-user', ...CONFLUENCE_SCOPES],
   github: [],
   azure: [],
+  gitlab: ['api'],
 };
 
 /** The scopes to ask for, with or without the access to change issues. */
-export const scopesFor = (provider: TrackerProvider, write: boolean) => [
-  ...SCOPES[provider],
-  ...(write ? WRITE_SCOPES[provider] : []),
-];
+export const scopesFor = (provider: TrackerProvider, write: boolean) =>
+  provider === 'gitlab' && write
+    ? [...WRITE_SCOPES.gitlab]
+    : [...SCOPES[provider], ...(write ? WRITE_SCOPES[provider] : [])];
 
 /** An access token, and what is needed to get the next one. */
 export type OAuthTokens = {
@@ -119,6 +123,37 @@ async function linearTokens(params: Record<string, string>): Promise<OAuthTokens
   };
 }
 
+async function gitlabTokens(params: Record<string, string>, baseUrl = gitlabOAuthBaseUrl()): Promise<OAuthTokens> {
+  const app = trackerOAuthApp('gitlab')!;
+  const safeBase = await assertGitLabUrlAllowed(baseUrl);
+  let response: Response;
+  try {
+    response = await guarded(`${safeBase}/oauth/token`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        ...params,
+        client_id: app.clientId,
+        client_secret: app.clientSecret,
+      }),
+    });
+  } catch {
+    throw failureFor('gitlab');
+  }
+  if (!response.ok) throw failureFor('gitlab', response.status);
+  const body = (await response.json().catch(() => ({}))) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+  };
+  if (!body.access_token) throw failureFor('gitlab');
+  return {
+    accessToken: body.access_token,
+    refreshToken: body.refresh_token ?? null,
+    expiresAt: body.expires_in ? new Date(Date.now() + body.expires_in * 1000) : null,
+  };
+}
+
 /** The address to send someone to, to agree to OpenSCRUM reading their tracker (and, with `write`, changing issues). */
 export function authorizeUrl(provider: TrackerProvider, state: string, write = false): string {
   // GitHub: signing in to the app, which shows the installations the admin
@@ -128,6 +163,15 @@ export function authorizeUrl(provider: TrackerProvider, state: string, write = f
   const redirectUri = trackerRedirectUri(provider);
   if (provider === 'jira') {
     return generateAuthorizationUrl({ clientId, scopes: scopesFor('jira', write), redirectUri, state });
+  }
+  if (provider === 'gitlab') {
+    return `${gitlabOAuthBaseUrl()}/oauth/authorize?${new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: 'code',
+      scope: scopesFor('gitlab', write).join(' '),
+      state,
+    })}`;
   }
   return `https://linear.app/oauth/authorize?${new URLSearchParams({
     client_id: clientId,
@@ -146,10 +190,13 @@ const fromAtlassian = (tokens: Awaited<ReturnType<typeof exchangeAuthorizationCo
 });
 
 /** Trades what the tracker sent back to the callback for tokens. */
-export async function exchangeCode(provider: TrackerProvider, code: string): Promise<OAuthTokens> {
+export async function exchangeCode(provider: TrackerProvider, code: string, siteUrl?: string): Promise<OAuthTokens> {
   const redirectUri = trackerRedirectUri(provider);
   if (provider === 'linear') {
     return linearTokens({ grant_type: 'authorization_code', code, redirect_uri: redirectUri });
+  }
+  if (provider === 'gitlab') {
+    return gitlabTokens({ grant_type: 'authorization_code', code, redirect_uri: redirectUri }, siteUrl);
   }
   try {
     return fromAtlassian(
@@ -161,14 +208,21 @@ export async function exchangeCode(provider: TrackerProvider, code: string): Pro
 }
 
 /**
- * Gets a new access token. Atlassian replaces the refresh token each time, and
- * Linear may, so the tokens returned are the ones to keep.
+ * Gets a new access token. Atlassian and GitLab replace the refresh token each
+ * time, and Linear may, so the tokens returned are the ones to keep.
  */
-export async function refreshTokens(provider: TrackerProvider, refreshToken: string): Promise<OAuthTokens> {
+export async function refreshTokens(provider: TrackerProvider, refreshToken: string, siteUrl?: string): Promise<OAuthTokens> {
   // Azure DevOps: the "refresh token" is the MSAL token cache that holds it.
   if (provider === 'azure') return azureRefresh(refreshToken);
   if (provider === 'linear') {
     const tokens = await linearTokens({ grant_type: 'refresh_token', refresh_token: refreshToken });
+    return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
+  }
+  if (provider === 'gitlab') {
+    const tokens = await gitlabTokens(
+      { grant_type: 'refresh_token', refresh_token: refreshToken, redirect_uri: trackerRedirectUri('gitlab') },
+      siteUrl,
+    );
     return { ...tokens, refreshToken: tokens.refreshToken ?? refreshToken };
   }
   try {
@@ -218,8 +272,30 @@ export async function confluenceGranted(accessToken: string, cloudId: string): P
  * apps in their Microsoft account. Never throws: if the grant cannot be
  * revoked it expires or is removed there.
  */
-export async function revokeGrant(provider: TrackerProvider, tokens: { accessToken: string; refreshToken: string | null }) {
+export async function revokeGrant(
+  provider: TrackerProvider,
+  tokens: { accessToken: string; refreshToken: string | null; siteUrl?: string | null },
+) {
   if (provider === 'github') return revokeInstallationToken(tokens.accessToken);
+  if (provider === 'gitlab') {
+    const app = trackerOAuthApp('gitlab');
+    if (!app) return;
+    try {
+      const safeBase = await assertGitLabUrlAllowed(tokens.siteUrl ?? gitlabOAuthBaseUrl());
+      await guarded(`${safeBase}/oauth/revoke`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          client_id: app.clientId,
+          client_secret: app.clientSecret,
+          token: tokens.refreshToken ?? tokens.accessToken,
+        }),
+      });
+    } catch {
+      // Nothing more can be done about it from here.
+    }
+    return;
+  }
   if (provider !== 'linear') return;
   try {
     await guarded(LINEAR_REVOKE_URL, {

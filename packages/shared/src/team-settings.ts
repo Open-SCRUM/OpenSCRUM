@@ -35,6 +35,7 @@ export const teamSettingsSchema = z.object({
   jira: actionDestinationSchema.nullable(),
   github: actionDestinationSchema.nullable().default(null),
   azure: actionDestinationSchema.nullable().default(null),
+  gitlab: actionDestinationSchema.nullable().default(null),
 });
 export type TeamSettingsInput = z.infer<typeof teamSettingsSchema>;
 

@@ -35,6 +35,9 @@ importers:
       '@fastify/websocket':
         specifier: ^11.3.7
         version: 11.3.7
+      '@gitbeaker/rest':
+        specifier: ^44.1.10
+        version: 44.1.10
       '@googleapis/admin':
         specifier: ^37.0.3
         version: 37.0.3
@@ -1212,6 +1215,18 @@ packages:
 
   '@fontsource-variable/geist@5.3.0':
     resolution: {integrity: sha512-j0m+vLQuG5XAYoHtGCVu0spvlGreR3EzpECUVzkFmI1mTVnAO38l/NEPDCFgZ177JxzYJCLSmTQibIiYPilGrA==}
+
+  '@gitbeaker/core@44.1.10':
+    resolution: {integrity: sha512-nlACyoslKDP8V0NLzEqbS/bgfuRuMcMcJTfoKCJjksSGq/bLygNklXC+LQZKYHyBruxny5qsAmW0KrlrVpZwjA==}
+    engines: {node: '>=v24.16.0'}
+
+  '@gitbeaker/requester-utils@44.1.10':
+    resolution: {integrity: sha512-0/UfcKXov2MkmzScDG25RBFmoERu2O0XK2qZvzUalOa7uDhf+lK8lILbSgi81crSFGfPWxxZUYzEftp6yooYiA==}
+    engines: {node: '>=v24.16.0'}
+
+  '@gitbeaker/rest@44.1.10':
+    resolution: {integrity: sha512-5zN0mHtYccVjL1MgcYmoP+SfbJxO9SJVWB8xSxn12h9FnXL5caU9VdFQ5bBWLCgt1CfyDdm9pJ/yXo8Ry0jOqQ==}
+    engines: {node: '>=v24.16.0'}
 
   '@googleapis/admin@37.0.3':
     resolution: {integrity: sha512-UZmDJi+ojdFCy3dFY7WbxrbSDxyHzzDxk2qivZdddyL80pARWvcw6OXouFUGpfGvV5bFDs40WJzgTcEc5pjTiw==}
@@ -4421,6 +4436,9 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
+  picoquery@2.5.0:
+    resolution: {integrity: sha512-j1kgOFxtaCyoFCkpoYG2Oj3OdGakadO7HZ7o5CqyRazlmBekKhbDoUnNnXASE07xSY4nDImWZkrZv7toSxMi/g==}
+
   pino-abstract-transport@3.0.0:
     resolution: {integrity: sha512-wlfUczU+n7Hy/Ha5j9a/gZNy7We5+cXp8YL+X+PG8S0KXxw7n/JXA3c46Y0zQznIJ83URJiwy7Lh56WLokNuxg==}
 
@@ -4524,6 +4542,9 @@ packages:
   range-parser@1.3.0:
     resolution: {integrity: sha512-hek2mFQpPuI4E1BBKrSto+BU3e3x4xuarsbiwr3+lf7p44juvFMV0XFWQAP3xUyqXA4RrXLIoaSUGbSt056ZMw==}
     engines: {node: '>= 0.6'}
+
+  rate-limiter-flexible@11.7.1:
+    resolution: {integrity: sha512-zp5+SxZD4ySSRsvwSslTlKzm1JWywbNxUc0pmMitJ8hwldf2Dasz64wU1juzhujLUNWODHLSnYzVVVSQBEVwTw==}
 
   raw-body@3.0.2:
     resolution: {integrity: sha512-K5zQjDllxWkf7Z5xJdV0/B0WTNqx6vxG70zJE4N0kBs4LovmEYWJzQGxC9bS9RAKu3bgM40lrd5zoLJ12MQ5BA==}
@@ -5183,6 +5204,9 @@ packages:
   wsl-utils@1.0.1:
     resolution: {integrity: sha512-c16PKLIRxBYpR3jSWsdS7SFp0COm5SOQdiFjY818dYFHJbMGuLBszpF07LBWmOS1uzrHa9VGdynsEgoeKy0oOQ==}
     engines: {node: '>=20'}
+
+  xcase@2.0.1:
+    resolution: {integrity: sha512-UmFXIPU+9Eg3E9m/728Bii0lAIuoc+6nbrNUKaRPJOFp91ih44qqGlWtxMB6kXFrRD6po+86ksHM5XHCfk6iPw==}
 
   xmldoc@2.0.3:
     resolution: {integrity: sha512-6gRk4NY/Jvg67xn7OzJuxLRsGgiXBaPUQplVJ/9l99uIugxh4FTOewYz5ic8WScj7Xx/2WvhENiQKwkK9RpE4w==}
@@ -6018,6 +6042,24 @@ snapshots:
   '@fontsource-variable/geist-mono@5.3.0': {}
 
   '@fontsource-variable/geist@5.3.0': {}
+
+  '@gitbeaker/core@44.1.10':
+    dependencies:
+      '@gitbeaker/requester-utils': 44.1.10
+      picoquery: 2.5.0
+      xcase: 2.0.1
+
+  '@gitbeaker/requester-utils@44.1.10':
+    dependencies:
+      picomatch: 4.0.7
+      picoquery: 2.5.0
+      rate-limiter-flexible: 11.7.1
+      xcase: 2.0.1
+
+  '@gitbeaker/rest@44.1.10':
+    dependencies:
+      '@gitbeaker/core': 44.1.10
+      '@gitbeaker/requester-utils': 44.1.10
 
   '@googleapis/admin@37.0.3':
     dependencies:
@@ -9297,6 +9339,8 @@ snapshots:
 
   picomatch@4.0.7: {}
 
+  picoquery@2.5.0: {}
+
   pino-abstract-transport@3.0.0:
     dependencies:
       split2: 4.2.0
@@ -9442,6 +9486,8 @@ snapshots:
       '@types/react-dom': 19.3.0(@types/react@19.3.0)
 
   range-parser@1.3.0: {}
+
+  rate-limiter-flexible@11.7.1: {}
 
   raw-body@3.0.2:
     dependencies:
@@ -10186,6 +10232,8 @@ snapshots:
     dependencies:
       is-wsl: 3.1.1
       powershell-utils: 0.2.1
+
+  xcase@2.0.1: {}
 
   xmldoc@2.0.3:
     dependencies:

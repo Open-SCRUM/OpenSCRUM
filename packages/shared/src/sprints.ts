@@ -23,7 +23,7 @@ const optionalIsoDateSchema = isoDateSchema.nullable().optional();
 
 const sprintTrackerInputSchema = z
   .object({
-    provider: z.enum(['jira', 'linear', 'github', 'azure']),
+    provider: z.enum(['jira', 'linear', 'github', 'azure', 'gitlab']),
     sprintId: z.string().trim().min(1).max(200),
     boardId: z.string().trim().min(1).max(200).nullable().optional(),
     name: z.string().trim().min(1).max(200),

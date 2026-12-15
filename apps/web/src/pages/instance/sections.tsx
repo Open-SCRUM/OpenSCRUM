@@ -306,6 +306,7 @@ const APP_DOCS = {
   JIRA: `${DOCS}#connect-with-jira`,
   GITHUB: `${DOCS}#connect-with-github`,
   AZURE: `${DOCS}#connect-with-azure-devops`,
+  GITLAB: `${DOCS}#connect-with-gitlab`,
 };
 
 /**
@@ -583,6 +584,47 @@ export function GitHubAppSettings({
             {field('GITHUB_APP_PRIVATE_KEY', { label: t('github.privateKey'), hint: t('github.privateKeyHint'), multiline: true })}
             {field('GITHUB_CLIENT_ID', { label: t('app.clientId') })}
             {field('GITHUB_CLIENT_SECRET', { label: t('app.clientSecret') })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/** The GitLab OAuth application (for GitLab.com, or a self-managed GitLab server when Base URL is set). */
+export function GitLabAppSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{trackerNames.gitlab}</h3>
+      <p className="text-sm text-muted-foreground">
+        <a className="text-brand-text underline underline-offset-4" href={APP_DOCS.GITLAB} target="_blank" rel="noreferrer">
+          {t('app.register', { name: trackerNames.gitlab })}
+        </a>
+      </p>
+      {view.redirectUrls.gitlab.map((url) => (
+        <CopyValue key={url} label={t('app.redirectAddress')} value={url} />
+      ))}
+      <SettingsForm
+        view={view}
+        keys={['GITLAB_BASE_URL', 'GITLAB_CLIENT_ID', 'GITLAB_CLIENT_SECRET']}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field('GITLAB_BASE_URL', {
+              label: t('gitlab.baseUrl'),
+              placeholder: 'https://gitlab.com',
+              hint: t('gitlab.baseUrlHint'),
+            })}
+            {field('GITLAB_CLIENT_ID', { label: t('app.clientId') })}
+            {field('GITLAB_CLIENT_SECRET', { label: t('app.clientSecret') })}
           </>
         )}
       </SettingsForm>

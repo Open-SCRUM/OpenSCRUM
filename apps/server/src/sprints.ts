@@ -91,7 +91,7 @@ import { canAccessPrivateMeeting, chosenTeam, privateMeetingFilter, teamFilter }
 import { connectedTracker, usingTracker } from './trackers/index.ts';
 
 const ASKER_HEADERS = ['cookie', 'authorization', 'accept-language', 'origin'] as const;
-const TRACKERS: readonly TrackerProvider[] = ['jira', 'linear', 'github', 'azure'];
+const TRACKERS: readonly TrackerProvider[] = ['jira', 'linear', 'github', 'azure', 'gitlab'];
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const isUuid = (value: string) => UUID_RE.test(value);

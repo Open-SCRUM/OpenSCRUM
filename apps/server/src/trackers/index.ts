@@ -9,6 +9,7 @@ import {
   chooseJiraSiteSchema,
   connectAzureDevOpsSchema,
   connectGitHubSchema,
+  connectGitLabSchema,
   connectJiraSchema,
   connectLinearSchema,
   estimateWriteBackSchema,
@@ -31,6 +32,7 @@ import {
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
+import { gitlabOAuthBaseUrl } from '../instance-settings.ts';
 import { getOrgCrypto, type OrgCrypto } from '../org-crypto.ts';
 import { db } from '../db/client.ts';
 import { planningSessions, refinements, trackerConnections, verifications } from '../db/schema.ts';
@@ -53,6 +55,7 @@ import {
 import { azureAuthorizeUrl, azureExchangeCode, azureProofKey } from './azure-devops-oauth.ts';
 import { githubTracker } from './github.ts';
 import { githubInstallations, githubInstallUrl, githubSignInUrl, installationToken } from './github-app.ts';
+import { assertGitLabUrlAllowed, DEFAULT_GITLAB_URL, gitlabTracker, normaliseGitLabUrl } from './gitlab.ts';
 import { linearTracker } from './linear.ts';
 import {
   authorizeUrl,
@@ -128,6 +131,7 @@ async function currentToken(
         : await refreshTokens(
             provider,
             orgCrypto.decryptSecret('tracker_connections.encrypted_refresh_token', locked.encryptedRefreshToken!),
+            locked.siteUrl ?? undefined,
           );
     } catch (error) {
       if (!(error instanceof TrackerError)) throw error;
@@ -208,6 +212,12 @@ export async function connectedTracker(
       oauth,
       project: connection.projectScope,
       estimateField: connection.azureEstimateField,
+    });
+  } else if (provider === 'gitlab') {
+    tracker = gitlabTracker({
+      siteUrl: connection.siteUrl ?? DEFAULT_GITLAB_URL,
+      token,
+      oauth,
     });
   } else if (provider === 'linear') tracker = linearTracker({ token, oauth });
   else if (oauth) {
@@ -405,6 +415,8 @@ type PendingConsent = {
   installing?: boolean;
   /** Azure DevOps only: the proof key's verifier, which Microsoft wants with the code. */
   codeVerifier?: string;
+  /** GitLab only: the instance base URL the OAuth flow started against. */
+  siteUrl?: string;
 };
 
 /**
@@ -624,6 +636,22 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       if (!body.success) fail(400, 'Enter a GitHub personal access token.');
       details = { siteUrl: null, email: null, token: body.data.token, deployment: 'cloud' };
       tracker = githubTracker({ token: body.data.token });
+    } else if (provider === 'gitlab') {
+      const body = connectGitLabSchema.safeParse(request.body);
+      if (!body.success) fail(400, 'Enter a GitLab personal or group access token.');
+      const rawSiteUrl = normaliseGitLabUrl(body.data.siteUrl);
+      if (!rawSiteUrl) {
+        fail(400, 'Enter the https address of your GitLab server, such as https://gitlab.example.com.');
+      }
+      let siteUrl: string;
+      try {
+        siteUrl = await assertGitLabUrlAllowed(rawSiteUrl);
+      } catch (error) {
+        if (!(error instanceof TrackerError)) throw error;
+        fail(error.kind === 'unavailable' ? 502 : 400, error.message);
+      }
+      details = { siteUrl, email: null, token: body.data.token, deployment: 'cloud' };
+      tracker = gitlabTracker({ siteUrl, token: body.data.token });
     } else if (provider === 'azure') {
       const body = connectAzureDevOpsSchema.safeParse(request.body);
       if (!body.success) fail(400, 'Enter your Azure DevOps organisation and a personal access token.');
@@ -723,9 +751,11 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         ? { ...connecting, estimateField: null }
         : previous && connecting.provider === 'azure' && previous.siteUrl !== connecting.siteUrl
           ? { ...connecting, azureEstimateField: null, actionDestination: null }
-          : previous && narrowed
+          : previous && connecting.provider === 'gitlab' && previous.siteUrl !== connecting.siteUrl
             ? { ...connecting, actionDestination: null }
-            : connecting;
+            : previous && narrowed
+              ? { ...connecting, actionDestination: null }
+              : connecting;
     await db
       .insert(trackerConnections)
       .values(values)
@@ -749,6 +779,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         refreshToken: connection.encryptedRefreshToken
           ? orgCrypto.decryptSecret('tracker_connections.encrypted_refresh_token', connection.encryptedRefreshToken)
           : null,
+        siteUrl: connection.siteUrl,
       });
     } catch {
       // It cannot be read any more (master key changed), so it cannot be revoked.
@@ -797,6 +828,17 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       const { verifier, challenge } = await azureProofKey();
       const state = await remember('tracker-oauth', { ...pending, codeVerifier: verifier } satisfies PendingConsent);
       return { url: await azureAuthorizeUrl(state, trackerRedirectUri('azure'), challenge) };
+    }
+    if (provider === 'gitlab') {
+      let siteUrl: string;
+      try {
+        siteUrl = await assertGitLabUrlAllowed(gitlabOAuthBaseUrl());
+      } catch (error) {
+        if (!(error instanceof TrackerError)) throw error;
+        fail(error.kind === 'unavailable' ? 502 : 400, error.message);
+      }
+      const state = await remember('tracker-oauth', { ...pending, siteUrl } satisfies PendingConsent);
+      return { url: authorizeUrl(provider, state, pending.write) };
     }
     // The state ties the way back to this organisation and this person.
     const state = await remember('tracker-oauth', pending);
@@ -917,13 +959,14 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     }
 
     try {
-      const tokens = await exchangeCode(provider, request.query.code);
-      if (provider === 'linear') {
+      const tokens = await exchangeCode(provider, request.query.code, pending.siteUrl);
+      if (provider === 'linear' || provider === 'gitlab') {
         await connectWithOAuth({
           organizationId,
           userId: user.id,
           provider,
           tokens,
+          ...(provider === 'gitlab' ? { siteUrl: pending.siteUrl ?? gitlabOAuthBaseUrl() } : {}),
           write: pending.write === true,
         });
         return back('connected');
@@ -1140,21 +1183,25 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     tokens: OAuthTokens;
     /** Jira only: the site that was chosen. */
     site?: JiraSite;
+    /** GitLab only: the instance base URL. */
+    siteUrl?: string;
     /** Whether the admin agreed to OpenSCRUM changing issues, not only reading them. */
     write: boolean;
   }): Promise<TrackerConnection> {
-    const { organizationId, userId, provider, tokens, site, write } = details;
+    const { organizationId, userId, provider, tokens, site, siteUrl, write } = details;
     const tracker =
       provider === 'linear'
         ? linearTracker({ token: tokens.accessToken, oauth: true })
-        : jiraTracker({ siteUrl: site!.url, cloudId: site!.id, accessToken: tokens.accessToken });
+        : provider === 'gitlab'
+          ? gitlabTracker({ siteUrl: siteUrl ?? DEFAULT_GITLAB_URL, token: tokens.accessToken, oauth: true })
+          : jiraTracker({ siteUrl: site!.url, cloudId: site!.id, accessToken: tokens.accessToken });
     const label = await tracker.verify();
     const orgCrypto = await getOrgCrypto(organizationId);
     await saveConnection({
       organizationId,
       provider,
       label,
-      siteUrl: site?.url ?? null,
+      siteUrl: provider === 'gitlab' ? (siteUrl ?? DEFAULT_GITLAB_URL) : (site?.url ?? null),
       email: null,
       deployment: 'cloud',
       method: 'oauth',
@@ -1199,6 +1246,12 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     return usingTracker(provider, () => tracker.listProjects());
   });
 
+  // GitLab only: the groups the connection can see, to filter issues by group.
+  app.get('/api/trackers/gitlab/groups', async (request): Promise<TrackerProject[]> => {
+    const tracker = await requireTracker(request, 'gitlab');
+    return usingTracker('gitlab', () => tracker.listGroups!());
+  });
+
   app.get<{
     Params: { provider: string };
     Querystring: {
@@ -1209,6 +1262,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       jql?: string;
       label?: string;
       state?: string;
+      iteration?: string;
       area?: string;
       wiql?: string;
     };
@@ -1223,19 +1277,25 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       jql = '',
       label = '',
       state = '',
+      iteration = '',
       area = '',
       wiql = '',
     } = request.query;
-    // Only Jira has JQL, only GitHub filters by label and open or closed here,
-    // and only Azure DevOps by area path and WIQL.
+    // Only Jira has JQL, only GitHub and GitLab filter by label and open or closed here,
+    // only GitLab filters by iteration, and only Azure DevOps by area path and WIQL.
     if (provider !== 'jira' && jql.trim()) fail(400, `${trackerNames[provider]} has no JQL.`);
-    if (provider !== 'github' && (label.trim() || state.trim())) {
+    if (provider !== 'github' && provider !== 'gitlab' && (label.trim() || state.trim())) {
       fail(400, `${trackerNames[provider]} issues are not filtered by label or state here.`);
+    }
+    if (provider !== 'gitlab' && iteration.trim()) {
+      fail(400, `${trackerNames[provider]} issues are not filtered by iteration here.`);
     }
     if (provider !== 'azure' && (area.trim() || wiql.trim())) {
       fail(400, `${trackerNames[provider]} issues are not filtered by area path or WIQL.`);
     }
-    if (state.trim() && state.trim() !== 'open' && state.trim() !== 'closed') fail(400, 'GitHub issues are open or closed.');
+    if (state.trim() && state.trim() !== 'open' && state.trim() !== 'closed') {
+      fail(400, `${trackerNames[provider]} issues are open or closed.`);
+    }
     return usingTracker(provider, () =>
       tracker.listIssues(project, {
         search: search.trim().slice(0, 100) || undefined,
@@ -1244,6 +1304,7 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
         jql: jql.trim().slice(0, 2000) || undefined,
         label: label.trim().slice(0, 100) || undefined,
         state: state.trim() === 'closed' ? 'closed' : undefined,
+        iteration: iteration.trim().slice(0, 100) || undefined,
         area: area.trim().slice(0, 500) || undefined,
         wiql: wiql.trim().slice(0, 2000) || undefined,
       }),
@@ -1259,14 +1320,21 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
       const tracker = await requireTracker(request, provider);
       const { project = '' } = request.query;
       return usingTracker(provider, async () => {
-        // GitHub has milestones instead of sprints, any of which can be chosen, and labels.
+        // GitHub and GitLab have milestones (and GitLab has iterations on paid tiers) and labels.
         if (tracker.listMilestones) {
-          const [statuses, milestones, labels] = await Promise.all([
+          const [statuses, milestones, labels, iterations] = await Promise.all([
             tracker.listStatuses(project),
             tracker.listMilestones(project),
             tracker.listLabels(project),
+            tracker.listIterations ? tracker.listIterations(project) : Promise.resolve(undefined),
           ]);
-          return { sprints: null, statuses, milestones, labels: labels.labels };
+          return {
+            sprints: null,
+            statuses,
+            milestones,
+            labels: labels.labels,
+            ...(iterations && { iterations }),
+          };
         }
         // The same lookup as capacity planning. A Jira project with several
         // scrum boards has the sprints of them all; one with none has none.

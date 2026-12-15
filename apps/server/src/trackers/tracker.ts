@@ -112,8 +112,12 @@ export interface Tracker {
    * refused with an `invalid` error that says so.
    */
   addToSprint(sprintId: string, issueIds: string[]): Promise<void>;
-  /** GitHub only: a repository's open milestones, soonest due first, by number, to filter its issues by. */
+  /** GitHub and GitLab: a repository's or project's open milestones, soonest due first, to filter its issues by. */
   listMilestones?(projectId: string): Promise<{ id: string; name: string }[]>;
+  /** GitLab only: groups the connection can see, to filter issues by group. */
+  listGroups?(): Promise<TrackerProject[]>;
+  /** GitLab only: a project's or group's open iterations (Premium/Ultimate; empty on Free), to filter its issues by. */
+  listIterations?(projectId: string): Promise<{ id: string; name: string }[]>;
   /** GitHub only: the number fields of the projects (Projects) that agreed estimates can be written to. */
   listEstimateFields?(): Promise<GitHubEstimateField[]>;
   /** Azure DevOps only: a project's area paths, to filter its work items by. */

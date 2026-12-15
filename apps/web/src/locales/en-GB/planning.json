@@ -172,8 +172,14 @@
     "add": "Add a description"
   },
   "import": {
-    "connectAll": "To import stories, connect Jira, Linear, GitHub or Azure DevOps in <a>Settings</a>.",
-    "askAdminAll": "To import stories, ask an owner or admin to connect Jira, Linear, GitHub or Azure DevOps.",
+    "connectAll": "To import stories, connect Jira, Linear, GitHub, Azure DevOps or GitLab in <a>Settings</a>.",
+    "askAdminAll": "To import stories, ask an owner or admin to connect Jira, Linear, GitHub, Azure DevOps or GitLab.",
+    "gitlabGroup": "Group",
+    "anyGitLabGroup": "Any group",
+    "allProjectsInGroup": "All projects in {{group}}",
+    "iteration": "Iteration",
+    "anyIteration": "Any iteration",
+    "noIteration": "No iteration",
     "area": "Area path",
     "anyArea": "Any area path",
     "wiql": "WIQL",
@@ -197,6 +203,7 @@
     "description": "Up to 50 unfinished issues are shown, most recently updated first. Search to narrow them down.",
     "missingDefault": {
       "github": "The repository this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
+      "gitlab": "The project this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
       "azure": "The project or team this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
       "jira": "The project this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown.",
       "linear": "The team this meeting's team chose, {{project}}, no longer exists in {{name}}, so the first one is shown."
@@ -204,12 +211,14 @@
     "noGroups": {
       "azure": "The connected {{name}} account cannot see any projects.",
       "github": "The connected {{name}} account cannot see any repositories with issues.",
+      "gitlab": "The connected {{name}} account cannot see any projects with issues.",
       "jira": "The connected {{name}} account cannot see any projects.",
       "linear": "The connected {{name}} account cannot see any teams."
     },
     "group": {
       "azure": "Project or team",
       "github": "Repository",
+      "gitlab": "Project",
       "jira": "Project",
       "linear": "Team"
     },

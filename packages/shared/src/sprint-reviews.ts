@@ -30,7 +30,7 @@ export type SprintIssue = TrackerIssue & {
 
 /** Links a Sprint review to a sprint, cycle, milestone or iteration in a tracker. */
 export const sprintReviewLinkSchema = z.object({
-  provider: z.enum(['jira', 'linear', 'github', 'azure']),
+  provider: z.enum(['jira', 'linear', 'github', 'azure', 'gitlab']),
   sprintId: z.string().trim().min(1).max(100),
   boardId: z.string().trim().min(1).max(100).nullable().optional(),
   sprintName: z.string().trim().min(1).max(200),
@@ -55,7 +55,7 @@ export const addSprintReviewItemSchema = z.object({
 });
 
 export const importSprintReviewItemsSchema = z.object({
-  provider: z.enum(['jira', 'linear', 'github', 'azure']),
+  provider: z.enum(['jira', 'linear', 'github', 'azure', 'gitlab']),
   ids: z.array(z.string().trim().min(1).max(200)).min(1).max(50),
 });
 
@@ -90,7 +90,7 @@ export const promoteFeedbackToActionSchema = z.object({
 });
 
 export const promoteFeedbackToTrackerSchema = z.object({
-  provider: z.enum(['jira', 'linear', 'github', 'azure']),
+  provider: z.enum(['jira', 'linear', 'github', 'azure', 'gitlab']),
   projectId: z.string().trim().min(1).max(200),
   issueTypeId: z.string().trim().min(1).max(200).optional(),
   title: z.string().trim().min(1).max(200).optional(),

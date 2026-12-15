@@ -29,6 +29,7 @@ import {
   validateOidcIssuerUrl,
   type OidcProviderConfig,
 } from './sign-in/oidc.ts';
+import { DEFAULT_GITLAB_URL, normaliseGitLabUrl } from './trackers/gitlab-url.ts';
 import { trackerRedirectUri } from './trackers/oauth.ts';
 
 // What an instance administrator can set in the app, on top of the server's
@@ -64,6 +65,9 @@ const LABELS: Record<InstanceSettingKey, string> = {
   GITHUB_APP_PRIVATE_KEY: "The GitHub App's private key",
   GITHUB_CLIENT_ID: 'The GitHub client ID',
   GITHUB_CLIENT_SECRET: 'The GitHub client secret',
+  GITLAB_BASE_URL: 'The GitLab base URL',
+  GITLAB_CLIENT_ID: 'The GitLab client ID',
+  GITLAB_CLIENT_SECRET: 'The GitLab client secret',
 };
 
 /** What a GitHub App needs, all together. */
@@ -185,6 +189,10 @@ export function githubAppSettings() {
   return { appId, slug, privateKey: pemOf(privateKey), clientId, clientSecret };
 }
 
+/** The base URL of the GitLab instance the OAuth app is registered on (defaults to https://gitlab.com). */
+export const gitlabOAuthBaseUrl = (): string =>
+  normaliseGitLabUrl(instanceSetting('GITLAB_BASE_URL')) ?? DEFAULT_GITLAB_URL;
+
 /**
  * The OAuth app registered with an issue tracker, or undefined if the
  * instance has none. GitHub's is its GitHub App; Azure DevOps signs in with
@@ -195,9 +203,11 @@ export const trackerApp = (provider: TrackerProvider): { clientId: string; clien
     ? githubAppSettings()
     : provider === 'azure'
       ? appFor('MICROSOFT_CLIENT_ID', 'MICROSOFT_CLIENT_SECRET')
-      : provider === 'linear'
-        ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
-        : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
+      : provider === 'gitlab'
+        ? appFor('GITLAB_CLIENT_ID', 'GITLAB_CLIENT_SECRET')
+        : provider === 'linear'
+          ? appFor('LINEAR_CLIENT_ID', 'LINEAR_CLIENT_SECRET')
+          : appFor('JIRA_CLIENT_ID', 'JIRA_CLIENT_SECRET');
 
 /**
  * Something built from the settings that cannot change once built, such as
@@ -243,11 +253,16 @@ function problemsWith(value: (key: InstanceSettingKey) => string | undefined): s
     ['GOOGLE', 'Google'],
     ['LINEAR', 'Linear'],
     ['JIRA', 'Jira'],
+    ['GITLAB', 'GitLab'],
   ] as const;
   for (const [prefix, name] of apps) {
     if (Boolean(value(`${prefix}_CLIENT_ID`)) !== Boolean(value(`${prefix}_CLIENT_SECRET`))) {
       problems.push(`Enter both the client ID and the client secret for ${name}, or leave both empty.`);
     }
+  }
+  const gitlabBaseUrl = value('GITLAB_BASE_URL');
+  if (gitlabBaseUrl && !normaliseGitLabUrl(gitlabBaseUrl)) {
+    problems.push('The GitLab base URL must be an https address such as https://gitlab.example.com.');
   }
   const github = GITHUB_APP_KEYS.filter((key) => value(key)).length;
   if (github > 0 && github < GITHUB_APP_KEYS.length) {
@@ -375,6 +390,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
       jira: [trackerRedirectUri('jira')],
       github: [trackerRedirectUri('github')],
       azure: [trackerRedirectUri('azure')],
+      gitlab: [trackerRedirectUri('gitlab')],
     },
   };
 }

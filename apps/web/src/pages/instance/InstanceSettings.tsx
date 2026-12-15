@@ -18,6 +18,7 @@ import {
   AzureDevOpsSettings,
   EmailSection,
   GitHubAppSettings,
+  GitLabAppSettings,
   OidcSettings,
   PasswordSignInSettings,
   PublicAddress,
@@ -106,6 +107,7 @@ export function InstanceSettings() {
             {trackers}
             <GitHubAppSettings view={view} onSaved={setView} />
             <AzureDevOpsSettings view={view} />
+            <GitLabAppSettings view={view} onSaved={setView} />
           </div>
         </Section>
         <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>

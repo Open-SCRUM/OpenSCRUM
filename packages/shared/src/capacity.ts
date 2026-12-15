@@ -197,7 +197,7 @@ export const sprintChoiceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('dates'), startDate: isoDateSchema, endDate: isoDateSchema }),
   z.object({
     kind: z.literal('tracker'),
-    provider: z.enum(['jira', 'linear', 'github', 'azure']),
+    provider: z.enum(['jira', 'linear', 'github', 'azure', 'gitlab']),
     sprintId: z.string().trim().min(1).max(100),
     boardId: z.string().trim().min(1).max(100).nullable().optional(),
     name: z.string().trim().min(1).max(200),

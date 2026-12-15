@@ -29,7 +29,7 @@
       "description": "Ermöglichen Sie Personen die Anmeldung mit Microsoft, Google oder einem beliebigen OpenID-Connect-Anbieter (OIDC) und verlangen Sie optional Single Sign-on statt Passwörtern."
     },
     "trackers": {
-      "descriptionAll": "Zeigen Sie eine Schaltfläche zum Verbinden von Linear, Jira, GitHub oder Azure DevOps, damit niemand ein Token einfügen muss. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie erhalten. Azure DevOps nutzt die Microsoft-App für die Anmeldung.",
+      "descriptionAll": "Zeigen Sie eine Schaltfläche zum Verbinden von Linear, Jira, GitHub, Azure DevOps oder GitLab, damit niemand ein Token einfügen muss. Registrieren Sie eine OAuth-App bei Linear, Jira oder GitLab oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie erhalten. Azure DevOps nutzt die Microsoft-App für die Anmeldung.",
       "title": "Tracker-Apps",
       "descriptionAny": "Zeigen Sie für Linear, Jira oder GitHub eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie dafür erhalten.",
       "description": "Zeigen Sie für Linear oder Jira eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App beim Tracker, fügen Sie deren Weiterleitungsadresse hinzu und tragen Sie hier die Client-ID und das Secret ein."
@@ -80,6 +80,10 @@
     "slugHint": "Der Teil nach github.com/apps/ auf der öffentlichen Seite der App, zum Beispiel openscrum.",
     "privateKey": "Privater Schlüssel",
     "privateKeyHint": "Erzeugen Sie einen auf der Seite der App in GitHub und fügen Sie die ganze .pem-Datei ein, von -----BEGIN bis zum Ende."
+  },
+  "gitlab": {
+    "baseUrl": "GitLab-Basis-URL (optional)",
+    "baseUrlHint": "Für gitlab.com leer lassen oder die https-Adresse der selbst gehosteten GitLab-Instanz angeben, auf der die OAuth-Anwendung registriert ist."
   },
   "app": {
     "register": "So registrieren Sie die {{name}}-App (öffnet die Dokumentation)",

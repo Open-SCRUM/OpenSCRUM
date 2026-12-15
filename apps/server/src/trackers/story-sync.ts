@@ -310,6 +310,7 @@ const CHOOSE_PLACE_FIRST: Record<TrackerProvider, string> = {
   linear: 'Choose a Linear team first.',
   github: 'Choose a GitHub repository first.',
   azure: 'Choose an Azure DevOps project or team first.',
+  gitlab: 'Choose a GitLab project first.',
   // Jira's labels are the whole site's, so nothing is chosen first.
   jira: 'Choose a Jira project first.',
 };

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseAllowedDomains, validateOidcIssuerUrl } from './sign-in/oidc.ts';
+import { normaliseGitLabUrl } from './trackers/gitlab-url.ts';
 import { DEFAULT_TRUSTED_PROXIES, parseTrustedProxies } from './trusted-proxies.ts';
 
 /** An optional setting, where an empty value (as Docker Compose passes on) means unset. */
@@ -110,6 +111,11 @@ const schema = z.object({
   GITHUB_APP_PRIVATE_KEY: optional(z.string()),
   GITHUB_CLIENT_ID: optional(z.string()),
   GITHUB_CLIENT_SECRET: optional(z.string()),
+  // Optional GitLab OAuth application (for GitLab.com, or a self-managed
+  // instance when GITLAB_BASE_URL is set).
+  GITLAB_BASE_URL: optional(z.string()),
+  GITLAB_CLIENT_ID: optional(z.string()),
+  GITLAB_CLIENT_SECRET: optional(z.string()),
 });
 
 /** Reads the configuration from these environment variables, refusing settings that do not work together. */
@@ -146,13 +152,19 @@ export const parseConfig = (env: Record<string, string | undefined>) =>
       if (Boolean(value.TERMS_URL) !== Boolean(value.PRIVACY_URL)) {
         ctx.addIssue({ code: 'custom', message: 'Set both TERMS_URL and PRIVACY_URL, or neither.' });
       }
-      for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA'] as const) {
+      for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA', 'GITLAB'] as const) {
         if (Boolean(value[`${provider}_CLIENT_ID`]) !== Boolean(value[`${provider}_CLIENT_SECRET`])) {
           ctx.addIssue({
             code: 'custom',
             message: `Set both ${provider}_CLIENT_ID and ${provider}_CLIENT_SECRET, or neither.`,
           });
         }
+      }
+      if (value.GITLAB_BASE_URL && !normaliseGitLabUrl(value.GITLAB_BASE_URL)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'GITLAB_BASE_URL must be an https address such as https://gitlab.example.com.',
+        });
       }
       const oidcCore = [value.OIDC_ISSUER_URL, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET].filter(Boolean).length;
       const oidcExtras = [value.OIDC_DISPLAY_NAME, value.OIDC_SCOPES, value.OIDC_ALLOWED_DOMAINS].some(Boolean);

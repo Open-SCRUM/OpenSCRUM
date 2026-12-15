@@ -58,8 +58,8 @@ const planning = (path: string) => `/api/planning/sessions${path}`;
 
 // Sending stories back to their trackers, the same in both meetings.
 const LABEL_QUERY: [string, string][] = [
-  ['provider', 'For a typed-in story: `jira` or `linear`. An imported story’s is its own.'],
-  ['project', 'For a typed-in story: the Linear team (or Jira project) it would be created in. Defaults to the team’s tracker default, else the organisation’s.'],
+  ['provider', 'For a typed-in story: `jira`, `linear`, `github`, `azure` or `gitlab`. An imported story’s is its own.'],
+  ['project', 'For a typed-in story: the Linear team, Jira project, GitHub repository, Azure DevOps project/team or GitLab project it would be created in. Defaults to the team’s tracker default, else the organisation’s.'],
 ];
 const LABELS_RETURNED =
   'The labels: `provider`, `labels`, and `freeText`, true for Jira, whose labels can be typed in. A Linear story can only have its team’s.';

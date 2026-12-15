@@ -70,6 +70,7 @@ export const TRACKER_DEFAULT_COLUMNS = {
   jira: 'jiraDestination',
   github: 'githubDestination',
   azure: 'azureDestination',
+  gitlab: 'gitlabDestination',
 } as const satisfies Record<TrackerProvider, keyof typeof teamSettings.$inferSelect>;
 
 /**

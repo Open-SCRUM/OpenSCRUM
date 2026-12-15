@@ -733,7 +733,7 @@
           {
             "name": "provider",
             "in": "query",
-            "description": "For a typed-in story: `jira` or `linear`. An imported story’s is its own.",
+            "description": "For a typed-in story: `jira`, `linear`, `github`, `azure` or `gitlab`. An imported story’s is its own.",
             "schema": {
               "type": "string"
             }
@@ -741,7 +741,7 @@
           {
             "name": "project",
             "in": "query",
-            "description": "For a typed-in story: the Linear team (or Jira project) it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
+            "description": "For a typed-in story: the Linear team, Jira project, GitHub repository, Azure DevOps project/team or GitLab project it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
             "schema": {
               "type": "string"
             }
@@ -917,7 +917,8 @@
                       "jira",
                       "linear",
                       "github",
-                      "azure"
+                      "azure",
+                      "gitlab"
                     ]
                   },
                   "projectId": {
@@ -2601,7 +2602,7 @@
           {
             "name": "provider",
             "in": "query",
-            "description": "For a typed-in story: `jira` or `linear`. An imported story’s is its own.",
+            "description": "For a typed-in story: `jira`, `linear`, `github`, `azure` or `gitlab`. An imported story’s is its own.",
             "schema": {
               "type": "string"
             }
@@ -2609,7 +2610,7 @@
           {
             "name": "project",
             "in": "query",
-            "description": "For a typed-in story: the Linear team (or Jira project) it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
+            "description": "For a typed-in story: the Linear team, Jira project, GitHub repository, Azure DevOps project/team or GitLab project it would be created in. Defaults to the team’s tracker default, else the organisation’s.",
             "schema": {
               "type": "string"
             }
@@ -2853,7 +2854,8 @@
                       "jira",
                       "linear",
                       "github",
-                      "azure"
+                      "azure",
+                      "gitlab"
                     ]
                   },
                   "projectId": {
@@ -2943,7 +2945,8 @@
                       "jira",
                       "linear",
                       "github",
-                      "azure"
+                      "azure",
+                      "gitlab"
                     ]
                   },
                   "projectId": {

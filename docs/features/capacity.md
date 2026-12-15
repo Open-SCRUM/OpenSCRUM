@@ -15,7 +15,7 @@ Like the meetings, it updates live for everyone who has it open, and it works on
 
 Open **Capacity**, choose the **team**, or **Whole organisation**, and then the sprint:
 
-- **A sprint or cycle from the team's tracker.** If the team has [chosen a place in a tracker](./issue-trackers#team-defaults) in its settings (a Jira project, a Linear team, a GitHub repository, or an Azure DevOps project or team), and that tracker is [connected](./issue-trackers), the active and upcoming sprints (Jira), cycles (Linear), milestones (GitHub) or iterations (Azure DevOps) are listed. Choose **Plan this sprint**. If the team has chosen more than one, you choose which tracker first.
+- **A sprint or cycle from the team's tracker.** If the team has [chosen a place in a tracker](./issue-trackers#team-defaults) in its settings (a Jira project, a Linear team, a GitHub repository, an Azure DevOps project or team, or a GitLab project), and that tracker is [connected](./issue-trackers), the active and upcoming sprints (Jira), cycles (Linear), milestones (GitHub), iterations (Azure DevOps), or iterations/milestones (GitLab) are listed. Choose **Plan this sprint**. If the team has chosen more than one, you choose which tracker first.
 - **Dates you type in.** Enter a start and an end date and choose **Plan these dates**. This works for every team, whether or not it has a tracker.
 
 **Working days** are Monday to Friday, counting both the first and the last date. Public holidays are not taken off: put them in as days away.
@@ -46,6 +46,10 @@ A repository's open milestones are its sprints: the one due soonest is the curre
 
 Iterations belong to an Azure DevOps team, chosen in its sprint settings in Azure DevOps. If the team's default is an Azure DevOps team, its current and future iterations are listed, with their dates. If it is a whole project, with one team, that team's are; with several, you choose which team, as for a Jira project's boards.
 
+### GitLab iterations and milestones {#gitlab-sprints}
+
+When Iterations are available on your GitLab tier (Premium/Ultimate) and exist for the project's group, OpenSCRUM lists its current and upcoming iterations with their start and due dates. On GitLab Free, or when no iterations exist, OpenSCRUM falls back automatically to the project's and ancestor groups' active milestones (using their start and due dates when set).
+
 ## Who is available
 
 Each person in the team has a row with two numbers:
@@ -71,6 +75,7 @@ For a plan that comes from a tracker, velocity is the **average of the points co
 - **Linear** adds up the estimates of the issues each closed cycle completed. A team that estimates in T-shirt sizes counts the numbers Linear stores for them.
 - **GitHub** adds up the points of the issues closed as done in the last three closed milestones, latest due first. Issues closed as not planned do not count. The points are read from where [estimates are sent](./issue-trackers#github-estimates): the chosen project's number field, or else the issue's `estimate: N` label, when N is a number.
 - **Azure DevOps** adds up the estimates of the team's work items in its last three past iterations whose state is in the **Completed** category, such as **Closed** or **Done**. Resolved and removed ones do not count, nor do tasks, which are part of their backlog item. The estimate is read from the field the project's process keeps it in, or the one [chosen instead](./issue-trackers#azure-devops-estimates). Azure DevOps' own team capacity, in hours, is not read: days away are entered here.
+- **GitLab** adds up the points of the closed issues in the last three closed iterations (or closed milestones on GitLab Free / when no iterations exist). Points are read from each issue's **Weight** field when set, or its `estimate: N` label otherwise.
 
 Closed sprints are read each time the plan is opened. **Refresh** reads them again.
 
@@ -147,5 +152,5 @@ Each organisation only ever sees its own plans.
 - Public holidays are not calendared: enter them as days away.
 - A person's share of their time is a percentage, not hours.
 - It plans one sprint at a time. There is no forecast beyond the next sprint.
-- Velocity needs a scrum board (Jira), cycles (Linear), closed milestones (GitHub) or past iterations (Azure DevOps); otherwise type it in.
-- Like the rest of the tracker support, it has been tested against simulated Jira (Cloud and Data Center), Linear, GitHub and Azure DevOps services, not real accounts.
+- Velocity needs a scrum board (Jira), cycles (Linear), closed milestones (GitHub), past iterations (Azure DevOps) or closed iterations/milestones (GitLab); otherwise type it in.
+- Like the rest of the tracker support, it has been tested against simulated Jira (Cloud and Data Center), Linear, GitHub, Azure DevOps and GitLab services, not real accounts.

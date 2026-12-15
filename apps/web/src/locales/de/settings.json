@@ -123,7 +123,12 @@
     "confirmEmptyDescription_other": "{{count}} Meetings haben sich seit mehr als {{days}} Tagen nicht geändert. Bei der nächsten Bereinigung bleiben nur Name, Datum und vereinbarte Schätzungen erhalten. Das lässt sich nicht rückgängig machen."
   },
   "trackers": {
-    "descriptionManageAll": "Verbinden Sie Jira, Linear, GitHub oder Azure DevOps, um Issues als Stories in Planning Poker zu importieren.",
+    "descriptionManageAll": "Verbinden Sie Jira, Linear, GitHub, Azure DevOps oder GitLab, um Issues als Stories in Planning Poker zu importieren.",
+    "gitlabAddress": "GitLab-Adresse (optional)",
+    "gitlabAddressHint": "Für gitlab.com leer lassen oder die https-Adresse Ihrer selbst gehosteten GitLab-Instanz angeben, zum Beispiel https://gitlab.example.com.",
+    "gitlabToken": "Persönliches oder Gruppen-Zugriffstoken",
+    "gitlabTokenHint": "Erstellen Sie in GitLab ein persönliches oder Gruppen-Zugriffstoken mit dem Scope read_api zum Importieren oder api, um Schätzungen, Änderungen und neue Issues zu senden. Alle Mitglieder Ihrer Organisation können dann die Issues importieren, die dieses Token sehen kann.",
+    "gitlabNote": "Vereinbarte Schätzungen werden in das Weight-Feld von GitLab geschrieben, sofern es in Ihrem Tarif verfügbar ist; in GitLab Free und bei nicht ganzzahligen Karten wird stattdessen ein Label „estimate: N“ verwendet. Die Kapazitätsplanung liest Iterationen, wenn verfügbar, sonst Meilensteine.",
     "githubMilestones": "Die Kapazitätsplanung liest die Meilensteine eines Repositorys als seine Sprints: Der offene, der als nächstes fällig ist, ist der aktuelle, und die Punkte der Issues, die in den letzten drei geschlossenen Meilensteinen abgeschlossen wurden, sind die Velocity. Ein Meilenstein hat kein Startdatum, daher werden die Daten eines Plans eingegeben. Damit die Pläne eines Teams Meilensteine lesen, braucht das Team ein GitHub-Repository als Tracker-Standard.",
     "azureConnectNote": "„Mit Azure DevOps verbinden“ meldet Sie mit Microsoft an. Sie können eine Organisation verbinden, deren Project Collection Administrator Sie sind, oder ein Projekt, dessen Project Administrator Sie sind.",
     "azureOrganization": "Organisation",
@@ -171,6 +176,10 @@
       "github": {
         "oauth": "OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden.",
         "token": "Erfordert ein Token, mit dem sich Issues in {{name}} bearbeiten lassen, und für ein Zahlenfeld auch Projekte. OpenSCRUM ändert nur die Schätzung des Issues, wie unten gewählt, und nur bei Stories, die aus {{name}} importiert wurden."
+      },
+      "gitlab": {
+        "oauth": "OpenSCRUM ändert nur die Schätzung des Issues (Weight, sofern verfügbar, sonst ein Label „estimate: N“), und nur bei Stories, die aus {{name}} importiert wurden.",
+        "token": "Erfordert ein Token mit dem Scope api, das Issues in {{name}} bearbeiten kann. OpenSCRUM ändert nur die Schätzung des Issues (Weight, sofern verfügbar, sonst ein Label „estimate: N“), und nur bei Stories, die aus {{name}} importiert wurden."
       },
       "jira": {
         "oauth": "OpenSCRUM ändert nur die Story Points des Issues, und nur bei Stories, die aus {{name}} importiert wurden.",
