@@ -5,8 +5,11 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, mock, test } from 'node:test';
 import {
   ASYNC_DEFAULT_HOURS,
+  DEFAULT_HEALTH_AREAS,
   type AsyncRetrospectiveState,
+  type HealthCheckState,
   type PlanningState,
+  type RefinementState,
 } from '@openscrum/shared';
 import { eq } from 'drizzle-orm';
 import { webhookDeliveries } from './db/schema.ts';
@@ -825,5 +828,166 @@ describe('async retrospectives', () => {
       listed.map((entry) => entry.id),
       [id],
     );
+  });
+});
+
+// ── Health checks ───────────────────────────────────────────────────────────
+
+const healthChecksPath = '/api/health-checks';
+const healthCheck = async (call: Visitor, id: string) =>
+  (await call('GET', `${healthChecksPath}/${id}`)).json() as HealthCheckState;
+const endHealthCheck = (id: string) =>
+  db.execute(sql`update health_checks set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+
+describe('async health checks job', () => {
+  test('auto-reveals at deadline, pushes over WebSocket, emits webhook once without votes, and skips private', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const deliveries = await listenForReveals(owner);
+    const started = await owner('POST', healthChecksPath, { name: 'Q4 Health', async: {} });
+    assert.equal(started.statusCode, 200, started.body);
+    const id = started.json().id as string;
+
+    const initial = await healthCheck(owner, id);
+    const speed = initial.areas.find((area) => area.name === 'Speed')!;
+    assert.equal(
+      (await member('POST', `${healthChecksPath}/${id}/votes`, { areaId: speed.id, rating: 'red', trend: 'worse' }))
+        .statusCode,
+      204,
+    );
+
+    const connection = await member.connect<HealthCheckState>(`/ws/health-checks/${id}`);
+    try {
+      await connection.waitFor((state) => state.async?.open === true && state.phase === 'voting');
+      await endHealthCheck(id);
+      await runAsyncMeetings(undefined);
+      const revealed = await connection.waitFor((state) => state.phase === 'discuss');
+      assert.equal(revealed.async!.open, false);
+      assert.equal(revealed.async!.people, null);
+      assert.equal(revealed.areas[0]!.name, 'Speed');
+      assert.equal(revealed.currentAreaId, speed.id);
+      assert.deepEqual(revealed.areas[0]!.result!.ratings, { green: 0, amber: 0, red: 1 });
+    } finally {
+      connection.close();
+    }
+
+    // Webhook sent once and contains no votes or user identities.
+    await runAsyncMeetings(undefined);
+    const events = await deliveries('meeting.revealed');
+    assert.equal(events.length, 1);
+    const payload = events[0]!.payload as { meeting: { id: string; type: string; name: string } };
+    assert.equal(payload.meeting.id, id);
+    assert.equal(payload.meeting.type, 'health_check');
+    assert.ok(!JSON.stringify(payload).includes('red'));
+
+    // Private async health check auto-reveals without emitting a webhook.
+    const team = (await owner('POST', '/api/teams', { name: 'Core' })).json().id as string;
+    assert.equal((await owner('PUT', `/api/teams/${team}/members/${await userIdOf(owner)}`, {})).statusCode, 204);
+    const priv = (
+      await owner('POST', healthChecksPath, { name: 'Private Health', teamId: team, isPrivate: true, async: {} })
+    ).json().id as string;
+    await endHealthCheck(priv);
+    await runAsyncMeetings(undefined);
+    assert.equal((await healthCheck(owner, priv)).phase, 'discuss');
+    assert.equal((await deliveries('meeting.revealed')).length, 1);
+  });
+
+  test('sends anonymous reminder emails once only to unfinished people in their locale', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    assert.equal((await member('POST', '/api/auth/update-user', { locale: 'de' })).statusCode, 200);
+    const id = (await owner('POST', healthChecksPath, { name: 'Q4 Health', async: {} })).json().id as string;
+    const state = await healthCheck(owner, id);
+    // Owner finishes all areas; member finishes none.
+    for (const area of state.areas) {
+      await owner('POST', `${healthChecksPath}/${id}/votes`, { areaId: area.id, rating: 'green' });
+    }
+    await db.execute(sql`
+      update health_checks
+      set created_at = now() - interval '22 hours', async_ends_at = now() + interval '2 hours'
+      where id = ${id}
+    `);
+
+    await runAsyncMeetings(undefined);
+    assert.equal(outbox.length, 0);
+    await runAsyncMeetings(sendEmail);
+    assert.deepEqual(outbox.map((email) => email.to), ['member@example.com']);
+    assert.match(outbox[0]!.text, new RegExp(`/health-checks/${id}`));
+    assert.match(outbox[0]!.text, /Der asynchrone Health-Check/);
+    assert.ok(!outbox[0]!.text.includes('owner'), 'reminder must never mention anyone else');
+    assert.ok(!outbox[0]!.text.includes('green'), 'reminder must never leak votes');
+    await runAsyncMeetings(sendEmail);
+    assert.equal(outbox.length, 1);
+    assert.equal(DEFAULT_HEALTH_AREAS.length, 11);
+  });
+});
+
+// ── Pre-meeting async refinement ────────────────────────────────────────────
+
+const refinementsPath = '/api/refinements';
+const refinement = async (call: Visitor, id: string) =>
+  (await call('GET', `${refinementsPath}/${id}`)).json() as RefinementState;
+const endRefinement = (id: string) =>
+  db.execute(sql`update refinements set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+
+describe('async refinement job', () => {
+  test('auto-reveals at deadline, prioritizes low-understanding stories, pushes over WebSocket, and emits webhook once', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const deliveries = await listenForReveals(owner);
+    const id = (await owner('POST', refinementsPath, { name: 'Sprint 14 Prep', async: {} })).json().id as string;
+    await owner('POST', `${refinementsPath}/${id}/stories`, { title: 'Easy copy change' });
+    await owner('POST', `${refinementsPath}/${id}/stories`, { title: 'Billing migration' });
+    const [easy, hard] = (await refinement(owner, id)).stories.map((story) => story.id);
+
+    await owner('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: easy, value: 'up' });
+    await member('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: easy, value: 'up' });
+    await owner('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: hard, value: 'down' });
+
+    const connection = await member.connect<RefinementState>(`/ws/refinements/${id}`);
+    try {
+      await connection.waitFor((state) => state.async?.open === true);
+      await endRefinement(id);
+      await runAsyncMeetings(undefined);
+      const revealed = await connection.waitFor((state) => state.async?.open === false);
+      assert.equal(revealed.revealed, true);
+      assert.equal(revealed.currentStoryId, hard);
+      assert.deepEqual(
+        revealed.stories.map((story) => story.id),
+        [hard, easy],
+      );
+    } finally {
+      connection.close();
+    }
+
+    await runAsyncMeetings(undefined);
+    const events = await deliveries('meeting.revealed');
+    assert.equal(events.length, 1);
+    const payload = events[0]!.payload as { meeting: { id: string; type: string } };
+    assert.equal(payload.meeting.id, id);
+    assert.equal(payload.meeting.type, 'refinement');
+  });
+
+  test('sends reminder emails once only to people who have not checked every story', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = (await owner('POST', refinementsPath, { name: 'Sprint 14 Prep', async: {} })).json().id as string;
+    await owner('POST', `${refinementsPath}/${id}/stories`, { title: 'Story A' });
+    await owner('POST', `${refinementsPath}/${id}/stories`, { title: 'Story B' });
+    const [first, second] = (await refinement(owner, id)).stories.map((story) => story.id);
+
+    await owner('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: first, value: 'up' });
+    await owner('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: second, value: 'up' });
+    await member('POST', `${refinementsPath}/${id}/async/understanding`, { storyId: first, value: 'sideways' });
+    await db.execute(sql`
+      update refinements
+      set created_at = now() - interval '22 hours', async_ends_at = now() + interval '2 hours'
+      where id = ${id}
+    `);
+
+    await runAsyncMeetings(undefined);
+    assert.equal(outbox.length, 0);
+    await runAsyncMeetings(sendEmail);
+    assert.deepEqual(outbox.map((email) => email.to), ['member@example.com']);
+    assert.match(outbox[0]!.text, new RegExp(`/refinement/${id}`));
+    assert.match(outbox[0]!.text, /You have checked 1 of 2 stories/);
+    await runAsyncMeetings(sendEmail);
+    assert.equal(outbox.length, 1);
   });
 });

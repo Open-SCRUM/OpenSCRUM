@@ -54,6 +54,16 @@ export const healthChecks = pgTable(
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     /** When the votes were revealed; null until then. */
     revealedAt: timestamp('revealed_at', { withTimezone: true }),
+    /**
+     * For a health check started as async: when voting ends and votes are
+     * revealed. Null for a live one. It is async while this is set and
+     * `asyncRevealedAt` is not.
+     */
+    asyncEndsAt: timestamp('async_ends_at', { withTimezone: true }),
+    /** When the async health check was revealed, at the end time or earlier. It is live from then on. */
+    asyncRevealedAt: timestamp('async_revealed_at', { withTimezone: true }),
+    /** When the reminder email went out, so that it only ever does once. */
+    asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
     /** The recurring series that created it. One scheduled from it names it as `scheduled_from`. */
     seriesId: uuid('series_id').references(() => recurringMeetings.id, { onDelete: 'set null' }),
     /** For one the series created: the date and time it was scheduled for. One meeting per date. */

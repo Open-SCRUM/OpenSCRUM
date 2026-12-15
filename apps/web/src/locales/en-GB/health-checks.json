@@ -93,6 +93,7 @@
     "voters_one": "{{count}} person has voted so far.",
     "voters_other": "{{count}} people have voted so far.",
     "secret": "Votes are secret until someone reveals them, and nobody can see who voted what.",
+    "secretAsync": "Votes are secret until the end time or an early reveal, and nobody can see who voted what.",
     "areaOf": "Area {{number}} of {{total}}",
     "previous": "Previous area",
     "next": "Next area",
@@ -104,6 +105,12 @@
     "redLooksLike": "Red looks like",
     "question": "How do we feel about {{area}}?",
     "heading": "Which way is it heading? (optional)"
+  },
+  "async": {
+    "progress": "You have rated {{done}} of {{total}} areas.",
+    "completion_one": "{{completed}} of {{count}} person has finished rating all areas. Votes stay anonymous.",
+    "completion_other": "{{completed}} of {{count}} people have finished rating all areas. Votes stay anonymous.",
+    "switchDescription": "Everyone’s anonymous vote totals are revealed now, with the areas that most need discussing first. Nobody can vote or change their vote after that."
   },
   "notes": {
     "title": "Notes",

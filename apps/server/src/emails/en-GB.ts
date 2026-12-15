@@ -30,23 +30,35 @@ export const enGB: EmailTemplates = {
   }),
 
   reminder: ({ person, meeting, kind, hours, endsAt, progress }) => {
-    const what = kind === 'planning' ? 'planning poker session' : 'retrospective';
+    const what = {
+      planning: 'planning poker session',
+      retrospective: 'retrospective',
+      health_check: 'health check',
+      refinement: 'refinement prep',
+    }[kind];
     const endTime = new Intl.DateTimeFormat('en-GB', {
       dateStyle: 'full',
       timeStyle: 'short',
       timeZone: 'UTC',
     }).format(endsAt);
+    const progressLine =
+      progress.kind === 'voted'
+        ? `You have voted on ${progress.done} of ${progress.total} ${progress.total === 1 ? 'story' : 'stories'}.`
+        : progress.kind === 'written'
+          ? progress.done === 0
+            ? 'You have not written any cards yet.'
+            : `You have written ${progress.done} ${progress.done === 1 ? 'card' : 'cards'}. Choose “I’ve finished” when you have no more to add.`
+          : progress.kind === 'rated'
+            ? progress.done === 0
+              ? 'You have not rated any areas yet.'
+              : `You have rated ${progress.done} of ${progress.total} ${progress.total === 1 ? 'area' : 'areas'}.`
+            : progress.done === 0
+              ? 'You have not checked any stories yet.'
+              : `You have checked ${progress.done} of ${progress.total} ${progress.total === 1 ? 'story' : 'stories'}.`;
     return {
       subject: `${meeting} ends in about ${hours} hours`,
       greeting: `Hi ${person},`,
-      lines: [
-        `The async ${what} “${meeting}” ends at ${endTime} UTC.`,
-        progress.kind === 'voted'
-          ? `You have voted on ${progress.done} of ${progress.total} ${progress.total === 1 ? 'story' : 'stories'}.`
-          : progress.done === 0
-            ? 'You have not written any cards yet.'
-            : `You have written ${progress.done} ${progress.done === 1 ? 'card' : 'cards'}. Choose “I’ve finished” when you have no more to add.`,
-      ],
+      lines: [`The async ${what} “${meeting}” ends at ${endTime} UTC.`, progressLine],
       linkLabel: 'Open it',
       footer: 'You are sent this once, and only if you have not finished.',
     };

@@ -10,7 +10,7 @@ import {
   type WebhookEvent,
   type WebhookMeetingType,
 } from '@openscrum/shared';
-import { and, count, countDistinct, eq, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { config } from './config.ts';
@@ -21,9 +21,11 @@ import {
   chatAnnouncements,
   healthCheckActions,
   healthCheckAreas,
+  healthChecks,
   healthCheckVotes,
   planningSessions,
   planningStories,
+  refinements,
   refinementStories,
   retrospectiveActions,
   retrospectiveCards,
@@ -289,7 +291,9 @@ export async function shortSummary(type: WebhookMeetingType, id: string, t: Summ
   }
   const areas = await db.$count(healthCheckAreas, eq(healthCheckAreas.healthCheckId, id));
   const [voters] = await db
-    .select({ people: countDistinct(healthCheckVotes.userId) })
+    .select({
+      people: sql<number>`(count(distinct ${healthCheckVotes.userId}) + count(distinct ${healthCheckVotes.guestId}))::int`,
+    })
     .from(healthCheckVotes)
     .where(eq(healthCheckVotes.healthCheckId, id));
   const actionItems = await db.$count(healthCheckActions, eq(healthCheckActions.healthCheckId, id));
@@ -343,7 +347,9 @@ onEmit(announce);
  */
 export async function announceClosingSoon(now = new Date()) {
   const until = new Date(now.getTime() + CLOSING_SOON_HOURS * HOUR_MS);
-  const due = (table: typeof planningSessions | typeof retrospectives) =>
+  const due = (
+    table: typeof planningSessions | typeof retrospectives | typeof healthChecks | typeof refinements,
+  ) =>
     db
       .select({ meeting: { id: table.id, organizationId: table.organizationId, endsAt: table.asyncEndsAt }, channel: teamChatChannels })
       .from(table)
@@ -352,6 +358,7 @@ export async function announceClosingSoon(now = new Date()) {
         and(
           eq(teamChatChannels.notifyClosingSoon, true),
           ...(table === retrospectives ? [eq(retrospectives.isPrivate, false)] : []),
+          ...(table === healthChecks ? [eq(healthChecks.isPrivate, false)] : []),
           isNotNull(table.asyncEndsAt),
           isNull(table.asyncRevealedAt),
           isNull(table.archivedAt),
@@ -365,6 +372,8 @@ export async function announceClosingSoon(now = new Date()) {
   const found = [
     ...(await due(planningSessions)).map((row) => ({ ...row, type: 'planning' as const })),
     ...(await due(retrospectives)).map((row) => ({ ...row, type: 'retrospective' as const })),
+    ...(await due(healthChecks)).map((row) => ({ ...row, type: 'health_check' as const })),
+    ...(await due(refinements)).map((row) => ({ ...row, type: 'refinement' as const })),
   ];
   for (const { meeting, channel, type } of found) {
     try {

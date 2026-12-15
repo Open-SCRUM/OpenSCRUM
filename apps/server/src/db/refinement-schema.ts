@@ -47,6 +47,16 @@ export const refinements = pgTable(
     /** Optional Sprint hub this meeting is grouped under. */
     sprintId: uuid('sprint_id').references(() => sprints.id, { onDelete: 'set null' }),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /**
+     * For a meeting started with pre-meeting async prep: when prep ends and
+     * answers are revealed. Null for a live one. Prep is open while this is
+     * set and `asyncRevealedAt` is not.
+     */
+    asyncEndsAt: timestamp('async_ends_at', { withTimezone: true }),
+    /** When async prep was revealed, at the end time or earlier. The meeting is live from then on. */
+    asyncRevealedAt: timestamp('async_revealed_at', { withTimezone: true }),
+    /** When the reminder email went out, so that it only ever does once. */
+    asyncRemindedAt: timestamp('async_reminded_at', { withTimezone: true }),
     ...guestLinkColumns(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -93,6 +93,7 @@
     "voters_one": "Bisher hat {{count}} Person abgestimmt.",
     "voters_other": "Bisher haben {{count}} Personen abgestimmt.",
     "secret": "Die Stimmen bleiben geheim, bis jemand sie aufdeckt, und niemand sieht, wer wie abgestimmt hat.",
+    "secretAsync": "Die Stimmen bleiben bis zum Ende oder vorzeitigen Aufdecken geheim, und niemand sieht, wer wie abgestimmt hat.",
     "areaOf": "Bereich {{number}} von {{total}}",
     "previous": "Vorheriger Bereich",
     "next": "Nächster Bereich",
@@ -104,6 +105,12 @@
     "redLooksLike": "So sieht Rot aus",
     "question": "Wie fühlen wir uns bei „{{area}}“?",
     "heading": "In welche Richtung geht es? (optional)"
+  },
+  "async": {
+    "progress": "Sie haben {{done}} von {{total}} Bereichen bewertet.",
+    "completion_one": "{{completed}} von {{count}} Person hat alle Bereiche bewertet. Stimmen bleiben anonym.",
+    "completion_other": "{{completed}} von {{count}} Personen haben alle Bereiche bewertet. Stimmen bleiben anonym.",
+    "switchDescription": "Die anonymen Gesamtergebnisse werden jetzt aufgedeckt, die wichtigsten Bereiche zuerst. Danach kann niemand mehr abstimmen oder seine Stimme ändern."
   },
   "notes": {
     "title": "Notizen",

@@ -66,7 +66,8 @@ const everyMeeting = sql`(
   from ${planningSessions}
   union all
   select 'refinement', ${refinements.id}, ${refinements.name}, ${refinements.teamId},
-    ${refinements.createdAt}, null, null, null, false, ${refinements.organizationId}, ${refinements.archivedAt}
+    ${refinements.createdAt}, null, ${refinements.asyncEndsAt}, ${refinements.asyncRevealedAt},
+    false, ${refinements.organizationId}, ${refinements.archivedAt}
   from ${refinements}
   union all
   select 'retrospective', ${retrospectives.id}, ${retrospectives.name}, ${retrospectives.teamId},
@@ -75,7 +76,8 @@ const everyMeeting = sql`(
   from ${retrospectives}
   union all
   select 'health-check', ${healthChecks.id}, ${healthChecks.name}, ${healthChecks.teamId},
-    ${healthChecks.createdAt}, null, null, null, ${healthChecks.isPrivate}, ${healthChecks.organizationId}, ${healthChecks.archivedAt}
+    ${healthChecks.createdAt}, null, ${healthChecks.asyncEndsAt}, ${healthChecks.asyncRevealedAt},
+    ${healthChecks.isPrivate}, ${healthChecks.organizationId}, ${healthChecks.archivedAt}
   from ${healthChecks}
   union all
   select 'standup', ${standups.id}, ${standups.name}, ${standups.teamId},

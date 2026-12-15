@@ -13,6 +13,7 @@ import { api, errorMessage } from '../../api.ts';
 import { useOrganisation } from '../../organisation.ts';
 import { InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
+import { AsyncBadge, useAsyncStart } from '../retrospectives/AsyncMeeting.tsx';
 import { actionListPath } from '../actions/TeamActions.tsx';
 import { MeetingMenu, TeamFilter, TeamPicker, useTeamLabel } from '../teams/TeamControls.tsx';
 import {
@@ -44,6 +45,7 @@ export function HealthChecks() {
   );
   const teamFilter = useTeamFilter(teams);
   const teamLabel = useTeamLabel(teams);
+  const asyncStart = useAsyncStart();
 
   const load = useCallback(() => {
     api<(HealthCheckListItem & InTeam)[]>('GET', `/api/health-checks?${teamFilter.query}`).then(
@@ -93,12 +95,14 @@ export function HealthChecks() {
           label={t('start.label')}
           placeholder={t('start.placeholder')}
           submitLabel={t('start.submit')}
+          disabled={!asyncStart.valid}
           action={async (name) => {
             try {
               const meeting = await api<{ id: string }>('POST', '/api/health-checks', {
                 name,
                 isPrivate: canStartPrivate ? isPrivate : false,
                 ...startTeam(startIn),
+                ...asyncStart.body,
               });
               navigate(`/health-checks/${meeting.id}`);
             } catch (failure) {
@@ -107,6 +111,7 @@ export function HealthChecks() {
           }}
         >
           <TeamPicker id="health-check-team" teams={teams} value={startIn} onChange={setStartIn} />
+          {asyncStart.fields}
           {canStartPrivate && (
             <div className="flex items-center gap-2 pt-1">
               <Checkbox
@@ -172,11 +177,16 @@ export function HealthChecks() {
                 to={`/health-checks/${meeting.id}`}
                 name={meeting.name}
                 badges={
-                  meeting.isPrivate ? (
-                    <Badge variant="secondary" className="gap-1">
-                      <Lock aria-hidden className="size-3" />
-                      {t('privacy.badge', { ns: 'meeting' })}
-                    </Badge>
+                  meeting.isPrivate || (meeting.asyncEndsAt && !meeting.asyncRevealedAt) ? (
+                    <>
+                      {meeting.isPrivate && (
+                        <Badge variant="secondary" className="gap-1">
+                          <Lock aria-hidden className="size-3" />
+                          {t('privacy.badge', { ns: 'meeting' })}
+                        </Badge>
+                      )}
+                      <AsyncBadge endsAt={meeting.asyncEndsAt} revealedAt={meeting.asyncRevealedAt} />
+                    </>
                   ) : undefined
                 }
                 date={{ at: meeting.createdAt }}

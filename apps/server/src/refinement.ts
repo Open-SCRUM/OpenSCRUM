@@ -1,6 +1,8 @@
 import {
   addCriterionSchema,
   addRefinementStorySchema,
+  asyncModeSchema,
+  asyncUnderstandingSchema,
   createInTrackerSchema,
   createRefinementSchema,
   meetingTeamSchema,
@@ -10,6 +12,7 @@ import {
   facilitatorSchema,
   guestLinkSchema,
   importStoriesSchema,
+  orderRefinementStories,
   refinementNotesSchema,
   refinementOutcomeNames,
   refinementOutcomeSchema,
@@ -22,8 +25,10 @@ import {
   trackerNames,
   understandingSchema,
   type MeetingGuestState,
+  type RefinementAsyncState,
   type RefinementOutcome,
   type RefinementState,
+  type RefinementStoryAsyncDetails,
   type RefreshResult,
   type SplitIssue,
   type StoryLabelChoices,
@@ -31,9 +36,17 @@ import {
   type TrackerProvider,
   type Understanding,
 } from '@openscrum/shared';
-import { and, asc, desc, eq, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import {
+  announceReveal,
+  endTimeFrom,
+  isAsyncOpen,
+  onReveal,
+  refinementProgress,
+  revealRefinement,
+} from './async-meetings.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -239,6 +252,14 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
   const channelFor = (organizationId: string, refinementId: string) =>
     meetingChannel('refinement', organizationId, refinementId);
 
+  // The end-time job reveals async refinement prep by itself, so it tells everyone who has it open.
+  const stopListening = onReveal((reveal) => {
+    if (reveal.kind === 'refinement') {
+      pubsub.publish(channelFor(reveal.organizationId, reveal.id), 'changed');
+    }
+  });
+  app.addHook('onClose', async () => stopListening());
+
   /** The meeting and the user's role, if it is in this organisation and the user is still a member of it. */
   async function findRefinement(organizationId: string, id: string, userId: string) {
     if (!isUuid(id)) return undefined;
@@ -282,6 +303,107 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     return refinementStoriesCodec.decryptAll(orgCrypto, rows);
   };
 
+  /**
+   * What the viewer may see of a refinement meeting started with pre-meeting
+   * async prep, or null for a live one. While prep is open, each person sees
+   * only their own checks and progress; facilitators, owners and admins see
+   * who has finished, never anyone's answers. Once revealed, every story's
+   * revealed checks are included so low-understanding stories can be highlighted.
+   */
+  async function asyncStateOf(
+    viewer: Viewer,
+    refinement: Refinement,
+    role: string,
+    stories: readonly Story[],
+    facilitates: boolean,
+  ): Promise<RefinementAsyncState | null> {
+    if (!refinement.asyncEndsAt) return null;
+    const open = isAsyncOpen(refinement);
+    const guest = viewer.guestOf !== null;
+    const state: RefinementAsyncState = {
+      endsAt: refinement.asyncEndsAt.toISOString(),
+      revealedAt: refinement.asyncRevealedAt?.toISOString() ?? null,
+      open,
+      mine: null,
+      people: null,
+      canSwitchToLive: open && facilitates,
+      myChecks: {},
+      nextStoryId: null,
+      results: {},
+    };
+    if (open) {
+      if (!guest) {
+        const ownChecks = await db
+          .select({ storyId: refinementChecks.storyId, value: refinementChecks.value })
+          .from(refinementChecks)
+          .innerJoin(refinementStories, eq(refinementStories.id, refinementChecks.storyId))
+          .where(
+            and(
+              eq(refinementStories.refinementId, refinement.id),
+              eq(refinementChecks.userId, viewer.id),
+            ),
+          );
+        for (const row of ownChecks) state.myChecks[row.storyId] = row.value as Understanding;
+        state.nextStoryId = stories.find((story) => !(story.id in state.myChecks))?.id ?? null;
+        const progress = await refinementProgress(refinement);
+        const own = progress.find((person) => person.userId === viewer.id);
+        state.mine = own ? { done: own.done, total: own.total, finished: own.finished } : null;
+        if (refinement.facilitatorId === viewer.id || isAdmin(role)) {
+          state.people = progress.map(({ userId, name, done, total, finished }) => ({
+            userId,
+            name,
+            done,
+            total,
+            finished,
+          }));
+        }
+      }
+      return state;
+    }
+
+    const revealedStories = stories.filter((story) => story.revealedAt !== null);
+    if (revealedStories.length === 0) return state;
+    const orgCrypto = await getOrgCrypto(refinement.organizationId);
+    const rawCast = await db
+      .select({
+        storyId: refinementChecks.storyId,
+        userId: sql<string | null>`coalesce(${refinementChecks.userId}, ${refinementChecks.guestId})`,
+        userName: users.name,
+        guestName: refinementGuests.name,
+        value: refinementChecks.value,
+      })
+      .from(refinementChecks)
+      .leftJoin(users, eq(users.id, refinementChecks.userId))
+      .leftJoin(refinementGuests, eq(refinementGuests.id, refinementChecks.guestId))
+      .where(
+        inArray(
+          refinementChecks.storyId,
+          revealedStories.map((story) => story.id),
+        ),
+      );
+    const cast = rawCast
+      .map((answer) => ({
+        storyId: answer.storyId,
+        userId: answer.userId,
+        name:
+          answer.userName ??
+          (answer.guestName !== null
+            ? refinementGuestsCodec.decrypt(orgCrypto, { name: answer.guestName }).name
+            : null) ??
+          'Former member',
+        value: answer.value as Understanding,
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    for (const [index, answer] of cast.entries()) {
+      (state.results[answer.storyId] ??= []).push({
+        userId: answer.userId ?? `former-member-${index}`,
+        name: answer.name,
+        value: answer.value,
+      });
+    }
+    return state;
+  }
+
   /** What the viewer is allowed to see of the meeting right now. A guest sees what a member does. */
   async function loadState(viewer: Viewer, id: string): Promise<(RefinementState & MeetingGuestState) | undefined> {
     const found = await findRefinementFor(viewer, id);
@@ -290,10 +412,23 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     const { organizationId, id: viewerId } = viewer;
     const guest = viewer.guestOf !== null;
     const participants = presence.list(channelFor(organizationId, refinement.id));
+    // A guest runs nothing: the story, its outcome and the link are for members.
+    const facilitates = !guest && canFacilitate(refinement, viewerId);
 
-    const stories = await storiesOf(refinement.id);
+    const rawStories = await storiesOf(refinement.id);
+    const asyncOpen = isAsyncOpen(refinement);
+    const asyncState = await asyncStateOf(viewer, refinement, role, rawStories, facilitates);
+    // Once async prep is revealed, prioritize stories with low understanding first.
+    // Never reorder while prep is still open, or story order would leak secret checks.
+    const stories =
+      refinement.asyncRevealedAt !== null && asyncState
+        ? orderRefinementStories(rawStories, (story) =>
+            (asyncState.results[story.id] ?? []).map((entry) => entry.value),
+          )
+        : rawStories;
     const current = stories.find((story) => story.id === refinement.currentStoryId);
-    const revealed = Boolean(current?.revealedAt);
+    const revealed = !asyncOpen && Boolean(current?.revealedAt);
+    const listed = asyncOpen ? undefined : current;
 
     const orgCrypto = await getOrgCrypto(organizationId);
     const criteria = current
@@ -311,7 +446,8 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         )
       : [];
     // A guest's id stands in for a user id in the answers, as in planning poker's votes.
-    const rawAnswers = current
+    // While async prep is open, nobody sees anyone else's checks, or even who has answered.
+    const rawAnswers = listed
       ? await db
           .select({
             userId: sql<string | null>`coalesce(${refinementChecks.userId}, ${refinementChecks.guestId})`,
@@ -322,7 +458,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
           .from(refinementChecks)
           .leftJoin(users, eq(users.id, refinementChecks.userId))
           .leftJoin(refinementGuests, eq(refinementGuests.id, refinementChecks.guestId))
-          .where(eq(refinementChecks.storyId, current.id))
+          .where(eq(refinementChecks.storyId, listed.id))
       : [];
     const answers = rawAnswers
       .map((answer) => ({
@@ -336,8 +472,6 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
         value: answer.value,
       }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    // A guest runs nothing: the story, its outcome and the link are for members.
-    const facilitates = !guest && canFacilitate(refinement, viewerId);
 
     return {
       id: refinement.id,
@@ -349,11 +483,13 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
       canFacilitate: facilitates,
       canTakeOver: isAdmin(role) && refinement.facilitatorId !== viewerId,
       participants,
+      async: asyncState,
       stories: stories.map((story) => ({
         id: story.id,
         title: story.title,
         outcome: story.outcome as RefinementOutcome | null,
         planned: story.plannedAt !== null,
+        hasNotes: story.notes.trim().length > 0,
         source: story.source as TrackerProvider | null,
         externalKey: story.externalKey,
         externalUrl: story.externalUrl,
@@ -403,6 +539,8 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
           createdAt: refinements.createdAt,
           archivedAt: refinements.archivedAt,
           teamId: refinements.teamId,
+          asyncEndsAt: refinements.asyncEndsAt,
+          asyncRevealedAt: refinements.asyncRevealedAt,
         })
         .from(refinements)
         .where(
@@ -430,6 +568,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     if (!body.success) fail(400, 'A refinement meeting needs a name.');
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
+    const asyncEndsAt = endTimeFrom(request.body);
     const orgCrypto = await getOrgCrypto(organizationId);
     const [refinement] = await db
       .insert(refinements)
@@ -440,6 +579,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
           teamId: await chosenTeam(organizationId, request.body),
           createdBy: user.id,
           facilitatorId: user.id,
+          asyncEndsAt,
         }),
       )
       .returning({ id: refinements.id });
@@ -613,6 +753,9 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   action('POST', '/guest-link', guestLinkSchema, async ({ refinement, body, userId, role }) => {
     requireGuestManager(refinement, userId, role);
+    if (isAsyncOpen(refinement)) {
+      fail(409, 'Guests cannot join while a refinement meeting is async.');
+    }
     await turnOnGuestLink('refinement', refinement, body.expiresInDays);
   });
 
@@ -1114,11 +1257,52 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     if (refinement.currentStoryId === itemId) await moveToNextStory(refinement.id);
   });
 
+  // What an async prep reader needs for a story besides its title: details,
+  // pre-meeting notes and acceptance criteria. Never returns anyone's checks.
+  app.get<{ Params: { id: string; storyId: string } }>(
+    '/api/refinements/:id/stories/:storyId/details',
+    { config: { guestsAllowed: true } satisfies GuestsConfig },
+    async (request): Promise<RefinementStoryAsyncDetails> => {
+      const { refinement } =
+        (await findRefinementFor(viewerOf(request), request.params.id)) ??
+        fail(404, 'Refinement meeting not found.');
+      const story = await storyIn(refinement, request.params.storyId);
+      const orgCrypto = await getOrgCrypto(refinement.organizationId);
+      const criteria = refinementCriteriaCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: refinementCriteria.id,
+            text: refinementCriteria.text,
+            done: refinementCriteria.done,
+          })
+          .from(refinementCriteria)
+          .where(eq(refinementCriteria.storyId, story.id))
+          .orderBy(asc(refinementCriteria.createdAt), asc(refinementCriteria.id)),
+      );
+      return {
+        details: {
+          description: story.description,
+          issueType: story.issueType,
+          status: story.status,
+          labels: story.labels,
+          assignee: story.assignee,
+          refreshedAt: story.refreshedAt?.toISOString() ?? null,
+        },
+        notes: story.notes,
+        criteria,
+      };
+    },
+  );
+
   action(
     'POST',
     '/current-story',
     selectRefinementStorySchema,
     async ({ refinement, body }) => {
+      if (isAsyncOpen(refinement)) {
+        fail(409, 'Everyone reads stories in their own order while async prep is open.');
+      }
       const story = await storyIn(refinement, body.storyId);
       await db
         .update(refinements)
@@ -1237,6 +1421,9 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     '/understanding',
     understandingSchema,
     async ({ refinement, body, userId, guest }) => {
+      if (isAsyncOpen(refinement)) {
+        fail(409, 'Use the async prep view to check each story while async prep is open.');
+      }
       const storyId = currentStoryId(refinement);
       const [story] = await db
         .select({ revealedAt: refinementStories.revealedAt })
@@ -1261,7 +1448,47 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
     { guestsAllowed: true },
   );
 
+  // A secret "Do we understand this?" check during async prep, on any story, until the deadline.
+  action('POST', '/async/understanding', asyncUnderstandingSchema, async ({ refinement, body, userId }) => {
+    if (!isAsyncOpen(refinement)) fail(409, 'This meeting is not taking async checks.');
+    if (refinement.asyncEndsAt!.getTime() <= Date.now()) {
+      fail(409, 'Async prep for this meeting has ended.');
+    }
+    const story = await storyIn(refinement, body.storyId);
+    await db
+      .insert(refinementChecks)
+      .values({
+        organizationId: refinement.organizationId,
+        storyId: story.id,
+        userId,
+        value: body.value,
+      })
+      .onConflictDoUpdate({
+        target: [refinementChecks.storyId, refinementChecks.userId],
+        set: { value: body.value },
+      });
+  });
+
+  // Switches an async refinement meeting to live walkthrough now: every story's
+  // checks are revealed and low-understanding stories are prioritized first.
+  action(
+    'POST',
+    '/mode',
+    asyncModeSchema,
+    async ({ refinement, body }) => {
+      if (body.mode === 'async') {
+        fail(409, 'A refinement meeting can only be started as async. It cannot be switched to async.');
+      }
+      if (!isAsyncOpen(refinement)) return;
+      if (await revealRefinement(refinement.id)) {
+        await announceReveal('refinement', refinement.organizationId, refinement.id);
+      }
+    },
+    { facilitatorOnly: true },
+  );
+
   action('POST', '/reveal', nothing, async ({ refinement }) => {
+    if (isAsyncOpen(refinement)) fail(409, 'Reveal the whole async prep instead of one story.');
     await db
       .update(refinementStories)
       .set({ revealedAt: new Date() })
@@ -1270,6 +1497,7 @@ export const refinementRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pr
 
   // Clears the answers so the team can be asked again.
   action('POST', '/reset', nothing, async ({ refinement }) => {
+    if (isAsyncOpen(refinement)) fail(409, 'Wait for the meeting to go live before asking again.');
     const storyId = currentStoryId(refinement);
     await db.delete(refinementChecks).where(eq(refinementChecks.storyId, storyId));
     await db

@@ -37,23 +37,35 @@ export const de: EmailTemplates = {
   }),
 
   reminder: ({ person, meeting, kind, hours, endsAt, progress }) => {
-    const what = kind === 'planning' ? 'Planning-Poker-Runde' : 'Retrospektive';
+    const heading = {
+      planning: 'Die asynchrone Planning-Poker-Runde',
+      retrospective: 'Die asynchrone Retrospektive',
+      health_check: 'Der asynchrone Health-Check',
+      refinement: 'Die asynchrone Refinement-Vorbereitung',
+    }[kind];
     const endTime = new Intl.DateTimeFormat('de', {
       dateStyle: 'full',
       timeStyle: 'short',
       timeZone: 'UTC',
     }).format(endsAt);
+    const progressLine =
+      progress.kind === 'voted'
+        ? `Sie haben bei ${progress.done} von ${progress.total} ${progress.total === 1 ? 'Story' : 'Stories'} abgestimmt.`
+        : progress.kind === 'written'
+          ? progress.done === 0
+            ? 'Sie haben noch keine Karten geschrieben.'
+            : `Sie haben ${progress.done} ${progress.done === 1 ? 'Karte' : 'Karten'} geschrieben. Wählen Sie „Ich bin fertig“, wenn Sie nichts mehr hinzufügen möchten.`
+          : progress.kind === 'rated'
+            ? progress.done === 0
+              ? 'Sie haben noch keine Bereiche bewertet.'
+              : `Sie haben ${progress.done} von ${progress.total} ${progress.total === 1 ? 'Bereich' : 'Bereichen'} bewertet.`
+            : progress.done === 0
+              ? 'Sie haben noch keine Stories geprüft.'
+              : `Sie haben ${progress.done} von ${progress.total} ${progress.total === 1 ? 'Story' : 'Stories'} geprüft.`;
     return {
       subject: `${meeting} endet in etwa ${hours} Stunden`,
       greeting: `Hallo ${person},`,
-      lines: [
-        `Die asynchrone ${what} „${meeting}“ endet am ${endTime} UTC.`,
-        progress.kind === 'voted'
-          ? `Sie haben bei ${progress.done} von ${progress.total} ${progress.total === 1 ? 'Story' : 'Stories'} abgestimmt.`
-          : progress.done === 0
-            ? 'Sie haben noch keine Karten geschrieben.'
-            : `Sie haben ${progress.done} ${progress.done === 1 ? 'Karte' : 'Karten'} geschrieben. Wählen Sie „Ich bin fertig“, wenn Sie nichts mehr hinzufügen möchten.`,
-      ],
+      lines: [`${heading} „${meeting}“ endet am ${endTime} UTC.`, progressLine],
       linkLabel: 'Öffnen',
       footer: 'Sie erhalten diese E-Mail nur einmal und nur, wenn Sie noch nicht fertig sind.',
     };

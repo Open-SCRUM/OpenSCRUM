@@ -17,6 +17,7 @@ import {
   db,
   hosted,
   organisationWithMember,
+  outbox,
   selfHosted,
   signUp,
   sql,
@@ -25,8 +26,11 @@ import {
 } from './testing.ts';
 
 const { LINK_EXPIRED } = await import('./guests.ts');
-
+const { runAsyncMeetings } = await import('./async-meetings.ts');
 const { runRetention } = await import('./retention.ts');
+const { webhookDeliveries } = await import('./db/schema.ts');
+const { eq } = await import('drizzle-orm');
+const { getOrgCrypto } = await import('./org-crypto.ts');
 
 const base = '/api/health-checks';
 
@@ -1106,5 +1110,187 @@ describe('guests in a health check', () => {
     assert.equal((await guestViewOf(owner, id)).guestLink, (await guestViewOf(member, id)).guestLink);
     await act(owner, owners, 'guest-link');
     assert.equal((await guestViewOf(member, owners)).guestLink, null);
+  });
+});
+
+describe('async health checks', () => {
+  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+  test('starts straight in voting, keeps strict anonymity and secrecy until reveal, and tracks completion counts', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const id = await start(owner, 'Async Q4', { async: { endsAt: hoursFromNow(12) } });
+
+    const listed = (await owner('GET', base)).json() as { id: string; asyncEndsAt: string | null }[];
+    assert.ok(listed.find((entry) => entry.id === id)?.asyncEndsAt);
+    const home = (await owner('GET', '/api/home')).json() as {
+      recent: { id: string; type: string; asyncEndsAt: string | null }[];
+    };
+    assert.ok(home.recent.find((entry) => entry.id === id && entry.type === 'health-check')?.asyncEndsAt);
+
+    const ownerState = await stateFor(owner, id);
+    assert.equal(ownerState.phase, 'voting');
+    assert.ok(ownerState.async);
+    assert.equal(ownerState.async.open, true);
+    assert.equal(ownerState.async.people, null, 'strict anonymity: never expose per-person list');
+    assert.equal(ownerState.async.completedCount, 0);
+    assert.equal(ownerState.async.expectedCount, 2);
+    assert.deepEqual(ownerState.async.mine, { done: 0, total: 11, finished: false });
+    assert.equal((await act(owner, id, 'guest-link')).statusCode, 409);
+
+    // Owner rates every area; member rates one area.
+    const fullBallot: Ballot = Object.fromEntries(
+      DEFAULT_HEALTH_AREAS.map((area) => [
+        area.name,
+        area.name === 'Speed' ? (['red', 'worse'] as const) : (['green', 'better'] as const),
+      ]),
+    );
+    await vote(owner, id, fullBallot);
+    await vote(member, id, { Speed: ['red', 'worse'] });
+
+    // Server-side secrecy and strict anonymity while open: neither owner nor member sees results or who voted.
+    for (const call of [owner, member]) {
+      const seen = await stateFor(call, id);
+      assert.equal(seen.phase, 'voting');
+      assert.equal(seen.voters, 2);
+      assert.equal(seen.async!.people, null);
+      assert.equal(seen.async!.completedCount, 1);
+      assert.equal(seen.async!.expectedCount, 2);
+      assert.ok(seen.areas.every((area) => area.result === null));
+      assert.equal((await call('GET', `${base}/${id}/summary`)).statusCode, 409);
+      assert.equal((await call('GET', `${base}/${id}/summary.md`)).statusCode, 409);
+    }
+    assert.deepEqual((await stateFor(owner, id)).async!.mine, { done: 11, total: 11, finished: true });
+    assert.deepEqual((await stateFor(member, id)).async!.mine, { done: 1, total: 11, finished: false });
+
+    // Voting is refused once the deadline has passed, even before reveal.
+    await db.execute(sql`update health_checks set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+    const speedId = areaNamed(await stateFor(member, id), 'Speed').id;
+    assert.equal((await act(member, id, 'votes', { areaId: speedId, rating: 'amber' })).statusCode, 409);
+
+    // Reveal early via /mode (facilitated enforces host-only).
+    await act(owner, id, 'facilitated', { facilitated: true });
+    assert.equal((await act(member, id, 'mode', { mode: 'live' })).statusCode, 403);
+    assert.equal((await act(owner, id, 'mode', { mode: 'async' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'mode', { mode: 'live' })).statusCode, 204);
+    assert.equal((await act(owner, id, 'mode', { mode: 'live' })).statusCode, 204);
+
+    const revealed = await stateFor(member, id);
+    assert.equal(revealed.phase, 'discuss');
+    assert.equal(revealed.async!.open, false);
+    assert.ok(revealed.async!.revealedAt);
+    assert.equal(revealed.async!.people, null);
+    // Most red area comes first and is selected for discussion.
+    assert.equal(revealed.areas[0]!.name, 'Speed');
+    assert.equal(revealed.currentAreaId, revealed.areas[0]!.id);
+    assert.deepEqual(revealed.areas[0]!.result!.ratings, { green: 0, amber: 0, red: 2 });
+    // Strict anonymity after reveal: no user IDs or names appear in area results or summary.
+    const ownerId = await userIdOf(owner);
+    const memberId = await userIdOf(member);
+    const serialized = JSON.stringify(revealed.areas);
+    assert.ok(!serialized.includes(ownerId));
+    assert.ok(!serialized.includes(memberId));
+    assert.equal((await member('GET', `${base}/${id}/summary`)).statusCode, 200);
+  });
+
+  test('can customize areas in setup and then open async voting via /start', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const id = await start(owner, 'Custom async');
+    assert.equal((await stateFor(owner, id)).phase, 'setup');
+    assert.equal((await stateFor(owner, id)).async, null);
+
+    // Remove all default areas except one, add a custom area, then start async voting.
+    const initial = await stateFor(owner, id);
+    for (const area of initial.areas.slice(1)) {
+      assert.equal((await owner('DELETE', `${base}/${id}/areas/${area.id}`)).statusCode, 204);
+    }
+    assert.equal(
+      (await act(owner, id, 'areas', { name: 'On-call load', green: 'Quiet', red: 'Exhausting' })).statusCode,
+      204,
+    );
+    assert.equal((await act(owner, id, 'start', { async: { endsAt: hoursFromNow(8) } })).statusCode, 204);
+
+    const after = await stateFor(owner, id);
+    assert.equal(after.phase, 'voting');
+    assert.equal(after.areas.length, 2);
+    assert.equal(after.async!.open, true);
+    assert.equal(after.async!.people, null);
+  });
+
+  test('auto-reveals at deadline via job, pushes over WebSocket, emits webhook without votes, and emails reminders once', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const sendEmail = async (email: (typeof outbox)[number]) => void outbox.push(email);
+    const made = await owner('POST', '/api/webhooks', {
+      url: 'https://hooks.example.com/hook',
+      events: ['meeting.revealed'],
+    });
+    assert.equal(made.statusCode, 200, made.body);
+    const webhookId = made.json().id as string;
+
+    // 1. Reminder emails sent once only to unfinished people, in their chosen locale, without leaking votes or names.
+    assert.equal((await member('POST', '/api/auth/update-user', { locale: 'de' })).statusCode, 200);
+    const id = await start(owner, 'Distributed Q4', { async: {} });
+    const initial = await stateFor(owner, id);
+    const fullBallot: Ballot = Object.fromEntries(
+      DEFAULT_HEALTH_AREAS.map((area) => [
+        area.name,
+        area.name === 'Speed' ? (['red', 'worse'] as const) : (['green', 'better'] as const),
+      ]),
+    );
+    await vote(owner, id, fullBallot);
+    await db.execute(sql`
+      update health_checks
+      set created_at = now() - interval '22 hours', async_ends_at = now() + interval '2 hours'
+      where id = ${id}
+    `);
+
+    await runAsyncMeetings(undefined);
+    assert.equal(outbox.length, 0);
+    await runAsyncMeetings(sendEmail);
+    assert.deepEqual(outbox.map((email) => email.to), ['member@example.com']);
+    assert.match(outbox[0]!.text, new RegExp(`/health-checks/${id}`));
+    assert.match(outbox[0]!.text, /Der asynchrone Health-Check/);
+    assert.ok(!outbox[0]!.text.includes('owner'), 'reminder must not name anyone else');
+    assert.ok(!outbox[0]!.text.includes('green') && !outbox[0]!.text.includes('red'));
+    await runAsyncMeetings(sendEmail);
+    assert.equal(outbox.length, 1);
+
+    // 2. Auto-reveal at deadline pushes over WebSocket and queues one anonymous webhook.
+    const speed = initial.areas.find((area) => area.name === 'Speed')!;
+    const socket = await member.connect<HealthCheckState>(`/ws/health-checks/${id}`);
+    try {
+      await socket.waitFor((state) => state.phase === 'voting' && state.async?.open === true);
+      await db.execute(sql`update health_checks set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+      await runAsyncMeetings(undefined);
+      const revealed = await socket.waitFor((state) => state.phase === 'discuss');
+      assert.equal(revealed.async!.open, false);
+      assert.equal(revealed.async!.people, null);
+      assert.equal(revealed.areas[0]!.name, 'Speed');
+      assert.equal(revealed.currentAreaId, speed.id);
+    } finally {
+      socket.close();
+    }
+
+    await runAsyncMeetings(undefined);
+    const rows = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, webhookId));
+    assert.equal(rows.length, 1);
+    const payload = (await getOrgCrypto(rows[0]!.organizationId!)).decryptJson<unknown>(
+      'webhook_deliveries.payload',
+      rows[0]!.payload,
+    ) as { meeting: { id: string; type: string; name: string } };
+    assert.equal(payload.meeting.id, id);
+    assert.equal(payload.meeting.type, 'health_check');
+    assert.ok(!JSON.stringify(payload).includes('red'));
+
+    // 3. Private async health check reveals without emitting a webhook.
+    const team = (await owner('POST', '/api/teams', { name: 'Core' })).json().id as string;
+    assert.equal((await owner('PUT', `/api/teams/${team}/members/${await userIdOf(owner)}`, {})).statusCode, 204);
+    const priv = await start(owner, 'Private Async', { teamId: team, isPrivate: true, async: {} });
+    await db.execute(sql`update health_checks set async_ends_at = now() - interval '1 minute' where id = ${priv}`);
+    await runAsyncMeetings(undefined);
+    assert.equal((await stateFor(owner, priv)).phase, 'discuss');
+    assert.equal(
+      (await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, webhookId))).length,
+      1,
+    );
   });
 });
