@@ -14,6 +14,7 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -21,6 +22,13 @@ import { api } from '../api.ts';
 import { authClient } from '../auth-client.ts';
 import { SourceLink } from '../components/SourceLink.tsx';
 import { isLocale, localeNames, localesToReview, useLocale } from '../i18n/index.ts';
+import {
+  isDesktopApp,
+  notifyDesktop,
+  setDesktopNotificationPrefs,
+  switchDesktopServer,
+  useDesktopNotificationPrefs,
+} from '../lib/desktop.ts';
 import { setTheme, useTheme } from '../theme.ts';
 import { ShortcutsSwitch } from './meeting/ShortcutsSwitch.tsx';
 import { AuthPage, Button, ErrorMessage, PageHeader, Section, Sections } from '../ui.tsx';
@@ -205,6 +213,91 @@ function Shortcuts() {
 }
 
 /**
+ * Native desktop notifications and server switching, shown ONLY when running
+ * inside the Tauri desktop app (invisible to regular browser users).
+ */
+function DesktopSettings() {
+  const { t } = useTranslation('account');
+  const prefs = useDesktopNotificationPrefs();
+
+  if (!isDesktopApp()) return null;
+
+  return (
+    <>
+      <Section
+        title={t('desktop.notifications.title')}
+        description={t('desktop.notifications.description')}
+      >
+        <div className="space-y-4">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-medium">
+            <Checkbox
+              checked={prefs.enabled}
+              onCheckedChange={(checked) => setDesktopNotificationPrefs({ enabled: checked === true })}
+            />
+            <span>{t('desktop.notifications.enable')}</span>
+          </label>
+          {prefs.enabled && (
+            <div className="space-y-3 pl-6">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={prefs.meetingStarted}
+                  onCheckedChange={(checked) =>
+                    setDesktopNotificationPrefs({ meetingStarted: checked === true })
+                  }
+                />
+                <span>{t('desktop.notifications.meetingStarted')}</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={prefs.asyncClosingSoon}
+                  onCheckedChange={(checked) =>
+                    setDesktopNotificationPrefs({ asyncClosingSoon: checked === true })
+                  }
+                />
+                <span>{t('desktop.notifications.asyncClosingSoon')}</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Checkbox
+                  checked={prefs.yourTurn}
+                  onCheckedChange={(checked) =>
+                    setDesktopNotificationPrefs({ yourTurn: checked === true })
+                  }
+                />
+                <span>{t('desktop.notifications.yourTurn')}</span>
+              </label>
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    void notifyDesktop('test', {
+                      title: t('desktop.notifications.testTitle'),
+                      body: t('desktop.notifications.testBody'),
+                    })
+                  }
+                >
+                  {t('desktop.notifications.sendTest')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Section>
+
+      <Section
+        title={t('desktop.server.title')}
+        description={t('desktop.server.description', { host: window.location.host })}
+      >
+        <Button type="button" variant="outline" onClick={() => void switchDesktopServer()}>
+          {t('desktop.server.switch')}
+        </Button>
+      </Section>
+    </>
+  );
+}
+
+/**
  * What someone can do with their own account: choose how OpenSCRUM looks and
  * speaks to them, download their data, leave an
  * organisation, or delete the account. Inside the app it fills the page; with
@@ -243,6 +336,8 @@ export function Account({ standalone = false }: { standalone?: boolean }) {
         <Theme />
 
         <Shortcuts />
+
+        <DesktopSettings />
 
         <Section title={t('data.title')} description={t('data.description')}>
           <Button variant="outline" asChild>

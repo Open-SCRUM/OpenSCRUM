@@ -20,6 +20,7 @@ User and self-hosting documentation lives in [`docs/`](docs) and is built as a w
 - [GitHub Issues](docs/features/issue-trackers.md#github)
 - [Azure DevOps](docs/features/issue-trackers.md#azure-devops)
 - [GitLab Issues](docs/features/issue-trackers.md#gitlab)
+- [Desktop app](docs/features/desktop-app.md)
 - [Self-hosting installation](docs/self-hosting/installation.md)
 - [Configuration reference](docs/self-hosting/configuration.md)
 

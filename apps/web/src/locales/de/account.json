@@ -28,6 +28,32 @@
     "needsReview": "noch von Muttersprachlern zu prüfen",
     "saveFailed": "Die Sprache wurde hier geändert, konnte aber nicht in Ihrem Konto gespeichert werden. Versuchen Sie es erneut."
   },
+  "desktop": {
+    "notifications": {
+      "title": "Desktop-Benachrichtigungen",
+      "description": "Native Benachrichtigungen der OpenSCRUM-Desktop-App, nur auf diesem Computer gespeichert.",
+      "enable": "Desktop-Benachrichtigungen aktivieren",
+      "meetingStarted": "Ein Live-Meeting beginnt in Ihrem Team oder Ihrer Organisation",
+      "asyncClosingSoon": "Eine asynchrone Sitzung endet in weniger als 30 Minuten",
+      "yourTurn": "Sie sind im Live-Daily-Stand-up an der Reihe",
+      "sendTest": "Testbenachrichtigung senden",
+      "testTitle": "OpenSCRUM-Benachrichtigungen sind aktiv",
+      "testBody": "Hier erscheinen native Hinweise, wenn Meetings beginnen oder Sie an der Reihe sind.",
+      "events": {
+        "meetingStartedTitle": "Meeting gestartet",
+        "meetingStartedBody": "{{name}} ist jetzt live.",
+        "asyncClosingSoonTitle": "Asynchrone Sitzung endet bald",
+        "asyncClosingSoonBody": "{{name}} endet in {{minutes}} Min.",
+        "yourTurnTitle": "Sie sind im Stand-up dran",
+        "yourTurnBody": "Sie sind jetzt in {{name}} an der Reihe."
+      }
+    },
+    "server": {
+      "title": "Desktop-Server",
+      "description": "Verbunden mit {{host}}. Wechseln Sie, um diese Desktop-App mit einer anderen OpenSCRUM-Instanz zu verbinden.",
+      "switch": "Server wechseln"
+    }
+  },
   "deleteAccount": {
     "title": "Mein Konto löschen",
     "description": "Entfernt Ihr Konto, Ihre Sitzungen und Ihre Anmeldemethoden. Was Sie beigetragen haben, bleibt für Ihr Team erhalten und wird als „Ehemaliges Mitglied“ angezeigt.",

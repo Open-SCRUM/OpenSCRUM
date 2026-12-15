@@ -9,6 +9,7 @@ export * from './auth-schema.ts';
 export * from './capacity-schema.ts';
 export * from './chat-bot-schema.ts';
 export * from './confidence-vote-schema.ts';
+export * from './desktop-auth-schema.ts';
 export * from './error-schema.ts';
 export * from './health-check-schema.ts';
 export * from './instance-settings-schema.ts';

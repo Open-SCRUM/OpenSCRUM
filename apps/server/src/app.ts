@@ -13,6 +13,7 @@ import { chatBotRoutes, type ChatBotTransport } from './chat-bots.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
 import { confidenceVoteRoutes } from './confidence-votes.ts';
 import { confluenceRoutes } from './confluence.ts';
+import { desktopAuthRoutes } from './desktop-auth.ts';
 import { pdfRoutes } from './pdf.ts';
 import { publisherRoutes } from './publishers/index.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
@@ -209,6 +210,7 @@ export async function buildApp(
   });
 
   await app.register(accountRoutes, { auth });
+  await app.register(desktopAuthRoutes, { auth });
   await app.register(guestRoutes);
   await app.register(apiTokenRoutes);
 

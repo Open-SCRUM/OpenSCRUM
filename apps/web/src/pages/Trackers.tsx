@@ -25,6 +25,11 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { api, errorMessage } from '../api.ts';
+import {
+  isDesktopApp,
+  openOAuthInSystemBrowser,
+  returnToDesktopAppIfRequested,
+} from '../lib/desktop.ts';
 import { ConfirmButton, ErrorMessage, Field, Form, Section } from '../ui.tsx';
 
 /**
@@ -65,8 +70,33 @@ export function Trackers({ canManage }: { canManage: boolean }) {
   useEffect(() => {
     load();
     if (canManage) api<TrackerOptions>('GET', '/api/trackers/options').then(setOptions, () => {});
-    // Only say how connecting went once, not again after a reload.
-    if (params.has('tracker')) setParams({}, { replace: true });
+    // When this browser tab was opened by the desktop app to finish tracker OAuth,
+    // hand the outcome straight back into the desktop app.
+    if (params.has('tracker')) {
+      if (returnToDesktopAppIfRequested(`${window.location.pathname}${window.location.search}`)) {
+        return;
+      }
+      // Only say how connecting went once, not again after a reload.
+      setParams({}, { replace: true });
+    }
+    const desktopConnect = params.get('desktop_tracker');
+    if (canManage && desktopConnect && !isDesktopApp()) {
+      const [provider, mode] = desktopConnect.split(':');
+      const matched = TRACKERS.find((entry) => entry === provider);
+      if (matched) {
+        setParams({}, { replace: true });
+        const request =
+          mode === 'install' && matched === 'github'
+            ? api<{ url: string }>('POST', '/api/trackers/github/install')
+            : api<{ url: string }>('POST', `/api/trackers/${matched}/oauth`, {
+                write: mode === 'write',
+              });
+        void request.then(
+          ({ url }) => window.location.assign(url),
+          (failure: Error) => setError(failure.message),
+        );
+      }
+    }
   }, [canManage]);
 
   if (loadFailed) {
@@ -634,6 +664,16 @@ function ConnectWithOAuth({
           setPending(true);
           setError(undefined);
           try {
+            if (isDesktopApp()) {
+              const mode = install ? 'install' : write ? 'write' : 'read';
+              const opened = await openOAuthInSystemBrowser(
+                `/settings?${new URLSearchParams({ desktop_tracker: `${provider}:${mode}` })}`,
+              );
+              if (opened) {
+                setPending(false);
+                return;
+              }
+            }
             const { url } = install
               ? await api<{ url: string }>('POST', '/api/trackers/github/install')
               : await api<{ url: string }>('POST', `/api/trackers/${provider}/oauth`, { write });

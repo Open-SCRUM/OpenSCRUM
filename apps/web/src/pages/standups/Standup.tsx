@@ -15,6 +15,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { useKeepFocus, useLiveSocket, useStoryAnnouncement } from '@/lib/live-socket';
+import { useYourTurnNotification } from '@/lib/desktop-notifications';
 import { cn } from '@/lib/utils';
 import { api, errorMessage } from '../../api.ts';
 import { initials, useOrganisation } from '../../organisation.ts';
@@ -313,6 +314,11 @@ export function Standup() {
     speaker?.name,
     t('live.announce'),
   );
+  useYourTurnNotification({
+    isMyTurn: Boolean(state?.live && speaker?.userId === user.id),
+    meetingName: state?.name,
+    path: `/standups/${id}`,
+  });
 
   const issuesByPerson = useMemo(
     () => new Map(tracker?.people.map((person) => [person.userId, person.issues])),

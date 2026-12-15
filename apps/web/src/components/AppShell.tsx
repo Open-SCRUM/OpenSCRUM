@@ -34,6 +34,8 @@ import {
 import { authClient } from '../auth-client.ts';
 import { useInstanceAdmin } from '../instance.ts';
 import { useInstance } from '../instance.ts';
+import { isDesktopApp, switchDesktopServer } from '../lib/desktop.ts';
+import { useDesktopNotificationWatcher } from '../lib/desktop-notifications.ts';
 import { initials, OrganisationContext } from '../organisation.ts';
 import { NoOrganisation } from '../pages/NoOrganisation.tsx';
 import { applyAccent, setTheme, useTheme } from '../theme.ts';
@@ -328,6 +330,12 @@ function UserMenu({ name, email }: { name: string; email: string }) {
           {other === 'light' ? <Sun /> : <Moon />}
           {other === 'light' ? t('userMenu.switchToLight') : t('userMenu.switchToDark')}
         </DropdownMenuItem>
+        {isDesktopApp() && (
+          <DropdownMenuItem onSelect={() => void switchDesktopServer()}>
+            <Server />
+            {t('userMenu.switchServer')}
+          </DropdownMenuItem>
+        )}
         {(instance?.termsUrl || instance?.supportEmail) && <DropdownMenuSeparator />}
         {instance?.termsUrl && (
           <DropdownMenuItem asChild>
@@ -408,6 +416,8 @@ export function AppShell() {
   const { data: organisation, isPending, refetch } = authClient.useActiveOrganization();
   const organisationId = organisation?.id;
   const accentColor = organisation?.accentColor;
+
+  useDesktopNotificationWatcher();
 
   useEffect(() => {
     if (organisationId) applyAccent(accentColor);

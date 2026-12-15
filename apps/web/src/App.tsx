@@ -9,6 +9,7 @@ import { Actions } from './pages/actions/Actions.tsx';
 import { Capacity } from './pages/capacity/Capacity.tsx';
 import { ConfidenceVotePage } from './pages/confidence/ConfidenceVotePage.tsx';
 import { ConfidenceVotes } from './pages/confidence/ConfidenceVotes.tsx';
+import { DesktopCallback, DesktopHandoff, DesktopSignIn } from './pages/DesktopAuth.tsx';
 import { Guest, GuestSession } from './pages/Guest.tsx';
 import { ForgotPassword } from './pages/ForgotPassword.tsx';
 import { Home } from './pages/Home.tsx';
@@ -44,6 +45,13 @@ import { CheckYourEmail, SignUp } from './pages/SignUp.tsx';
 import { Team } from './pages/Team.tsx';
 import { TeamSettings } from './pages/teams/TeamSettings.tsx';
 
+function ServerRedirect({ to }: { to: string }) {
+  useEffect(() => {
+    window.location.assign(to);
+  }, [to]);
+  return null;
+}
+
 export function App() {
   const { data: session, isPending } = authClient.useSession();
   // The language chosen on the account wins over this browser's, so that it follows
@@ -62,7 +70,11 @@ export function App() {
   // Until the first account exists, every page leads to the setup wizard.
   if (setup.open && !pathname.startsWith('/setup')) return <Navigate to="/setup" replace />;
 
-  const alreadySignedIn = <Navigate to={afterSignIn} replace />;
+  const alreadySignedIn = afterSignIn.startsWith('/api/') ? (
+    <ServerRedirect to={afterSignIn} />
+  ) : (
+    <Navigate to={afterSignIn} replace />
+  );
 
   /** Shows `page` to someone signed in to an organisation, or the step they need first. */
   const forMembers = (page: ReactNode) => {
@@ -83,6 +95,9 @@ export function App() {
       <Route path="/check-your-email" element={<CheckYourEmail />} />
       <Route path="/forgot-password" element={session ? alreadySignedIn : <ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/desktop/sign-in" element={<DesktopSignIn />} />
+      <Route path="/desktop/callback" element={<DesktopCallback />} />
+      <Route path="/desktop/handoff" element={<DesktopHandoff />} />
       <Route path="/invitations/:id" element={<Invitation />} />
       {/* Guests have no account, so these sit outside the app shell. */}
       <Route element={<SourceFooter />}>

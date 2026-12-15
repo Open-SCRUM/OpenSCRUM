@@ -45,6 +45,7 @@ export default defineConfig({
           { text: 'Webhooks', link: '/features/webhooks' },
           { text: 'Zapier and n8n', link: '/features/integrations' },
           { text: 'Slack and Microsoft Teams', link: '/features/chat-notifications' },
+          { text: 'Desktop app', link: '/features/desktop-app' },
         ],
       },
       {
