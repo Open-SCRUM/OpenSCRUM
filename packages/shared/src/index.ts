@@ -820,6 +820,8 @@ export const INSTANCE_SETTINGS = {
   GITLAB_BASE_URL: { secret: false },
   GITLAB_CLIENT_ID: { secret: false },
   GITLAB_CLIENT_SECRET: { secret: true },
+  NOTION_CLIENT_ID: { secret: false },
+  NOTION_CLIENT_SECRET: { secret: true },
 } as const;
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
 
@@ -852,6 +854,7 @@ export type InstanceSettingsView = {
     /** Azure DevOps signs in with the Microsoft app, which needs this redirect URL as well. */
     azure: string[];
     gitlab: string[];
+    notion: string[];
   };
 };
 
@@ -1338,6 +1341,7 @@ export type ActionReminders = z.infer<typeof actionRemindersSchema>;
 
 export * from './audit-log.ts';
 export * from './confidence-votes.ts';
+export * from './publishers.ts';
 export * from './reference-stories.ts';
 export * from './sprint-reviews.ts';
 export * from './sprints.ts';

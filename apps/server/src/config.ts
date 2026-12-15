@@ -116,6 +116,9 @@ const schema = z.object({
   GITLAB_BASE_URL: optional(z.string()),
   GITLAB_CLIENT_ID: optional(z.string()),
   GITLAB_CLIENT_SECRET: optional(z.string()),
+  // Optional "Connect with Notion" button for publishing meeting summaries to Notion.
+  NOTION_CLIENT_ID: optional(z.string()),
+  NOTION_CLIENT_SECRET: optional(z.string()),
 });
 
 /** Reads the configuration from these environment variables, refusing settings that do not work together. */
@@ -152,7 +155,7 @@ export const parseConfig = (env: Record<string, string | undefined>) =>
       if (Boolean(value.TERMS_URL) !== Boolean(value.PRIVACY_URL)) {
         ctx.addIssue({ code: 'custom', message: 'Set both TERMS_URL and PRIVACY_URL, or neither.' });
       }
-      for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA', 'GITLAB'] as const) {
+      for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA', 'GITLAB', 'NOTION'] as const) {
         if (Boolean(value[`${provider}_CLIENT_ID`]) !== Boolean(value[`${provider}_CLIENT_SECRET`])) {
           ctx.addIssue({
             code: 'custom',

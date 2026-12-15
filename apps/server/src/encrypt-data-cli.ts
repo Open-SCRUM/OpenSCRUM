@@ -28,6 +28,8 @@ import {
   planningGuests,
   planningSessions,
   planningStories,
+  publishedSummaries,
+  publisherConnections,
   recurringMeetings,
   referenceStories,
   refinementCriteria,
@@ -228,6 +230,41 @@ async function backfillOrgSecretsAndMetadata(organizationId: string, orgCrypto: 
       .update(confluencePages)
       .set({ url: orgCrypto.encrypt('confluence_pages.url', row.url) })
       .where(eq(confluencePages.id, row.id));
+    updated++;
+  }
+
+  for (const row of await db
+    .select()
+    .from(publishedSummaries)
+    .where(eq(publishedSummaries.organizationId, organizationId))) {
+    if (isEncryptedValue(row.url)) continue;
+    await db
+      .update(publishedSummaries)
+      .set({ url: orgCrypto.encrypt('published_summaries.url', row.url) })
+      .where(eq(publishedSummaries.id, row.id));
+    updated++;
+  }
+
+  for (const row of await db
+    .select()
+    .from(publisherConnections)
+    .where(eq(publisherConnections.organizationId, organizationId))) {
+    const needsToken = !isEncryptedValue(row.encryptedToken);
+    const needsRefresh = row.encryptedRefreshToken !== null && !isEncryptedValue(row.encryptedRefreshToken);
+    if (!needsToken && !needsRefresh) continue;
+    const set: Partial<typeof publisherConnections.$inferInsert> = {};
+    if (needsToken) {
+      const plain = orgCrypto.decryptSecret('publisher_connections.encrypted_token', row.encryptedToken);
+      set.encryptedToken = orgCrypto.encryptSecret('publisher_connections.encrypted_token', plain);
+    }
+    if (needsRefresh && row.encryptedRefreshToken !== null) {
+      const plain = orgCrypto.decryptSecret(
+        'publisher_connections.encrypted_refresh_token',
+        row.encryptedRefreshToken,
+      );
+      set.encryptedRefreshToken = orgCrypto.encryptSecret('publisher_connections.encrypted_refresh_token', plain);
+    }
+    await db.update(publisherConnections).set(set).where(eq(publisherConnections.id, row.id));
     updated++;
   }
 

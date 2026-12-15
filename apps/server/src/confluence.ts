@@ -463,6 +463,53 @@ export type ConfluenceSummaryState = {
   target: { spaceId: string; parentId: string | null } | null;
 };
 
+/**
+ * Resolves the Confluence publishing state for a meeting summary that the
+ * caller has already been authorised to view. Shared with the unified
+ * publishers summary endpoint.
+ */
+export async function confluenceSummaryState(
+  organizationId: string,
+  role: string,
+  type: MeetingType,
+  meetingId: string,
+  summary: Pick<LoadedSummary, 'day' | 'teamId'>,
+): Promise<ConfluenceSummaryState> {
+  const found = await confluenceFor(organizationId);
+  if (found.state !== 'ready') {
+    // Only an owner or admin can connect Jira again, so only they are told to.
+    const state = found.state === 'reconnect' && isAdmin(role) ? 'reconnect' : 'unavailable';
+    return { state, page: null, target: null };
+  }
+  const [stored] = await db
+    .select({ url: confluencePages.url, pageId: confluencePages.pageId, spaceId: confluencePages.spaceId })
+    .from(confluencePages)
+    .where(
+      and(
+        eq(confluencePages.organizationId, organizationId),
+        eq(confluencePages.meetingType, type),
+        eq(confluencePages.meetingId, meetingId),
+        eq(confluencePages.day, summary.day),
+        eq(confluencePages.site, found.access.site),
+      ),
+    );
+  const [target] = summary.teamId
+    ? await db
+        .select({ spaceId: confluenceTeamTargets.spaceId, parentId: confluenceTeamTargets.parentId })
+        .from(confluenceTeamTargets)
+        .where(and(eq(confluenceTeamTargets.teamId, summary.teamId), eq(confluenceTeamTargets.site, found.access.site)))
+    : [];
+  // A page deleted in Confluence is not one to update: the summary is
+  // published afresh, offered in the space its page was in.
+  const orgCrypto = stored ? await getOrgCrypto(organizationId) : undefined;
+  const page =
+    stored && (await currentPage(clientFor(found.access), stored.pageId))
+      ? { url: orgCrypto!.decrypt('confluence_pages.url', stored.url) }
+      : null;
+  const offered = target ?? (stored && !page ? { spaceId: stored.spaceId, parentId: null } : null);
+  return { state: 'ready', page, target: offered };
+}
+
 export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance) => {
   // Everything here needs a signed-in member of an organisation, as the summaries do.
   app.addHook('preValidation', app.requireOrg);
@@ -515,41 +562,7 @@ export const confluenceRoutes: FastifyPluginAsync = async (app: FastifyInstance)
         // Read first: whoever may not see the summary learns nothing about its page.
         const summary = await loadSummary(app, request, type, request.params.id, request.query.day);
         await limited(request);
-        const found = await confluenceFor(organizationId);
-        if (found.state !== 'ready') {
-          // Only an owner or admin can connect Jira again, so only they are told to.
-          const state = found.state === 'reconnect' && isAdmin(role) ? 'reconnect' : 'unavailable';
-          return { state, page: null, target: null };
-        }
-        const [stored] = await db
-          .select({ url: confluencePages.url, pageId: confluencePages.pageId, spaceId: confluencePages.spaceId })
-          .from(confluencePages)
-          .where(
-            and(
-              eq(confluencePages.organizationId, organizationId),
-              eq(confluencePages.meetingType, type),
-              eq(confluencePages.meetingId, request.params.id),
-              eq(confluencePages.day, summary.day),
-              eq(confluencePages.site, found.access.site),
-            ),
-          );
-        const [target] = summary.teamId
-          ? await db
-              .select({ spaceId: confluenceTeamTargets.spaceId, parentId: confluenceTeamTargets.parentId })
-              .from(confluenceTeamTargets)
-              .where(
-                and(eq(confluenceTeamTargets.teamId, summary.teamId), eq(confluenceTeamTargets.site, found.access.site)),
-              )
-          : [];
-        // A page deleted in Confluence is not one to update: the summary is
-        // published afresh, offered in the space its page was in.
-        const orgCrypto = stored ? await getOrgCrypto(organizationId) : undefined;
-        const page =
-          stored && (await currentPage(clientFor(found.access), stored.pageId))
-            ? { url: orgCrypto!.decrypt('confluence_pages.url', stored.url) }
-            : null;
-        const offered = target ?? (stored && !page ? { spaceId: stored.spaceId, parentId: null } : null);
-        return { state: 'ready', page, target: offered };
+        return confluenceSummaryState(organizationId, role, type, request.params.id, summary);
       },
     );
 

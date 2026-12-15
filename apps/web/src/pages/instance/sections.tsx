@@ -307,6 +307,7 @@ const APP_DOCS = {
   GITHUB: `${DOCS}#connect-with-github`,
   AZURE: `${DOCS}#connect-with-azure-devops`,
   GITLAB: `${DOCS}#connect-with-gitlab`,
+  NOTION: `${DOCS}#connect-with-notion`,
 };
 
 /**
@@ -346,7 +347,7 @@ export function AppSettings({
   onSaved,
 }: {
   name: string;
-  prefix: 'MICROSOFT' | 'GOOGLE' | 'LINEAR' | 'JIRA';
+  prefix: 'MICROSOFT' | 'GOOGLE' | 'LINEAR' | 'JIRA' | 'NOTION';
   redirects: string[];
   view: InstanceSettingsView;
   onSaved: (view: InstanceSettingsView) => void;

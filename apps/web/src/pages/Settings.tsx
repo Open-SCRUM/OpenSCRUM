@@ -22,6 +22,7 @@ import { OrganisationApiTokens } from './ApiTokens.tsx';
 import { OrganisationAuditLog } from './AuditLog.tsx';
 import { CardsPicker } from './CardsPicker.tsx';
 import { ReferenceStoriesManager } from './planning/ReferenceStories.tsx';
+import { PublishingConnections } from './PublishingConnections.tsx';
 import { RetentionSetting } from './Retention.tsx';
 import { SignInConnections } from './SignInConnections.tsx';
 import { Trackers } from './Trackers.tsx';
@@ -459,6 +460,7 @@ export function Settings() {
         ] as [string, ReactNode][])
       : []),
     ['trackers', <Trackers canManage={canManage} />],
+    ['publishing', <PublishingConnections canManage={canManage} />],
   ];
 
   return (

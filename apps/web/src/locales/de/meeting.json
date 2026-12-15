@@ -164,6 +164,42 @@
       "submit": "Veröffentlichen",
       "submitAgain": "Seite aktualisieren",
       "publishing": "Wird veröffentlicht …"
+    },
+    "notion": {
+      "publish": "In Notion veröffentlichen",
+      "again": "In Notion aktualisieren",
+      "reconnect": "Notion erneut verbinden, um Zusammenfassungen zu veröffentlichen",
+      "reconnectNote": "Öffnen Sie die Einstellungen, um Ihren Notion-Workspace erneut zu verbinden.",
+      "title": "In Notion veröffentlichen",
+      "choose": "Die Zusammenfassung wird zu einer Seite in Notion. Wird sie später erneut veröffentlicht, wird diese Seite aktualisiert.",
+      "update": "Diese Zusammenfassung ist bereits eine Seite in Notion. Erneutes Veröffentlichen bringt sie auf den aktuellen Stand.",
+      "done": "Veröffentlicht. Erneutes Veröffentlichen aktualisiert dieselbe Seite.",
+      "parent": "Übergeordnete Seite oder Datenbank",
+      "databases": "Datenbanken",
+      "pages": "Seiten",
+      "loading": "Wird geladen …",
+      "noTargets": "Für diese Notion-Verbindung wurden noch keine Seiten oder Datenbanken freigegeben. Geben Sie zuerst in Notion eine Seite oder Datenbank für die Integration frei.",
+      "open": "In Notion öffnen",
+      "submit": "Veröffentlichen",
+      "submitAgain": "Seite aktualisieren",
+      "publishing": "Wird veröffentlicht …"
+    },
+    "linear": {
+      "publish": "In Linear veröffentlichen",
+      "again": "In Linear aktualisieren",
+      "reconnect": "Linear erneut verbinden, um Dokumente zu veröffentlichen",
+      "reconnectNote": "Linear bittet Sie zuzustimmen, dass OpenSCRUM Dokumente und Vorgänge anlegt und ändert. Danach kommen Sie zu den Einstellungen zurück.",
+      "title": "Als Linear-Dokument veröffentlichen",
+      "choose": "Die Zusammenfassung wird zu einem Linear-Dokument. Wird sie später erneut veröffentlicht, wird dieses Dokument aktualisiert.",
+      "update": "Diese Zusammenfassung ist bereits ein Dokument in Linear. Erneutes Veröffentlichen bringt es auf den aktuellen Stand.",
+      "done": "Veröffentlicht. Erneutes Veröffentlichen aktualisiert dasselbe Dokument.",
+      "project": "Projekt",
+      "workspace": "Workspace (kein Projekt)",
+      "loading": "Wird geladen …",
+      "open": "In Linear öffnen",
+      "submit": "Veröffentlichen",
+      "submitAgain": "Dokument aktualisieren",
+      "publishing": "Wird veröffentlicht …"
     }
   }
 }

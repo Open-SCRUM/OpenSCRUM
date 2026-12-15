@@ -164,6 +164,42 @@
       "submit": "Publish",
       "submitAgain": "Update page",
       "publishing": "Publishing…"
+    },
+    "notion": {
+      "publish": "Publish to Notion",
+      "again": "Update in Notion",
+      "reconnect": "Reconnect Notion to publish summaries",
+      "reconnectNote": "Open Settings to reconnect your Notion workspace.",
+      "title": "Publish to Notion",
+      "choose": "The summary becomes a page in Notion. Publishing it again later updates that page.",
+      "update": "This summary is already a page in Notion. Publishing again updates it with the summary as it is now.",
+      "done": "Published. Publishing again later updates the same page.",
+      "parent": "Parent page or database",
+      "databases": "Databases",
+      "pages": "Pages",
+      "loading": "Loading…",
+      "noTargets": "No pages or databases are shared with this Notion connection yet. Share a page or database with your integration in Notion first.",
+      "open": "Open in Notion",
+      "submit": "Publish",
+      "submitAgain": "Update page",
+      "publishing": "Publishing…"
+    },
+    "linear": {
+      "publish": "Publish to Linear",
+      "again": "Update in Linear",
+      "reconnect": "Connect Linear again to publish documents",
+      "reconnectNote": "Linear asks you to agree to OpenSCRUM creating and updating documents and issues. You come back to Settings.",
+      "title": "Publish to Linear Documents",
+      "choose": "The summary becomes a Linear Document. Publishing it again later updates that document.",
+      "update": "This summary is already a document in Linear. Publishing again updates it with the summary as it is now.",
+      "done": "Published. Publishing again later updates the same document.",
+      "project": "Project",
+      "workspace": "Workspace (no project)",
+      "loading": "Loading…",
+      "open": "Open in Linear",
+      "submit": "Publish",
+      "submitAgain": "Update document",
+      "publishing": "Publishing…"
     }
   }
 }

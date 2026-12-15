@@ -34,6 +34,10 @@
       "descriptionAny": "Show a Connect button for Linear, Jira or GitHub, so people do not have to paste a token. Register an OAuth app with Linear or Jira, or a GitHub App, give it the address shown, and enter what it gives you here.",
       "description": "Show a Connect button for Linear or Jira, so people do not have to paste a token. Register an OAuth app with the tracker, add its redirect address, and enter its client ID and secret here."
     },
+    "publishing": {
+      "title": "Publishing apps",
+      "description": "Show a Connect with Notion button in organisation settings so teams can connect Notion with OAuth instead of pasting an internal integration token."
+    },
     "webhooks": {
       "title": "Instance webhooks",
       "description": "Tell another system, such as a Slack channel or a CRM, when an organisation is created or someone signs up. Messages name people, never their email address, and are signed with the webhook’s secret. Only instance administrators see these."
