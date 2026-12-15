@@ -43,6 +43,7 @@ export default defineConfig({
           { text: 'API', link: '/features/api' },
           { text: 'MCP server', link: '/features/mcp' },
           { text: 'Webhooks', link: '/features/webhooks' },
+          { text: 'Zapier and n8n', link: '/features/integrations' },
           { text: 'Slack and Microsoft Teams', link: '/features/chat-notifications' },
         ],
       },

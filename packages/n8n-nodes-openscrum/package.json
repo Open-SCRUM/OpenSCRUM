@@ -1,0 +1,50 @@
+{
+  "name": "n8n-nodes-openscrum",
+  "version": "0.1.0",
+  "description": "n8n community nodes for OpenSCRUM: webhook triggers and REST API actions for planning poker, retrospectives, and refinement meetings.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "keywords": [
+    "n8n-community-node-package",
+    "openscrum",
+    "scrum",
+    "agile",
+    "planning-poker",
+    "retrospective",
+    "refinement",
+    "webhooks"
+  ],
+  "homepage": "https://docs.open-scrum.com/features/integrations",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Open-SCRUM/OpenSCRUM.git",
+    "directory": "packages/n8n-nodes-openscrum"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/credentials/OpenScrumApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/OpenScrum/OpenScrum.node.js",
+      "dist/nodes/OpenScrumTrigger/OpenScrumTrigger.node.js"
+    ]
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
+    "prepack": "pnpm build",
+    "typecheck": "tsc",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "typescript": "^7.0.2"
+  }
+}
