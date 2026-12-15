@@ -37,6 +37,7 @@ import { ScheduledMeeting } from './components/ScheduleNext.tsx';
 import { Setup } from './pages/setup/Setup.tsx';
 import { useSetupOpen } from './pages/setup/useSetupOpen.ts';
 import { Settings } from './pages/Settings.tsx';
+import { AuditLogPage } from './pages/AuditLog.tsx';
 import { SignIn } from './pages/SignIn.tsx';
 import { CheckYourEmail, SignUp } from './pages/SignUp.tsx';
 import { Team } from './pages/Team.tsx';
@@ -102,6 +103,7 @@ export function App() {
         <Route path="/actions" element={<Actions />} />
         <Route path="/account" element={<Account />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/settings/audit-log" element={<AuditLogPage />} />
         <Route path="/instance" element={<InstanceSettings />} />
         <Route path="/instance/operator" element={<OperatorDashboard />} />
         <Route path="/sprints" element={<Sprints />} />

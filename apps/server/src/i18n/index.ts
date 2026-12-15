@@ -320,6 +320,12 @@ export type SummaryTemplates = {
     test: (team: string) => string;
     openApp: string;
   };
+
+  /** Audit log CSV export column headers. */
+  auditLog: {
+    /** Timestamp, Action, Actor, Actor ID, Target type, Target ID, Details: in this order. */
+    csvHeader: readonly [string, string, string, string, string, string, string];
+  };
 };
 
 const templates: Record<Locale, SummaryTemplates> = { 'en-GB': enGB, de };

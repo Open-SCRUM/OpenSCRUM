@@ -8,7 +8,8 @@ import {
   type SignUpMethod,
 } from '@openscrum/shared';
 import { and, desc, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import type { FastifyPluginAsync } from 'fastify';
+import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
+import type { AuditActorInput } from './audit-log.ts';
 import type { Auth } from './auth.ts';
 import { db } from './db/client.ts';
 import {
@@ -199,15 +200,18 @@ export const instanceWebhookRoutes: FastifyPluginAsync<{ auth: Auth; timeoutMs?:
   app,
   { auth, timeoutMs = SEND_TIMEOUT_MS },
 ) => {
+  const actors = new WeakMap<FastifyRequest, AuditActorInput>();
   app.addHook('preHandler', async (request) => {
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     if (!session) fail(401, 'Not signed in');
     if (!(await isInstanceAdmin(session.user, auth))) fail(403, 'Only instance administrators can do this.');
+    actors.set(request, { id: session.user.id, name: session.user.name, email: session.user.email });
   });
 
   await manageWebhooks(app, {
     path: '/api/instance/webhooks',
     organizationIdOf: () => null,
+    actorOf: (request) => actors.get(request) ?? null,
     schema: instanceWebhookSchema,
     tooMany: `The instance can have ${MAX_WEBHOOKS} webhooks. Delete one you no longer use first.`,
     multiTenant: auth.multiTenant,

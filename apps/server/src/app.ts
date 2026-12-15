@@ -7,6 +7,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import { accountRoutes } from './account.ts';
 import { actionItemRoutes } from './action-items.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
+import { auditLogRoutes } from './audit-log.ts';
 import { capacityRoutes } from './capacity.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
 import { confidenceVoteRoutes } from './confidence-votes.ts';
@@ -253,6 +254,7 @@ export async function buildApp(
   await app.register(teamRoutes);
 
   await app.register(retentionRoutes);
+  await app.register(auditLogRoutes, { auth });
   // Scheduled retrospectives and health checks, and their calendar invites.
   await app.register(recurringRoutes, { pubsub: realtime.pubsub });
 

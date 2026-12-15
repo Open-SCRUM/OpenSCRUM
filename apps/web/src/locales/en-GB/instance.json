@@ -286,5 +286,9 @@
     "weekStarting": "Week starting",
     "meetings": "Meetings",
     "shareOfSignUps": "({{share}} of sign-ups)"
+  },
+  "auditLog": {
+    "title": "Instance audit log",
+    "description": "Administrative changes made across this OpenSCRUM instance, including instance settings updates, instance webhooks and admin password reset links. Secret values and reset links are never stored."
   }
 }

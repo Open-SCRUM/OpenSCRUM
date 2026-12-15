@@ -62,6 +62,7 @@ import {
   revealRetrospective,
 } from './async-meetings.ts';
 import { config } from './config.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -997,6 +998,14 @@ export const retrospectiveRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence:
       pubsub.publish(channelFor(organizationId, retrospective.id), 'deleted');
       // Its action items are gone from the team's list too.
       pubsub.publish(teamActionsChannel(organizationId, retrospective.teamId), 'changed');
+      await recordAuditEvent({
+        organizationId,
+        actor: user,
+        action: 'meeting.deleted',
+        targetType: 'meeting',
+        targetId: retrospective.id,
+        metadata: { meetingType: 'retrospective', name: retrospective.name, teamId: retrospective.teamId },
+      });
       return reply.code(204).send();
     });
 

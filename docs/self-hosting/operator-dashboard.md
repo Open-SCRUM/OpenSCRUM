@@ -86,6 +86,16 @@ What is never kept:
 
 An error message can still mention something the app was working on when it failed, so treat the list as you would the server's logs. Errors are kept for 30 days, then a daily job deletes them. Deleting an account removes the record of who was signed in from its errors.
 
+### Instance audit log {#instance-audit-log}
+
+An append-only record of administrative actions performed across the instance:
+
+- **Instance settings updated:** which setting keys were changed or cleared — never the values or secrets themselves.
+- **Password reset link created:** which administrator generated a one-time reset link and for which account — never the reset link or token itself.
+- **Instance webhooks added or removed:** the webhook host and subscribed events — never the signing secret or full URL credentials.
+
+Filter by actor, event type and date range, or export the filtered view as **CSV** or **JSON**. Organisation-level administrative events stay scoped to each organisation's own [audit log](/features/accounts-and-organisations#audit-log) and never appear here.
+
 ### Organisations (hosted service)
 
 Each organisation's name, when it was created, how many members it has and when it last held a meeting. Search by name, or sort by any column. Nothing about what happens in its meetings.

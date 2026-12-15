@@ -54,6 +54,7 @@ import {
   writableTracker,
 } from './action-items.ts';
 import { config } from './config.ts';
+import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import {
   members,
@@ -757,6 +758,14 @@ export const sprintReviewRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: 
     await db.delete(sprintReviews).where(eq(sprintReviews.id, review.id));
     changed(review);
     pubsub.publish(teamActionsChannel(organizationId, review.teamId), 'changed');
+    await recordAuditEvent({
+      organizationId,
+      actor: user,
+      action: 'meeting.deleted',
+      targetType: 'meeting',
+      targetId: review.id,
+      metadata: { meetingType: 'sprint-review', name: review.name, teamId: review.teamId },
+    });
     return reply.code(204).send();
   });
 

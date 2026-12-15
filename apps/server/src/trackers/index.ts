@@ -32,6 +32,7 @@ import {
 import { and, asc, eq } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { config } from '../config.ts';
+import { recordAuditEvent } from '../audit-log.ts';
 import { gitlabOAuthBaseUrl } from '../instance-settings.ts';
 import { getOrgCrypto, type OrgCrypto } from '../org-crypto.ts';
 import { db } from '../db/client.ts';
@@ -720,7 +721,21 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
           ),
         )
         .returning();
-      if (removed) await revokeStored(removed);
+      if (removed) {
+        await revokeStored(removed);
+        await recordAuditEvent({
+          organizationId: request.org!.organizationId,
+          actor: request.org!.user,
+          action: 'tracker.disconnected',
+          targetType: 'tracker',
+          targetId: provider,
+          metadata: {
+            provider,
+            label: removed.label,
+            method: removed.method,
+          },
+        });
+      }
       return reply.code(204).send();
     },
   );
@@ -767,6 +782,19 @@ export const trackerRoutes: FastifyPluginAsync = async (app) => {
     if (previous) await clearTrackerRejection(previous.id);
     // The access that was given before is no longer used, so take it back.
     if (previous && previous.encryptedToken !== values.encryptedToken) await revokeStored(previous);
+    await recordAuditEvent({
+      organizationId: connecting.organizationId,
+      actor: connecting.createdBy ? { id: connecting.createdBy } : null,
+      action: 'tracker.connected',
+      targetType: 'tracker',
+      targetId: connecting.provider,
+      metadata: {
+        provider: connecting.provider,
+        label: connecting.label,
+        method: connecting.method,
+        deployment: connecting.deployment ?? 'cloud',
+      },
+    });
   }
 
   /** Revokes the access a stored OAuth connection was given, where the tracker allows. */

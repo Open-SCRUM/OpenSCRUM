@@ -3,6 +3,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { and, asc, eq, like, sql } from 'drizzle-orm';
 import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { recordAuditEvent } from './audit-log.ts';
 import type { Auth } from './auth.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
@@ -89,6 +90,18 @@ export const passwordResetLinkRoutes: FastifyPluginAsync<{ auth: Auth }> = async
       { adminId: admin.id, userId: user.id },
       'An instance administrator created a password reset link',
     );
+    await recordAuditEvent({
+      organizationId: null,
+      actor: { id: admin.id, name: admin.name, email: admin.email },
+      action: 'instance.password_reset_link_created',
+      targetType: 'user',
+      targetId: user.id,
+      // Never log the link URL or reset token.
+      metadata: {
+        targetEmail: user.email,
+        expiresAt: link.expiresAt.toISOString(),
+      },
+    });
     return { email: user.email, ...link };
   });
 };

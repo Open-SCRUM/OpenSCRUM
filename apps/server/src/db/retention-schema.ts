@@ -28,6 +28,8 @@ export const retentionSettings = pgTable('retention_settings', {
    * and delete everything else, instead of deleting the meeting.
    */
   keepSkeleton: boolean('keep_skeleton').notNull().default(false),
+  /** Optional retention window (in days) for organisation audit log events; null keeps them indefinitely. */
+  auditRetentionDays: integer('audit_retention_days'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

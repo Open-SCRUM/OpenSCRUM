@@ -315,4 +315,8 @@ export const enGB: SummaryTemplates = {
     test: (team) => `This is a test message from OpenSCRUM. Messages about ${team}'s meetings will appear here.`,
     openApp: 'Open OpenSCRUM',
   },
+
+  auditLog: {
+    csvHeader: ['Timestamp', 'Action', 'Actor', 'Actor ID', 'Target type', 'Target ID', 'Details'],
+  },
 };
