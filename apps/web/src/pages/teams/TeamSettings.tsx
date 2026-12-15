@@ -63,7 +63,7 @@ function Choice({
 }
 
 /** The order the trackers' defaults are shown in: Linear and Jira first, as before the others could be chosen. */
-const TRACKER_ORDER: TrackerProvider[] = ['linear', 'jira', 'github', 'azure'];
+const TRACKER_ORDER: TrackerProvider[] = ['linear', 'jira', 'github', 'azure', 'gitlab'];
 
 /** What a team's place in each tracker is, as the words for it are chosen. */
 const PLACE_NOUNS: Record<TrackerProvider, string> = {
@@ -71,6 +71,7 @@ const PLACE_NOUNS: Record<TrackerProvider, string> = {
   linear: 'team',
   github: 'repository',
   azure: 'azure',
+  gitlab: 'project',
 };
 
 /** Where a team imports from and sends action items to in one tracker. */

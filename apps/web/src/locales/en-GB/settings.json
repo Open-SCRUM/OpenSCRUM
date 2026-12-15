@@ -123,7 +123,12 @@
     "confirmEmptyDescription_other": "{{count}} meetings have not changed for more than {{days}} days. At the next clean-up only their name, date and agreed estimates will stay. This cannot be undone."
   },
   "trackers": {
-    "descriptionManageAll": "Connect Jira, Linear, GitHub or Azure DevOps to import issues into planning poker as stories.",
+    "descriptionManageAll": "Connect Jira, Linear, GitHub, Azure DevOps or GitLab to import issues into planning poker as stories.",
+    "gitlabAddress": "GitLab address (optional)",
+    "gitlabAddressHint": "Leave empty for gitlab.com, or enter your self-managed GitLab server's https address such as https://gitlab.example.com.",
+    "gitlabToken": "Personal or group access token",
+    "gitlabTokenHint": "Create a personal or group access token in GitLab with the read_api scope to import, or the api scope to send estimates, edits and new issues. Everyone in your organisation will be able to import the issues this token can see.",
+    "gitlabNote": "Agreed estimates go to GitLab's Weight field when available on your tier, or fall back to an “estimate: N” label on GitLab Free and for non-integer cards. Capacity planning reads iterations when available, or milestones otherwise.",
     "githubMilestones": "Capacity planning reads a repository's milestones as its sprints: the open one due soonest is the current one, and the points of the issues closed in the last three closed milestones are the velocity. A milestone has no start date, so a plan's dates are typed in. A team needs a GitHub repository as its tracker default for its plans to read milestones.",
     "azureConnectNote": "Connect with Azure DevOps signs you in with Microsoft. You can connect an organisation you are a Project Collection Administrator of, or a project you are a Project Administrator of.",
     "azureOrganization": "Organisation",
@@ -171,6 +176,10 @@
       "github": {
         "oauth": "OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}.",
         "token": "Needs a token that can edit issues in {{name}}, and projects for a number field. OpenSCRUM only changes the estimate of the issue, as chosen below, and only for stories imported from {{name}}."
+      },
+      "gitlab": {
+        "oauth": "OpenSCRUM only changes the estimate of the issue (Weight when available, otherwise an “estimate: N” label), and only for stories imported from {{name}}.",
+        "token": "Needs a token with the api scope that can edit issues in {{name}}. OpenSCRUM only changes the estimate of the issue (Weight when available, otherwise an “estimate: N” label), and only for stories imported from {{name}}."
       },
       "jira": {
         "oauth": "OpenSCRUM only changes the story points of the issue, and only for stories imported from {{name}}.",

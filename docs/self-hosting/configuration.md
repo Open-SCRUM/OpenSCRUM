@@ -322,6 +322,18 @@ The connection acts as the person who connected it, with what they can do in Azu
 
 The server needs outbound HTTPS access to `login.microsoftonline.com`, `app.vssps.visualstudio.com` (to list the organisations a person is in) and `dev.azure.com`. Azure DevOps Server, on your own servers, is not supported yet.
 
+## Connect with GitLab {#connect-with-gitlab}
+
+By default an owner or admin connects [GitLab](/features/issue-trackers#gitlab) (GitLab.com or self-managed) by pasting a personal or group access token. If you register an OAuth application on GitLab.com or your self-managed GitLab server, OpenSCRUM also offers a **Connect with GitLab** button.
+
+1. In GitLab, open **User settings → Applications** (or your group/admin **Applications** for an instance-wide or group application) and choose **Add new application**.
+2. Enter a name and set the **Redirect URI** to `PUBLIC_URL/api/trackers/gitlab/oauth/callback`, for example `https://scrum.example.com/api/trackers/gitlab/oauth/callback`.
+3. Keep **Confidential** ticked and select both the **`read_api`** and **`api`** scopes. OpenSCRUM asks only for `read_api` when connecting for reading, and requests `api` only when an admin connects again with write access to send estimates, story edits or new issues.
+4. Save the application and copy the **Application ID** into `GITLAB_CLIENT_ID` and the **Secret** into `GITLAB_CLIENT_SECRET`.
+5. If your OAuth application is registered on a self-managed GitLab instance rather than GitLab.com, set `GITLAB_BASE_URL` to its `https://` base URL (such as `https://gitlab.example.com`, including any relative path). Leave `GITLAB_BASE_URL` empty for `https://gitlab.com`.
+
+All three settings can also be entered in the app under **Instance settings → Tracker apps**, where `GITLAB_CLIENT_SECRET` is stored encrypted at rest.
+
 ## Setting things up in the app {#setting-things-up-in-the-app}
 
 Instance administrators can set these in the app instead of in the environment. On a new install, the [setup wizard](./installation#first-start) walks you through them. Later, open the account menu and choose **Instance settings**. The link only appears for instance administrators (see [`INSTANCE_ADMIN_EMAILS`](#instance-admin-emails)).
@@ -330,7 +342,7 @@ Instance administrators can set these in the app instead of in the environment. 
 |---|---|
 | Email | Send with Resend or an SMTP server, and who to send from (`EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL`). **Send a test email** sends to your own address and, if it fails, says why. |
 | Sign-in providers | Microsoft, Google and generic OpenID Connect (OIDC) credentials with copyable redirect addresses, plus the option to disable email and password sign-in once SSO is configured. |
-| Tracker apps | The client ID and secret of your Linear and Jira apps, with the redirect address for each. |
+| Tracker apps | The client ID and secret of your Linear, Jira and GitLab apps, your GitHub App credentials, and the redirect address for each. |
 | Public address | Shows [`PUBLIC_URL`](#public-url), and warns you if it is not the address you opened the page at. |
 | Instance webhooks | Addresses to tell when an organisation is created or someone signs up, for a Slack channel or a CRM. They are signed, retried and logged like an organisation's webhooks, and only instance administrators see them. See [Instance webhooks](/features/webhooks#instance-webhooks). |
 

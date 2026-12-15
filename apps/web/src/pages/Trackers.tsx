@@ -186,6 +186,11 @@ export function Trackers({ canManage }: { canManage: boolean }) {
                   <p className="text-sm text-muted-foreground">{t('trackers.githubMilestones')}</p>
                 </CardContent>
               )}
+              {provider === 'gitlab' && (
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">{t('trackers.gitlabNote')}</p>
+                </CardContent>
+              )}
             </Card>
           );
           })}
@@ -568,6 +573,24 @@ function ConnectForm({
               />
             }
           />
+        ) : provider === 'gitlab' ? (
+          <>
+            <Field
+              label={t('trackers.gitlabAddress')}
+              name="siteUrl"
+              // i18n-ignore: an example address, the same in every language
+              placeholder="https://gitlab.com"
+              hint={t('trackers.gitlabAddressHint')}
+            />
+            <Field
+              label={t('trackers.gitlabToken')}
+              name="token"
+              type="password"
+              autoComplete="off"
+              required
+              hint={t('trackers.gitlabTokenHint')}
+            />
+          </>
         ) : (
           <Field
             label={t('trackers.apiKey')}

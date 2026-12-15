@@ -172,8 +172,14 @@
     "add": "Beschreibung hinzufügen"
   },
   "import": {
-    "connectAll": "Um Stories zu importieren, verbinden Sie Jira, Linear, GitHub oder Azure DevOps in den <a>Einstellungen</a>.",
-    "askAdminAll": "Um Stories zu importieren, bitten Sie einen Owner oder Admin, Jira, Linear, GitHub oder Azure DevOps zu verbinden.",
+    "connectAll": "Um Stories zu importieren, verbinden Sie Jira, Linear, GitHub, Azure DevOps oder GitLab in den <a>Einstellungen</a>.",
+    "askAdminAll": "Um Stories zu importieren, bitten Sie einen Owner oder Admin, Jira, Linear, GitHub, Azure DevOps oder GitLab zu verbinden.",
+    "gitlabGroup": "Gruppe",
+    "anyGitLabGroup": "Alle Gruppen",
+    "allProjectsInGroup": "Alle Projekte in {{group}}",
+    "iteration": "Iteration",
+    "anyIteration": "Alle Iterationen",
+    "noIteration": "Keine Iteration",
     "area": "Bereichspfad",
     "anyArea": "Alle Bereichspfade",
     "wiql": "WIQL",
@@ -197,6 +203,7 @@
     "description": "Es werden bis zu 50 offene Vorgänge angezeigt, die zuletzt aktualisierten zuerst. Nutzen Sie die Suche, um sie einzugrenzen.",
     "missingDefault": {
       "github": "Das Repository, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
+      "gitlab": "Das Projekt, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
       "azure": "Das Projekt oder Team, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
       "jira": "Das Projekt, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt.",
       "linear": "Das Team, das für das Team dieses Meetings gewählt wurde, {{project}}, existiert in {{name}} nicht mehr. Daher wird das erste angezeigt."
@@ -204,12 +211,14 @@
     "noGroups": {
       "azure": "Das verbundene {{name}}-Konto sieht keine Projekte.",
       "github": "Das verbundene {{name}}-Konto kann keine Repositories mit Issues sehen.",
+      "gitlab": "Das verbundene {{name}}-Konto kann keine Projekte mit Issues sehen.",
       "jira": "Das verbundene {{name}}-Konto kann keine Projekte sehen.",
       "linear": "Das verbundene {{name}}-Konto kann keine Teams sehen."
     },
     "group": {
       "azure": "Projekt oder Team",
       "github": "Repository",
+      "gitlab": "Projekt",
       "jira": "Projekt",
       "linear": "Team"
     },

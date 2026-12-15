@@ -134,16 +134,21 @@ function ImportDialog({
   const { t } = useTranslation('planning');
   const fieldId = useId();
   const [projects, setProjects] = useState<TrackerProject[]>();
+  // GitLab only: groups to narrow projects or import across a whole group.
+  const [groups, setGroups] = useState<TrackerProject[]>();
+  const [groupId, setGroupId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [search, setSearch] = useState('');
   // The filters start empty each time the picker opens; empty means all.
-  // GitHub's milestone is its sprint.
+  // GitHub's and GitLab's milestone is its sprint.
   const [sprint, setSprint] = useState('');
   const [status, setStatus] = useState('');
   const [jql, setJql] = useState('');
-  // GitHub only: a label, and closed issues instead of open ones.
+  // GitHub and GitLab: a label, and closed issues instead of open ones.
   const [label, setLabel] = useState('');
   const [state, setState] = useState<'' | 'closed'>('');
+  // GitLab only: an iteration (Premium/Ultimate).
+  const [iteration, setIteration] = useState('');
   // Azure DevOps only: an area path, and WIQL.
   const [area, setArea] = useState('');
   const [wiql, setWiql] = useState('');
@@ -167,16 +172,21 @@ function ImportDialog({
       'GET',
       `${base}/team-default?${new URLSearchParams({ meeting: path })}`,
     ).catch(() => null);
-    Promise.all([api<TrackerProject[]>('GET', `${base}/projects`), teamDefault]).then(
-      ([loaded, chosen]) => {
+    const loadedGroups =
+      provider === 'gitlab'
+        ? api<TrackerProject[]>('GET', '/api/trackers/gitlab/groups').catch(() => [] as TrackerProject[])
+        : Promise.resolve(undefined);
+    Promise.all([api<TrackerProject[]>('GET', `${base}/projects`), teamDefault, loadedGroups]).then(
+      ([loaded, chosen, foundGroups]) => {
         setProjects(loaded);
+        if (foundGroups) setGroups(foundGroups);
         const found = chosen && loaded.find((project) => project.id === chosen.projectId);
         setProjectId(found?.id ?? loaded[0]?.id ?? '');
         if (chosen && !found) setMissingDefault(chosen.projectName);
       },
       (failure: Error) => setError(failure.message),
     );
-  }, [base, path]);
+  }, [base, path, provider]);
 
   // The sprints or cycles and the statuses of the chosen project or team.
   useEffect(() => {
@@ -200,9 +210,12 @@ function ImportDialog({
     const timer = setTimeout(() => {
       const query = new URLSearchParams({ project: projectId, search, sprint, status });
       if (provider === 'jira') query.set('jql', jql);
-      if (provider === 'github') {
+      if (provider === 'github' || provider === 'gitlab') {
         query.set('label', label);
         query.set('state', state);
+      }
+      if (provider === 'gitlab') {
+        query.set('iteration', iteration);
       }
       if (provider === 'azure') {
         query.set('area', area);
@@ -225,9 +238,9 @@ function ImportDialog({
       stale = true;
       clearTimeout(timer);
     };
-  }, [base, provider, projectId, search, sprint, status, jql, label, state, area, wiql]);
+  }, [base, provider, projectId, search, sprint, status, jql, label, state, iteration, area, wiql]);
 
-  const filtered = Boolean(search || sprint || status || jql || label || state || area || wiql);
+  const filtered = Boolean(search || sprint || status || jql || label || state || iteration || area || wiql);
   const clearFilters = () => {
     setSearch('');
     setSprint('');
@@ -235,9 +248,19 @@ function ImportDialog({
     setJql('');
     setLabel('');
     setState('');
+    setIteration('');
     setArea('');
     setWiql('');
   };
+
+  const selectedGroup = groups?.find((group) => group.id === groupId);
+  const visibleProjects =
+    provider === 'gitlab' && selectedGroup && projects
+      ? projects.filter(
+          (project) =>
+            project.name === selectedGroup.name || project.name.startsWith(`${selectedGroup.name}/`),
+        )
+      : (projects ?? []);
 
   const toggle = (id: string) => {
     const next = new Set(selected);
@@ -283,6 +306,38 @@ function ImportDialog({
 
         {projects && projects.length > 0 && (
           <>
+            {provider === 'gitlab' && groups && groups.length > 0 && (
+              <div className="space-y-2">
+                <Label htmlFor={`${fieldId}-gitlab-group`}>{t('import.gitlabGroup')}</Label>
+                <NativeSelect
+                  id={`${fieldId}-gitlab-group`}
+                  className="w-full"
+                  value={groupId}
+                  onChange={(event) => {
+                    const nextGroupId = event.target.value;
+                    setGroupId(nextGroupId);
+                    setIssues(undefined);
+                    setSelected(new Set());
+                    setSprint('');
+                    setIteration('');
+                    setLabel('');
+                    if (nextGroupId) {
+                      setProjectId(nextGroupId);
+                    } else {
+                      setProjectId(projects[0]?.id ?? '');
+                    }
+                  }}
+                >
+                  <NativeSelectOption value="">{t('import.anyGitLabGroup')}</NativeSelectOption>
+                  {groups.map((group) => (
+                    <NativeSelectOption key={group.id} value={group.id}>
+                      {group.name}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            )}
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
                 <Label htmlFor={`${fieldId}-project`}>{t(`import.group.${provider}`)}</Label>
@@ -295,14 +350,20 @@ function ImportDialog({
                     setIssues(undefined);
                     setSelected(new Set());
                     // Sprints and statuses belong to a project or team, milestones and labels to a repository,
-                    // and area paths to an Azure DevOps project.
+                    // iterations to a GitLab project/group, and area paths to an Azure DevOps project.
                     setSprint('');
                     setStatus('');
                     setLabel('');
+                    setIteration('');
                     setArea('');
                   }}
                 >
-                  {projects.map((project) => (
+                  {selectedGroup && (
+                    <NativeSelectOption value={selectedGroup.id}>
+                      {t('import.allProjectsInGroup', { group: selectedGroup.name })}
+                    </NativeSelectOption>
+                  )}
+                  {visibleProjects.map((project) => (
                     <NativeSelectOption key={project.id} value={project.id}>
                       {project.name}
                     </NativeSelectOption>
@@ -323,12 +384,13 @@ function ImportDialog({
             {/* The filters for the list, in one row beneath the project and search. */}
             {(provider === 'jira' ||
               provider === 'github' ||
+              provider === 'gitlab' ||
               provider === 'azure' ||
               filterOptions?.sprints ||
               filterOptions?.statuses.length ||
               filtered) && (
               <div className="flex flex-wrap items-end gap-4 sm:flex-nowrap">
-                {provider === 'github' && filterOptions?.milestones && (
+                {(provider === 'github' || provider === 'gitlab') && filterOptions?.milestones && (
                   <div className="w-full min-w-0 space-y-2 sm:flex-1">
                     <Label htmlFor={`${fieldId}-milestone`}>{t('import.milestone')}</Label>
                     <NativeSelect
@@ -347,7 +409,26 @@ function ImportDialog({
                     </NativeSelect>
                   </div>
                 )}
-                {provider === 'github' && filterOptions?.labels && filterOptions.labels.length > 0 && (
+                {provider === 'gitlab' && filterOptions?.iterations && filterOptions.iterations.length > 0 && (
+                  <div className="w-full min-w-0 space-y-2 sm:flex-1">
+                    <Label htmlFor={`${fieldId}-iteration`}>{t('import.iteration')}</Label>
+                    <NativeSelect
+                      id={`${fieldId}-iteration`}
+                      className="w-full"
+                      value={iteration}
+                      onChange={(event) => setIteration(event.target.value)}
+                    >
+                      <NativeSelectOption value="">{t('import.anyIteration')}</NativeSelectOption>
+                      {filterOptions.iterations.map((each) => (
+                        <NativeSelectOption key={each.id} value={each.id}>
+                          {each.name}
+                        </NativeSelectOption>
+                      ))}
+                      <NativeSelectOption value="backlog">{t('import.noIteration')}</NativeSelectOption>
+                    </NativeSelect>
+                  </div>
+                )}
+                {(provider === 'github' || provider === 'gitlab') && filterOptions?.labels && filterOptions.labels.length > 0 && (
                   <div className="w-full min-w-0 space-y-2 sm:flex-1">
                     <Label htmlFor={`${fieldId}-label`}>{t('import.label')}</Label>
                     <NativeSelect
@@ -365,7 +446,7 @@ function ImportDialog({
                     </NativeSelect>
                   </div>
                 )}
-                {provider === 'github' && (
+                {(provider === 'github' || provider === 'gitlab') && (
                   <div className="w-full min-w-0 space-y-2 sm:flex-1">
                     <Label htmlFor={`${fieldId}-state`}>{t('import.state')}</Label>
                     <NativeSelect
@@ -478,7 +559,7 @@ function ImportDialog({
             )}
             {filtersError && (
               <p className="text-sm text-muted-foreground">
-                {t(provider === 'github' ? 'import.filtersFailedGitHub' : 'import.filtersFailed', { error: filtersError })}
+                {t(provider === 'github' || provider === 'gitlab' ? 'import.filtersFailedGitHub' : 'import.filtersFailed', { error: filtersError })}
               </p>
             )}
 

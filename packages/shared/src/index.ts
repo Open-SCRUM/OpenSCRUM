@@ -411,10 +411,16 @@ export type RefreshResult = {
 // ── Issue trackers ──────────────────────────────────────────────────────────
 
 /** The issue trackers stories can be imported from. */
-export const TRACKERS = ['jira', 'linear', 'github', 'azure'] as const;
+export const TRACKERS = ['jira', 'linear', 'github', 'azure', 'gitlab'] as const;
 export type TrackerProvider = (typeof TRACKERS)[number];
 
-export const trackerNames: Record<TrackerProvider, string> = { jira: 'Jira', linear: 'Linear', github: 'GitHub', azure: 'Azure DevOps' };
+export const trackerNames: Record<TrackerProvider, string> = {
+  jira: 'Jira',
+  linear: 'Linear',
+  github: 'GitHub',
+  azure: 'Azure DevOps',
+  gitlab: 'GitLab',
+};
 
 /** The two kinds of Jira: Atlassian's hosted one, and one a company runs itself. */
 export const JIRA_DEPLOYMENTS = ['cloud', 'datacenter'] as const;
@@ -442,6 +448,15 @@ export const connectLinearSchema = z.object({
 
 /** A GitHub personal access token: the way to connect when the operator has not set up a GitHub App. */
 export const connectGitHubSchema = z.object({
+  token: z.string().trim().min(1).max(500),
+});
+
+/**
+ * GitLab.com or a self-managed GitLab instance with a personal or group access
+ * token. Leaving `siteUrl` empty connects to https://gitlab.com.
+ */
+export const connectGitLabSchema = z.object({
+  siteUrl: z.string().trim().max(200).optional(),
   token: z.string().trim().min(1).max(500),
 });
 
@@ -575,10 +590,12 @@ export type TrackerIssueFilter = {
   status?: string;
   /** Jira only: more JQL that the issues must match, within the project. */
   jql?: string;
-  /** GitHub only: a label the issues must have. */
+  /** GitHub and GitLab: a label the issues must have. */
   label?: string;
-  /** GitHub only: closed issues instead of open ones. */
+  /** GitHub and GitLab: closed issues instead of open ones. */
   state?: 'open' | 'closed';
+  /** GitLab only: an iteration, by id, or 'backlog' for issues in no iteration. */
+  iteration?: string;
   /** Azure DevOps only: an area path the work items must be in or under. */
   area?: string;
   /** Azure DevOps only: more WIQL that the work items must match, within the project. */
@@ -597,8 +614,10 @@ export type TrackerIssueFilterOptions = {
   } | null;
   /** The statuses of unfinished issues. */
   statuses: TrackerStatus[];
-  /** GitHub only: the repository's open milestones, by number, and its labels. */
+  /** GitHub and GitLab: the project's or repository's open milestones, and its labels. */
   milestones?: { id: string; name: string }[];
+  /** GitLab only: open iterations (Premium/Ultimate; omitted or empty on Free). */
+  iterations?: { id: string; name: string }[];
   labels?: string[];
   /** Azure DevOps only: the project's area paths. */
   areas?: string[];
@@ -788,6 +807,9 @@ export const INSTANCE_SETTINGS = {
   GITHUB_APP_PRIVATE_KEY: { secret: true },
   GITHUB_CLIENT_ID: { secret: false },
   GITHUB_CLIENT_SECRET: { secret: true },
+  GITLAB_BASE_URL: { secret: false },
+  GITLAB_CLIENT_ID: { secret: false },
+  GITLAB_CLIENT_SECRET: { secret: true },
 } as const;
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
 
@@ -819,6 +841,7 @@ export type InstanceSettingsView = {
     github: string[];
     /** Azure DevOps signs in with the Microsoft app, which needs this redirect URL as well. */
     azure: string[];
+    gitlab: string[];
   };
 };
 

@@ -38,6 +38,7 @@ const PLACE_NAMES: Record<TrackerProvider, string> = {
   jira: "project",
   github: "repository",
   azure: "project or team",
+  gitlab: "project",
 };
 
 const isUuid = (value: string) => z.uuid().safeParse(value).success;

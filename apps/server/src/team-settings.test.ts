@@ -135,6 +135,7 @@ const settings = (own: Partial<TeamSettingsInput> = {}): TeamSettingsInput => ({
   jira: null,
   github: null,
   azure: null,
+  gitlab: null,
   ...own,
 });
 

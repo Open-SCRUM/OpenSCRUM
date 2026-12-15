@@ -19,6 +19,7 @@
     "@better-auth/drizzle-adapter": "^1.7.27",
     "@fastify/static": "^10.1.12",
     "@fastify/websocket": "^11.3.7",
+    "@gitbeaker/rest": "^44.1.10",
     "@googleapis/admin": "^37.0.3",
     "@linear/sdk": "^103.0.0",
     "@microsoft/microsoft-graph-client": "^3.1.0",

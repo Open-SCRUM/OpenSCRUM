@@ -19,9 +19,9 @@ export const trackerConnections = pgTable(
       .notNull()
       .references(() => organisations.id, { onDelete: 'cascade' }),
     provider: text('provider').$type<TrackerProvider>().notNull(),
-    /** What it is connected to, for display: a Jira site, a Linear workspace, a GitHub account or an Azure DevOps organisation. */
+    /** What it is connected to, for display: a Jira site, a Linear workspace, a GitHub account, an Azure DevOps organisation or a GitLab account/host. */
     label: text('label').notNull(),
-    /** Jira only: the site address and the account the token belongs to. Azure DevOps: the organisation's address. */
+    /** Jira: the site address. Azure DevOps: the organisation's address. GitLab: the instance base URL (default https://gitlab.com). */
     siteUrl: text('site_url'),
     email: text('email'),
     /** Jira only: Jira Cloud, or Jira Data Center with a personal access token (no email). */

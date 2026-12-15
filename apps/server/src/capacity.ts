@@ -339,8 +339,8 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
       if (!teamId || !(await trackersOf(organizationId, teamId)).some((entry) => entry.provider === sprint.provider)) {
         fail(400, `This team has no ${trackerNames[sprint.provider]} default to read sprints from.`);
       }
-      // Jira sprints are a board's, and Azure DevOps iterations a team's; Linear and GitHub have neither.
-      if ((sprint.provider === 'linear' || sprint.provider === 'github') && sprint.boardId) {
+      // Jira sprints are a board's, and Azure DevOps iterations a team's; Linear, GitHub and GitLab have neither.
+      if ((sprint.provider === 'linear' || sprint.provider === 'github' || sprint.provider === 'gitlab') && sprint.boardId) {
         fail(400, `${trackerNames[sprint.provider]} has no boards.`);
       }
     }
