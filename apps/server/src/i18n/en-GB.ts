@@ -211,6 +211,14 @@ export const enGB: SummaryTemplates = {
     planningHeading: 'Estimated stories',
     planningLine: (name, estimated, total, points) =>
       `${name}: ${estimated} of ${plural(total, 'story', 'stories')} estimated${points ? ` (${points} pts)` : ''}`,
+    confidenceHeading: 'Confidence vote',
+    confidenceLine: (name, average, votes, concerns, revealed) => {
+      if (!revealed) return `${name}: not revealed yet`;
+      if (average === null) return `${name}: no votes`;
+      const parts = [`average ${average}/5`, plural(votes, 'vote', 'votes')];
+      if (concerns > 0) parts.push(plural(concerns, 'concern', 'concerns'));
+      return `${name}: ${parts.join(' · ')}`;
+    },
     reviewHeading: 'Sprint review',
     reviewLine: (name, demoed, total, outcome) =>
       `${name}: ${demoed} of ${plural(total, 'item', 'items')} demoed${outcome ? ` · ${outcome}` : ''}`,
@@ -228,6 +236,44 @@ export const enGB: SummaryTemplates = {
     open: 'open',
     done: 'done',
     dropped: 'dropped',
+    none: '(none)',
+    noneMarkdown: '_None._',
+  },
+
+  confidenceVote: {
+    title: (name) => `${name} – confidence vote`,
+    sectionHeading: 'Confidence vote',
+    defaultPrompt: 'How confident are we in meeting this sprint commitment?',
+    notRevealed: 'Votes not yet revealed',
+    averageLine: (average, votes, round) =>
+      `Average ${average}/5 (${plural(votes, 'vote', 'votes')}${round > 1 ? ` · round ${round}` : ''})`,
+    spreadLine: (parts) => `Spread: ${parts}`,
+    spreadEntry: (score, count) => `${score}: ${count}`,
+    concernsHeading: 'Concerns (votes 1–2)',
+    concernEntry: (name, score) => `${name} (${score}/5)`,
+    noConcerns: 'No low-confidence concerns raised',
+    risksHeading: 'Risk notes',
+    riskEntry: (text, author, promoted) =>
+      promoted ? `${text} (${author} · added to action items)` : `${text} (${author})`,
+    promotedToAction: 'added to action items',
+    actionsHeading: 'Action items',
+    open: 'open',
+    done: 'done',
+    dropped: 'dropped',
+    none: '(none)',
+    noneMarkdown: '_None._',
+  },
+
+  capacity: {
+    title: (name) => `${name} – capacity plan`,
+    dates: (start, end, workingDays) => `${start} to ${end} (${plural(workingDays, 'working day', 'working days')})`,
+    noDates: 'Dates not set',
+    availabilityHeading: 'Capacity',
+    availabilityLine: (available, full, percent) =>
+      `${available} of ${full} person-days available (${percent}%)`,
+    velocityLine: (velocity) => `Reference velocity: ${velocity} points`,
+    capacityPointsLine: (points) => `Planned capacity: ${points} points`,
+    addedHeading: 'Added to sprint',
     none: '(none)',
     noneMarkdown: '_None._',
   },

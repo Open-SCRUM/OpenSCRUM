@@ -166,6 +166,19 @@ export type SprintLinkedHealthCheck = {
   createdAt: string;
 };
 
+export type SprintLinkedConfidenceVote = {
+  id: string;
+  name: string;
+  round: number;
+  revealed: boolean;
+  voteCount: number;
+  /** Null until revealed. */
+  average: number | null;
+  /** 0 until revealed. */
+  concernCount: number;
+  createdAt: string;
+};
+
 export type SprintActionItem = {
   id: string;
   kind: ActionItemKind;
@@ -207,6 +220,7 @@ export type SprintDetail = {
   sprintReviews: SprintLinkedReview[];
   retrospectives: SprintLinkedRetrospective[];
   healthChecks: SprintLinkedHealthCheck[];
+  confidenceVotes: SprintLinkedConfidenceVote[];
   actionItems: SprintActionItem[];
 };
 

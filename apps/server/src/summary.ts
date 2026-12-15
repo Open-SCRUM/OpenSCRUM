@@ -1,8 +1,23 @@
-import { cardNumber, isNumeric, trackerNames, type Locale, type TrackerProvider } from '@openscrum/shared';
+import {
+  cardNumber,
+  isNumeric,
+  trackerNames,
+  type ConfidenceVoteSummaryData,
+  type Locale,
+  type TrackerProvider,
+} from '@openscrum/shared';
 import { and, eq, sql } from 'drizzle-orm';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import {
+  confidenceVoteSummaryLines,
+  confidenceVoteSummaryMarkdownLines,
+} from './confidence-votes.ts';
 import { db } from './db/client.ts';
 import {
+  capacityAvailability,
+  capacityPlans,
+  confidenceVoteBallots,
+  confidenceVotes,
   healthCheckVotes,
   healthChecks,
   planningSessions,
@@ -58,6 +73,8 @@ export type SessionSummary = {
   total: number | null;
   /** The titles of the stories that still have no estimate. */
   unestimated: string[];
+  /** Sprint confidence vote attached to this session, if started. */
+  confidenceVote?: ConfidenceVoteSummaryData | null;
   text: string;
 };
 
@@ -114,6 +131,7 @@ export function summaryText(
   rows: readonly SummaryRow[],
   total: number | null,
   templates: SummaryTemplates = english,
+  confidenceVote: ConfidenceVoteSummaryData | null = null,
 ) {
   const t = templates.planning;
   const lines = [t.title(name), ''];
@@ -128,7 +146,46 @@ export function summaryText(
   if (total !== null) lines.push(t.total(templates.number(total)));
   const open = rows.filter((row) => row.estimate === null);
   if (open.length > 0) lines.push(t.stillOpen(open.map((row) => row.title).join(', ')));
+  if (
+    confidenceVote &&
+    (confidenceVote.revealed || confidenceVote.risks.length > 0 || confidenceVote.actions.length > 0)
+  ) {
+    lines.push('', ...confidenceVoteSummaryLines(confidenceVote, templates));
+  }
   return lines.join('\n');
+}
+
+/** Markdown export of a planning poker session summary, including any confidence vote. */
+export function summaryMarkdown(
+  name: string,
+  rows: readonly SummaryRow[],
+  total: number | null,
+  templates: SummaryTemplates = english,
+  confidenceVote: ConfidenceVoteSummaryData | null = null,
+) {
+  const t = templates.planning;
+  const lines = [`# ${t.title(name)}`, ''];
+  for (const row of rows) {
+    const label = row.key
+      ? row.url
+        ? `[${row.key}](${row.url}) ${row.title}`
+        : `${row.key} ${row.title}`
+      : row.title;
+    lines.push(`- **${label}:** ${details(row, t)}`);
+  }
+  lines.push('');
+  const estimated = rows.filter((row) => row.estimate !== null).length;
+  lines.push(t.estimated(estimated, rows.length));
+  if (total !== null) lines.push('', `**${t.total(templates.number(total))}**`);
+  const open = rows.filter((row) => row.estimate === null);
+  if (open.length > 0) lines.push('', t.stillOpen(open.map((row) => row.title).join(', ')));
+  if (
+    confidenceVote &&
+    (confidenceVote.revealed || confidenceVote.risks.length > 0 || confidenceVote.actions.length > 0)
+  ) {
+    lines.push('', ...confidenceVoteSummaryMarkdownLines(confidenceVote, templates));
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 /** Builds the summary of a session from its stories, in order, its text in the language of `templates`. */
@@ -137,6 +194,7 @@ export function summarise(
   cards: readonly string[],
   stories: readonly SummaryStory[],
   templates: SummaryTemplates = english,
+  confidenceVote: ConfidenceVoteSummaryData | null = null,
 ): SessionSummary {
   const rows = stories.map((story) => ({
     ...story,
@@ -153,7 +211,8 @@ export function summarise(
     rows,
     total,
     unestimated: rows.filter((row) => row.estimate === null).map((row) => row.title),
-    text: summaryText(name, rows, total, templates),
+    ...(confidenceVote !== null ? { confidenceVote } : {}),
+    text: summaryText(name, rows, total, templates, confidenceVote),
   };
 }
 
@@ -215,6 +274,8 @@ export const MEETING_TYPES = [
   'standup',
   'sprint-review',
   'sprint',
+  'capacity',
+  'confidence-vote',
 ] as const;
 export type MeetingType = (typeof MEETING_TYPES)[number];
 
@@ -227,6 +288,8 @@ export const MEETING_PATHS: Record<MeetingType, string> = {
   standup: '/api/standups/:id',
   'sprint-review': '/api/sprint-reviews/:id',
   sprint: '/api/sprints/:id',
+  capacity: '/api/capacity/plans/:id',
+  'confidence-vote': '/api/confidence-votes/:id',
 };
 
 /** One line of a summary: a • bullet or plain text, indented `depth` steps. */
@@ -358,6 +421,29 @@ async function participantsOf(type: MeetingType, id: string, dayId: string | nul
       .where(eq(healthCheckVotes.healthCheckId, id));
     return row?.count ?? 0;
   }
+  if (type === 'confidence-vote') {
+    const [row] = await db
+      .select({
+        count: sql<number>`count(distinct coalesce(${confidenceVoteBallots.userId}, ${confidenceVoteBallots.guestId}, ${confidenceVoteBallots.planningGuestId}))::int`,
+      })
+      .from(confidenceVoteBallots)
+      .where(eq(confidenceVoteBallots.confidenceVoteId, id));
+    return row?.count ?? 0;
+  }
+  if (type === 'capacity') {
+    const rows = await db.execute<{ count: number }>(sql`
+      select count(distinct person)::int as count from (
+        select ${capacityAvailability.userId} as person
+          from ${capacityAvailability} where ${capacityAvailability.planId} = ${id}
+        union
+        select coalesce(${confidenceVoteBallots.userId}, ${confidenceVoteBallots.guestId}, ${confidenceVoteBallots.planningGuestId}) as person
+          from ${confidenceVoteBallots}
+          inner join ${confidenceVotes} on ${confidenceVotes.id} = ${confidenceVoteBallots.confidenceVoteId}
+          where ${confidenceVotes.capacityPlanId} = ${id}
+      ) as people
+    `);
+    return Number([...rows][0]?.count ?? 0);
+  }
   // Retrospectives, sprint reviews and stand-ups: whoever contributed or reacted, counted once.
   const people =
     type === 'retrospective'
@@ -391,6 +477,8 @@ async function meetingOf(type: MeetingType, organizationId: string, id: string) 
     standup: standups,
     'sprint-review': sprintReviews,
     sprint: sprints,
+    capacity: capacityPlans,
+    'confidence-vote': confidenceVotes,
   }[type];
   // A scheduled retrospective or health check is made the day before it is held.
   const scheduledFor =

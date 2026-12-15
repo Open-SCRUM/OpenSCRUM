@@ -138,5 +138,9 @@
     "alreadyIn": "Those stories were already in the sprint.",
     "done_one": "Added {{count}} story to {{name}}.",
     "done_other": "Added {{count}} stories to {{name}}."
+  },
+  "confidence": {
+    "title": "Sprint confidence vote",
+    "description": "Before locking in this sprint commitment, run a quick secret 1–5 Fist of Five check with the team."
   }
 }

@@ -218,6 +218,14 @@ const meetings: Record<string, (owner: Visitor, member: Visitor, teamId: string)
     await post(owner, `${base}/answers`, { day, answers: ['', '', 'Waiting for keys'] });
     return { base, title: 'Web daily – stand-up' };
   },
+  async 'confidence-vote'(owner, member, teamId) {
+    const { id } = await post(owner, '/api/confidence-votes', { name: 'Sprint 12 confidence', teamId });
+    const base = `/api/confidence-votes/${id}`;
+    await post(owner, `${base}/vote`, { value: 4 });
+    await post(member, `${base}/vote`, { value: 2 });
+    await post(owner, `${base}/reveal`);
+    return { base, title: 'Sprint 12 confidence – confidence vote' };
+  },
 };
 
 describe('the PDF of every kind of meeting', () => {

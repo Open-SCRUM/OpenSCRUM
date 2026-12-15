@@ -98,8 +98,17 @@
       "healthAreas_one": "{{count}} Bereich",
       "healthAreas_other": "{{count}} Bereiche",
       "openActions_one": "{{count}} offener Aktionspunkt",
-      "openActions_other": "{{count}} offene Aktionspunkte"
+      "openActions_other": "{{count}} offene Aktionspunkte",
+      "confidenceAvg": "Ø {{average}}/5",
+      "confidenceNotRevealed": "Läuft",
+      "confidenceConcerns_one": "{{count}} Bedenken",
+      "confidenceConcerns_other": "{{count}} Bedenken"
     }
+  },
+  "confidence": {
+    "heading": "Zuversichts-Abstimmung",
+    "empty": "Für diesen Sprint wurde noch keine Zuversichts-Abstimmung durchgeführt.",
+    "start": "Zuversichts-Abstimmung starten"
   },
   "sprintActions": {
     "heading": "Aktionspunkte",

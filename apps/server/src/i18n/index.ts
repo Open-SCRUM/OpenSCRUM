@@ -237,6 +237,8 @@ export type SummaryTemplates = {
     capacitySummary: (personDays: string, workingDays: number | null, velocity: string | null) => string;
     planningHeading: string;
     planningLine: (name: string, estimated: number, total: number, points: string | null) => string;
+    confidenceHeading: string;
+    confidenceLine: (name: string, average: string | null, votes: number, concerns: number, revealed: boolean) => string;
     reviewHeading: string;
     reviewLine: (name: string, demoed: number, total: number, outcome: string | null) => string;
     retroHeading: string;
@@ -251,6 +253,43 @@ export type SummaryTemplates = {
     open: string;
     done: string;
     dropped: string;
+    none: string;
+    noneMarkdown: string;
+  };
+
+  /** Sprint confidence vote (Fist of Five) summary and embedded sections. */
+  confidenceVote: {
+    title: (name: string) => string;
+    sectionHeading: string;
+    defaultPrompt: string;
+    notRevealed: string;
+    averageLine: (average: string, votes: number, round: number) => string;
+    spreadLine: (parts: string) => string;
+    spreadEntry: (score: number, count: number) => string;
+    concernsHeading: string;
+    concernEntry: (name: string, score: number) => string;
+    noConcerns: string;
+    risksHeading: string;
+    riskEntry: (text: string, author: string, promoted: boolean) => string;
+    promotedToAction: string;
+    actionsHeading: string;
+    open: string;
+    done: string;
+    dropped: string;
+    none: string;
+    noneMarkdown: string;
+  };
+
+  /** Capacity plan summary and exports. */
+  capacity: {
+    title: (name: string) => string;
+    dates: (start: string, end: string, workingDays: number) => string;
+    noDates: string;
+    availabilityHeading: string;
+    availabilityLine: (available: string, full: string, percent: string) => string;
+    velocityLine: (velocity: string) => string;
+    capacityPointsLine: (points: string) => string;
+    addedHeading: string;
     none: string;
     noneMarkdown: string;
   };

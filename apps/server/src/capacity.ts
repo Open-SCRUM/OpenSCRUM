@@ -1,6 +1,8 @@
 import {
   addCapacityStoriesSchema,
   availabilitySchema,
+  averageVelocity,
+  calculateCapacity,
   capacitySettingsSchema,
   daysBetween,
   MAX_CAPACITY_DAYS,
@@ -14,6 +16,7 @@ import {
   type CapacitySession,
   type CapacitySessionStory,
   type CapacityState,
+  type CapacitySummary,
   type CapacityTrackerData,
   type SprintChoice,
   type SprintListing,
@@ -22,6 +25,12 @@ import {
 import { and, asc, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { FastifyPluginAsync } from 'fastify';
 import { z } from 'zod';
+import {
+  confidenceVoteSummaryLines,
+  confidenceVoteSummaryMarkdownLines,
+  loadConfidenceVotePreview,
+  loadConfidenceVoteSummaryData,
+} from './confidence-votes.ts';
 import { db } from './db/client.ts';
 import {
   capacityAdditions,
@@ -36,7 +45,11 @@ import {
   users,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import type { SummaryTemplates } from './i18n/index.ts';
+import { requestTemplates } from './i18n/locale.ts';
 import { admitConnection } from './live-limits.ts';
+import { attachment } from './pdf.ts';
+import { fileNameOf } from './summary.ts';
 import {
   capacityAdditionsCodec,
   capacityPlansCodec,
@@ -238,6 +251,7 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
         estimate: row.estimate,
         addedAt: row.addedAt.toISOString(),
       })),
+      confidenceVote: await loadConfidenceVotePreview({ capacityPlanId: plan.id }),
     };
   }
 
@@ -413,6 +427,116 @@ export const capacityRoutes: FastifyPluginAsync<{ pubsub: PubSub }> = async (app
   app.get<{ Params: { id: string } }>('/api/capacity/plans/:id', async (request) => {
     const { user, organizationId, role } = request.org!;
     return stateOf(await requirePlan(organizationId, request.params.id), user.id, role);
+  });
+
+  /** Builds a capacity plan's summary (text, Markdown, and structured data), including its confidence vote. */
+  async function loadCapacitySummary(
+    plan: Plan,
+    userId: string,
+    role: string,
+    templates: SummaryTemplates,
+  ): Promise<CapacitySummary> {
+    const state = await stateOf(plan, userId, role);
+    const confidenceVote = await loadConfidenceVoteSummaryData({ capacityPlanId: plan.id });
+    const velocity = state.manualVelocity ?? averageVelocity(state.velocityOverrides);
+    const calculated =
+      state.workingDays !== null
+        ? calculateCapacity({
+            workingDays: state.workingDays,
+            people: state.people.map(({ daysAway, percent }) => ({ daysAway, percent })),
+            velocity,
+          })
+        : null;
+
+    const c = templates.capacity;
+    const textLines: string[] = [c.title(state.name), ''];
+    const mdLines: string[] = [`# ${c.title(state.name)}`, ''];
+
+    textLines.push(c.availabilityHeading);
+    mdLines.push(`## ${c.availabilityHeading}`, '');
+
+    if (state.startDate && state.endDate && state.workingDays !== null) {
+      const dates = c.dates(state.startDate, state.endDate, state.workingDays);
+      textLines.push(`• ${dates}`);
+      mdLines.push(`- ${dates}`);
+    } else {
+      textLines.push(`• ${c.noDates}`);
+      mdLines.push(`- ${c.noDates}`);
+    }
+
+    if (calculated && calculated.percent !== null) {
+      const av = c.availabilityLine(
+        templates.number(calculated.availableDays),
+        templates.number(calculated.fullDays),
+        templates.number(calculated.percent),
+      );
+      textLines.push(`• ${av}`);
+      mdLines.push(`- ${av}`);
+    }
+    if (velocity !== null) {
+      const vel = c.velocityLine(templates.number(velocity));
+      textLines.push(`• ${vel}`);
+      mdLines.push(`- ${vel}`);
+    }
+    if (calculated?.points !== null && calculated?.points !== undefined) {
+      const pts = c.capacityPointsLine(templates.number(calculated.points));
+      textLines.push(`• ${pts}`);
+      mdLines.push(`- **${pts}**`);
+    }
+
+    if (state.added.length > 0) {
+      textLines.push('', c.addedHeading);
+      mdLines.push('', `## ${c.addedHeading}`, '');
+      for (const story of state.added) {
+        const label = story.key ? `${story.key} ${story.title}` : story.title;
+        const suffix = story.estimate ? ` · ${story.estimate}` : '';
+        textLines.push(`• ${label}${suffix}`);
+        mdLines.push(`- ${label}${suffix}`);
+      }
+    }
+
+    if (
+      confidenceVote &&
+      (confidenceVote.revealed || confidenceVote.risks.length > 0 || confidenceVote.actions.length > 0)
+    ) {
+      textLines.push('', ...confidenceVoteSummaryLines(confidenceVote, templates));
+      mdLines.push('', ...confidenceVoteSummaryMarkdownLines(confidenceVote, templates));
+    }
+
+    return {
+      id: state.id,
+      name: state.name,
+      teamName: state.teamName,
+      startDate: state.startDate,
+      endDate: state.endDate,
+      workingDays: state.workingDays,
+      availableDays: calculated?.availableDays ?? null,
+      fullDays: calculated?.fullDays ?? null,
+      percent: calculated?.percent ?? null,
+      velocity,
+      capacityPoints: calculated?.points ?? null,
+      added: state.added,
+      confidenceVote,
+      text: textLines.join('\n'),
+      markdown: `${mdLines.join('\n')}\n`,
+    };
+  }
+
+  app.get<{ Params: { id: string } }>('/api/capacity/plans/:id/summary', async (request) => {
+    const { user, organizationId, role } = request.org!;
+    const plan = await requirePlan(organizationId, request.params.id);
+    return loadCapacitySummary(plan, user.id, role, await requestTemplates(request));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/capacity/plans/:id/summary.md', async (request, reply) => {
+    const { user, organizationId, role } = request.org!;
+    const plan = await requirePlan(organizationId, request.params.id);
+    const summary = await loadCapacitySummary(plan, user.id, role, await requestTemplates(request));
+    const file = `${fileNameOf(summary.name, 'capacity')}-capacity.md`;
+    return reply
+      .header('content-type', 'text/markdown; charset=utf-8')
+      .header('content-disposition', attachment(file))
+      .send(summary.markdown);
   });
 
   // Saves one person's days away and share of their time. People change their

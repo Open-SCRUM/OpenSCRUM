@@ -339,7 +339,10 @@
     "remove": "{{title}} entfernen",
     "removeTitle": "„{{title}}“ entfernen?",
     "removeDescription": "Die Story und ihre Stimmen werden aus dieser Sitzung entfernt.",
-    "removeConfirm": "Entfernen"
+    "removeConfirm": "Entfernen",
+    "confidenceVote": "Zuversichts-Abstimmung",
+    "confidenceVotesLink": "Zuversichts-Abstimmungen",
+    "backFromConfidence": "Zurück zum Schätzen"
   },
   "tracker": {
     "menu": "Weitere Aktionen für {{title}}",

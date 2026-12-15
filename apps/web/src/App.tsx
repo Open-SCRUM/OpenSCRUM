@@ -7,6 +7,8 @@ import { isLocale, setLocale } from './i18n/index.ts';
 import { Account } from './pages/Account.tsx';
 import { Actions } from './pages/actions/Actions.tsx';
 import { Capacity } from './pages/capacity/Capacity.tsx';
+import { ConfidenceVotePage } from './pages/confidence/ConfidenceVotePage.tsx';
+import { ConfidenceVotes } from './pages/confidence/ConfidenceVotes.tsx';
 import { Guest, GuestSession } from './pages/Guest.tsx';
 import { ForgotPassword } from './pages/ForgotPassword.tsx';
 import { Home } from './pages/Home.tsx';
@@ -88,6 +90,7 @@ export function App() {
         <Route path="/guest/refinement/:id" element={<GuestSession kind="refinement" />} />
         <Route path="/guest/health-checks/:id" element={<GuestSession kind="health-check" />} />
         <Route path="/guest/sprint-reviews/:id" element={<GuestSession kind="sprint-review" />} />
+        <Route path="/guest/confidence-votes/:id" element={<GuestSession kind="confidence-vote" />} />
       </Route>
       {/* The first run's invite step, after naming a new organisation, is shown on its own. */}
       <Route path="/welcome" element={forMembers(<InviteStep />)} />
@@ -105,6 +108,8 @@ export function App() {
         <Route path="/sprints/:id" element={<SprintHub />} />
         <Route path="/planning" element={<PlanningSessions />} />
         <Route path="/planning/:id" element={<PlanningSession />} />
+        <Route path="/confidence-votes" element={<ConfidenceVotes />} />
+        <Route path="/confidence-votes/:id" element={<ConfidenceVotePage />} />
         <Route path="/refinement" element={<Refinements />} />
         <Route path="/refinement/:id" element={<Refinement />} />
         <Route path="/sprint-reviews" element={<SprintReviews />} />

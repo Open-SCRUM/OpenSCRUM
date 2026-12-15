@@ -1,3 +1,4 @@
+import type { ConfidenceVoteSummaryData } from '@openscrum/shared';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -20,6 +21,7 @@ type Summary = {
   }[];
   total: number | null;
   unestimated: string[];
+  confidenceVote?: ConfidenceVoteSummaryData | null;
   text: string;
 };
 
@@ -35,6 +37,7 @@ const range = (lowest: string | null, highest: string | null) =>
  */
 export function SessionSummary({ sessionId, version }: { sessionId: string; version: string }) {
   const { t } = useTranslation('planning');
+  const { t: tc } = useTranslation('confidence');
   const format = useFormat();
   const base = `/api/planning/sessions/${sessionId}`;
   const [summary, setSummary] = useState<Summary>();
@@ -53,7 +56,7 @@ export function SessionSummary({ sessionId, version }: { sessionId: string; vers
         <h2 id="summary-heading" className="text-xl font-semibold">
           {t('summary.title')}
         </h2>
-        <SummaryExport base={base} text={summary.text} csv={`${base}/summary.csv`} />
+        <SummaryExport base={base} text={summary.text} markdown={`${base}/summary.md`} csv={`${base}/summary.csv`} />
       </div>
 
       {summary.rows.length === 0 ? (
@@ -111,6 +114,40 @@ export function SessionSummary({ sessionId, version }: { sessionId: string; vers
           </p>
         )}
       </div>
+
+      {summary.confidenceVote && (
+        <div className="space-y-2 rounded-lg border bg-card p-4 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">{tc('summary.confidenceHeading')}</h3>
+            {summary.confidenceVote.revealed && summary.confidenceVote.stats?.average !== null ? (
+              <Badge variant="secondary" className="figures">
+                {tc('results.average', {
+                  average: format.number(summary.confidenceVote.stats!.average!, { maximumFractionDigits: 1 }),
+                })}
+              </Badge>
+            ) : (
+              <Badge variant="outline">{tc('summary.notRevealed')}</Badge>
+            )}
+          </div>
+          {summary.confidenceVote.revealed && summary.confidenceVote.stats && (
+            <p className="text-muted-foreground">
+              {tc('results.votesCount', { count: summary.confidenceVote.stats.count })}
+              {summary.confidenceVote.concerns.length > 0
+                ? ` · ${tc('results.concernsTitle', { count: summary.confidenceVote.concerns.length })}`
+                : ` · ${tc('results.noConcerns')}`}
+            </p>
+          )}
+          {summary.confidenceVote.risks.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+              {summary.confidenceVote.risks.map((risk, index) => (
+                <li key={index} className="wrap-anywhere">
+                  {risk.text} ({risk.authorName})
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </section>
   );
 }

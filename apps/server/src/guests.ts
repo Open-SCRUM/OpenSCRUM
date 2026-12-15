@@ -13,6 +13,9 @@ import { z } from 'zod';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import {
+  confidenceVoteBallots,
+  confidenceVoteGuests,
+  confidenceVotes,
   healthCheckGuests,
   healthChecks,
   healthCheckVotes,
@@ -30,6 +33,8 @@ import {
 import { fail } from './http.ts';
 import { clientAddress } from './live-limits.ts';
 import {
+  confidenceVoteGuestsCodec,
+  confidenceVotesCodec,
   healthCheckGuestsCodec,
   healthChecksCodec,
   planningGuestsCodec,
@@ -163,6 +168,7 @@ const MEETING_KINDS = [
   'refinement',
   'health-check',
   'sprint-review',
+  'confidence-vote',
 ] as const satisfies readonly MeetingKind[];
 
 /** Each kind's meetings and the guests who joined them. */
@@ -190,6 +196,12 @@ const tablesOf = {
     guests: sprintReviewGuests,
     meetingCodec: sprintReviewsCodec,
     guestCodec: sprintReviewGuestsCodec,
+  },
+  'confidence-vote': {
+    meetings: confidenceVotes,
+    guests: confidenceVoteGuests,
+    meetingCodec: confidenceVotesCodec,
+    guestCodec: confidenceVoteGuestsCodec,
   },
 } as const;
 
@@ -340,7 +352,10 @@ async function dropSecretGuestVotes(
         ),
       );
   /** The votes of the guests in question: every guest's, or only those whose time has run out. */
-  const whose = (column: AnyPgColumn, guests: typeof retrospectiveGuests | typeof healthCheckGuests) =>
+  const whose = (
+    column: AnyPgColumn,
+    guests: typeof retrospectiveGuests | typeof healthCheckGuests | typeof confidenceVoteGuests,
+  ) =>
     'expiredBefore' in of
       ? inArray(column, db.select({ id: guests.id }).from(guests).where(lt(guests.expiresAt, of.expiredBefore)))
       : isNotNull(column);
@@ -360,6 +375,28 @@ async function dropSecretGuestVotes(
         and(
           whose(healthCheckVotes.guestId, healthCheckGuests),
           inArray(healthCheckVotes.healthCheckId, still(healthChecks)),
+        ),
+      );
+  } else if (kind === 'confidence-vote') {
+    const unrevealed = db
+      .select({ id: confidenceVotes.id })
+      .from(confidenceVotes)
+      .where(
+        and(
+          'meetingId' in of
+            ? eq(confidenceVotes.id, of.meetingId)
+            : 'organizationId' in of
+              ? eq(confidenceVotes.organizationId, of.organizationId)
+              : undefined,
+          isNull(confidenceVotes.revealedAt),
+        ),
+      );
+    await db
+      .delete(confidenceVoteBallots)
+      .where(
+        and(
+          whose(confidenceVoteBallots.guestId, confidenceVoteGuests),
+          inArray(confidenceVoteBallots.confidenceVoteId, unrevealed),
         ),
       );
   }

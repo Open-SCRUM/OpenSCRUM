@@ -3,6 +3,7 @@ import {
   sprintFit,
   trackerNames,
   type CapacityState,
+  type CapacitySummary,
   type CapacityTrackerData,
 } from '@openscrum/shared';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -12,7 +13,9 @@ import { Link } from 'react-router';
 import { Badge } from '@/components/ui/badge';
 import { useLiveSocket } from '@/lib/live-socket';
 import { api } from '../../api.ts';
+import { SummaryExport } from '../../components/SummaryExport.tsx';
 import { Button, ErrorMessage, PageHeader, Section, Sections } from '../../ui.tsx';
+import { ConfidenceVotePanel, StartConfidenceVoteCard } from '../confidence/ConfidenceVotePanel.tsx';
 import { AddStories } from './AddStories.tsx';
 import { Availability } from './Availability.tsx';
 import { useCapacityFormat } from './format.ts';
@@ -28,8 +31,10 @@ export function CapacityPlan({ id }: { id: string }) {
   const { num, points, showDate } = useCapacityFormat();
   const { state, connected } = useLiveSocket<CapacityState>(`/ws/capacity/${id}`, `/api/capacity/plans/${id}`);
   const [read, setRead] = useState<TrackerRead>();
+  const [summary, setSummary] = useState<CapacitySummary>();
   const [error, setError] = useState<string>();
   const [refreshing, setRefreshing] = useState(false);
+  const [startingConfidence, setStartingConfidence] = useState(false);
 
   const load = useCallback(async () => {
     setRefreshing(true);
@@ -45,6 +50,22 @@ export function CapacityPlan({ id }: { id: string }) {
   useEffect(() => {
     load();
   }, [load]);
+
+  const summaryVersion = state
+    ? JSON.stringify([
+        state.startDate,
+        state.endDate,
+        state.people,
+        state.manualVelocity,
+        state.velocityOverrides,
+        state.added.length,
+        state.confidenceVote,
+      ])
+    : '';
+  useEffect(() => {
+    if (!state) return;
+    api<CapacitySummary>('GET', `/api/capacity/plans/${id}/summary`).then(setSummary, () => undefined);
+  }, [id, summaryVersion, state]);
 
   if (state === undefined) return null;
   if (state === null) {
@@ -133,8 +154,15 @@ export function CapacityPlan({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={state.name} description={t('plan.header', { team: state.teamName ?? t('team.wholeOrganisation'), when })}>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {!connected && <Badge variant="outline">{t('plan.reconnecting')}</Badge>}
+          {summary && (
+            <SummaryExport
+              base={`/api/capacity/plans/${id}`}
+              text={summary.text}
+              markdown={`/api/capacity/plans/${id}/summary.md`}
+            />
+          )}
           <Link
             to={`/capacity?team=${state.teamId ?? 'organisation'}`}
             className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-2 hover:underline"
@@ -261,6 +289,28 @@ export function CapacityPlan({ id }: { id: string }) {
             </div>
           </Section>
         )}
+
+        <Section title={t('confidence.title')} description={t('confidence.description')}>
+          {state.confidenceVote ? (
+            <ConfidenceVotePanel voteId={state.confidenceVote.id} compact showFullViewLink />
+          ) : (
+            <StartConfidenceVoteCard
+              canStart={state.canEditSettings}
+              pending={startingConfidence}
+              onStart={async () => {
+                setStartingConfidence(true);
+                try {
+                  await api<{ id: string }>('POST', `/api/capacity/plans/${id}/confidence-vote`, {});
+                  setError(undefined);
+                } catch (failure) {
+                  setError((failure as Error).message);
+                } finally {
+                  setStartingConfidence(false);
+                }
+              }}
+            />
+          )}
+        </Section>
       </Sections>
     </>
   );

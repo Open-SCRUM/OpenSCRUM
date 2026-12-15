@@ -27,7 +27,11 @@ Team-private retrospectives and health checks stay private: anyone who is not a 
 
 ## Action items
 
-The **Action items** section gathers every action item created in the sprint's linked retrospectives, sprint reviews, health checks and daily stand-ups—showing status, owner, due date and a link back to the meeting it came from, alongside a link to the team's full [Action items](./action-items) list.
+The **Action items** section gathers every action item created in the sprint's linked retrospectives, sprint reviews, health checks, daily stand-ups and [confidence votes](./planning-poker#confidence-vote)—showing status, owner, due date and a link back to the meeting it came from, alongside a link to the team's full [Action items](./action-items) list.
+
+## Confidence votes
+
+A Sprint hub lists any [confidence vote](./planning-poker#confidence-vote) linked directly to the sprint or attached to one of its planning poker sessions or capacity plans, showing the revealed average and concern count (never leaking unrevealed votes). Choose **Run confidence vote** to start a quick standalone check linked to the sprint.
 
 ## Sprint digest and exports
 
@@ -36,6 +40,7 @@ Choose **Sprint digest** on a sprint page to generate a combined summary coverin
 - Sprint status, dates, tracker reference, sprint goal and recorded goal outcome
 - Planned capacity (available person-days, working days and velocity)
 - Estimated stories and total points from linked planning poker sessions
+- Revealed sprint confidence vote results (average, vote count and concerns)
 - Demoed items and goal outcome from linked sprint reviews
 - Top-voted highlights from revealed retrospectives (unrevealed async retrospectives are never leaked)
 - Linked health checks, daily stand-ups and all action items

@@ -120,6 +120,17 @@ Adding stories changes things in the tracker, so it needs the connection to have
 
 Adding a story moves the issue. It does not write its estimate onto the issue: turn on [sending estimates](./issue-trackers) for that, and the points in the sprint then count it.
 
+## Sprint confidence vote (Fist of Five) & exports {#confidence-vote}
+
+At the bottom of any capacity plan, choose **Run confidence vote** to check the team's confidence (1–5) in meeting the sprint commitment before locking it in:
+
+- Everyone votes 1–5 in secret, with live reveal showing the average, 1–5 spread, and low-confidence concerns (votes of 1–2).
+- After discussing risks, choose **Re-vote** to run a fresh round while keeping your risk notes and action items.
+- Record brief risk notes and promote concerns directly to the team's [Action items](./action-items) list.
+- Open the full view for optional host mode, observers and guest links.
+
+Use **Copy as text** or **Export** at the top of a capacity plan to export the plan's dates, availability, velocity, calculated capacity, added stories, and revealed confidence vote as **text**, **Markdown**, **PDF**, or publish to **Confluence**. See [Exporting summaries](./exports).
+
 ## Saved plans and your data
 
 Everything on a plan is saved as it is changed: each person's row, the typed-in velocities, the dates of a sprint that had none, and the stories added. Nothing is lost by closing the page.

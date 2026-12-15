@@ -51,6 +51,12 @@ import {
   planningProgress,
   revealPlanning,
 } from './async-meetings.ts';
+import {
+  deleteUnrevealedConfidenceBallotsForPlanningPerson,
+  loadConfidenceVotePreview,
+  loadConfidenceVoteSummaryData,
+  syncConfidenceVoteTeamForPlanning,
+} from './confidence-votes.ts';
 import { db } from './db/client.ts';
 import { findGuest, guestOf, type Guest, newSecret, removeGuests } from './guests.ts';
 import { fail } from './http.ts';
@@ -91,7 +97,8 @@ import { getOrgCrypto } from './org-crypto.ts';
 import { keepAlive } from './realtime/heartbeat.ts';
 import type { Presence } from './realtime/presence.ts';
 import type { PubSub } from './realtime/pubsub.ts';
-import { summarise, summaryCsv } from './summary.ts';
+import { attachment } from './pdf.ts';
+import { summarise, summaryCsv, summaryMarkdown } from './summary.ts';
 import {
   canManageReferenceStories,
   insertReferenceStory,
@@ -330,6 +337,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         ),
       ),
     );
+    await deleteUnrevealedConfidenceBallotsForPlanningPerson(session.id, person);
   }
 
   /**
@@ -572,6 +580,7 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
         // Votes stay secret until revealed, except that you can see your own.
         value: revealed || (userId ?? guestId) === viewerId ? value : null,
       })),
+      confidenceVote: await loadConfidenceVotePreview({ planningSessionId: session.id }),
     };
   }
 
@@ -716,12 +725,15 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
   ) {
     const { session } =
       (await findSession(organizationId, sessionId, userId)) ?? fail(404, 'Session not found.');
-    const stories = await storiesOf(session.id);
-    const votes = await db
-      .select({ storyId: planningVotes.storyId, value: planningVotes.value })
-      .from(planningVotes)
-      .innerJoin(planningStories, eq(planningStories.id, planningVotes.storyId))
-      .where(eq(planningStories.sessionId, session.id));
+    const [stories, votes, confidenceVote] = await Promise.all([
+      storiesOf(session.id),
+      db
+        .select({ storyId: planningVotes.storyId, value: planningVotes.value })
+        .from(planningVotes)
+        .innerJoin(planningStories, eq(planningStories.id, planningVotes.storyId))
+        .where(eq(planningStories.sessionId, session.id)),
+      loadConfidenceVoteSummaryData({ planningSessionId: session.id }),
+    ]);
     return summarise(
       session.name,
       session.cards,
@@ -739,12 +751,25 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
             : votes.filter((vote) => vote.storyId === story.id).map((vote) => vote.value),
       })),
       templates,
+      confidenceVote,
     );
   }
 
   app.get<{ Params: { id: string } }>('/api/planning/sessions/:id/summary', async (request) => {
     const { user, organizationId } = request.org!;
     return loadSummary(organizationId, request.params.id, user.id, await requestTemplates(request));
+  });
+
+  app.get<{ Params: { id: string } }>('/api/planning/sessions/:id/summary.md', async (request, reply) => {
+    const { user, organizationId } = request.org!;
+    const templates = await requestTemplates(request);
+    const summary = await loadSummary(organizationId, request.params.id, user.id, templates);
+    const file =
+      summary.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'session';
+    return reply
+      .header('content-type', 'text/markdown; charset=utf-8')
+      .header('content-disposition', attachment(`${file}-estimates.md`))
+      .send(summaryMarkdown(summary.name, summary.rows, summary.total, templates, summary.confidenceVote ?? null));
   });
 
   app.get<{ Params: { id: string } }>(
@@ -831,10 +856,12 @@ export const planningRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Pres
 
   // Anyone who can rename a session can move it to another team, or to the whole organisation.
   action('POST', '/team', meetingTeamSchema, async ({ session, body }) => {
+    const teamId = await chosenTeam(session.organizationId, body);
     await db
       .update(planningSessions)
-      .set({ teamId: await chosenTeam(session.organizationId, body) })
+      .set({ teamId })
       .where(eq(planningSessions.id, session.id));
+    await syncConfidenceVoteTeamForPlanning(session.id, teamId);
   });
 
   // Changing the cards mid-vote would leave votes that are not on them, so it

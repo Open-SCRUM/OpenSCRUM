@@ -14,6 +14,10 @@ import {
   apiTokens,
   capacityAdditions,
   capacityPlans,
+  confidenceVoteActions,
+  confidenceVoteGuests,
+  confidenceVoteRisks,
+  confidenceVotes,
   confluencePages,
   healthCheckActions,
   healthCheckAreas,
@@ -57,6 +61,10 @@ import {
 import {
   capacityAdditionsCodec,
   capacityPlansCodec,
+  confidenceVoteActionsCodec,
+  confidenceVoteGuestsCodec,
+  confidenceVoteRisksCodec,
+  confidenceVotesCodec,
   healthCheckActionsCodec,
   healthCheckAreasCodec,
   healthCheckGuestsCodec,
@@ -141,6 +149,10 @@ const CODEC_TABLES: readonly OrgTableEntry[] = [
   { table: referenceStories, codec: referenceStoriesCodec },
   { table: recurringMeetings, codec: recurringMeetingsCodec },
   { table: teams, codec: teamsCodec },
+  { table: confidenceVotes, codec: confidenceVotesCodec },
+  { table: confidenceVoteGuests, codec: confidenceVoteGuestsCodec },
+  { table: confidenceVoteRisks, codec: confidenceVoteRisksCodec },
+  { table: confidenceVoteActions, codec: confidenceVoteActionsCodec },
 ];
 
 export type BackfillSummary = {

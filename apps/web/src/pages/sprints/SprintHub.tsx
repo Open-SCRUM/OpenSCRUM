@@ -10,7 +10,7 @@ import {
   type SprintLinkableMeeting,
   type SprintStatus,
 } from '@openscrum/shared';
-import { ArrowLeft, FileText, Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
+import { ArrowLeft, FileText, Hand, Link2, Pencil, Plus, Trash2, Unlink } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -46,6 +46,8 @@ function actionMeetingPath(item: SprintActionItem) {
       return `/health-checks/${item.meetingId}`;
     case 'standup':
       return `/standups/${item.meetingId}`;
+    case 'confidence-vote':
+      return `/confidence-votes/${item.meetingId}`;
   }
 }
 
@@ -75,6 +77,7 @@ export function SprintHub() {
 
   // Starting / linking ceremonies
   const [startingKind, setStartingKind] = useState<SprintCeremonyKind | null>(null);
+  const [startingConfidence, setStartingConfidence] = useState(false);
   const [linkingKind, setLinkingKind] = useState<SprintCeremonyKind | null>(null);
   const [linkable, setLinkable] = useState<SprintLinkableMeeting[]>([]);
   const [selectedMeetingId, setSelectedMeetingId] = useState('');
@@ -710,6 +713,73 @@ export function SprintHub() {
             );
           })}
         </div>
+      </section>
+
+      {/* Confidence votes */}
+      <section aria-labelledby="sprint-confidence-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="sprint-confidence-heading" className="flex items-center gap-2 text-lg font-semibold">
+            <Hand className="size-4 text-fg-muted" aria-hidden />
+            {t('confidence.heading')}
+          </h2>
+          {!archived && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={startingConfidence}
+              onClick={async () => {
+                setStartingConfidence(true);
+                setError(undefined);
+                try {
+                  const created = await api<{ id: string }>('POST', '/api/confidence-votes', {
+                    name: sprint.name,
+                    teamId: sprint.teamId,
+                    sprintId: sprint.id,
+                  });
+                  navigate(`/confidence-votes/${created.id}`);
+                } catch (failure) {
+                  setError((failure as Error).message);
+                  setStartingConfidence(false);
+                }
+              }}
+            >
+              <Plus className="size-3.5" aria-hidden />
+              {t('confidence.start')}
+            </Button>
+          )}
+        </div>
+
+        {sprint.confidenceVotes.length === 0 ? (
+          <p className="rounded-lg border bg-panel p-4 text-sm text-fg-muted">{t('confidence.empty')}</p>
+        ) : (
+          <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+            {sprint.confidenceVotes.map((cv) => (
+              <li key={cv.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5 text-sm">
+                <Link
+                  to={`/confidence-votes/${cv.id}`}
+                  className="font-medium text-fg hover:text-brand-text hover:underline"
+                >
+                  {cv.name}
+                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {cv.revealed && cv.average !== null ? (
+                    <Badge variant="secondary" className="figures">
+                      {t('ceremonies.stats.confidenceAvg', { average: cv.average })}
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline">{t('ceremonies.stats.confidenceNotRevealed')}</Badge>
+                  )}
+                  {cv.revealed && cv.concernCount > 0 && (
+                    <Badge variant="destructive" className="figures">
+                      {t('ceremonies.stats.confidenceConcerns', { count: cv.concernCount })}
+                    </Badge>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Action items */}

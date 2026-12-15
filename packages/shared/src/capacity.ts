@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ConfidenceVotePreview, ConfidenceVoteSummaryData } from './confidence-votes.ts';
 import type { TrackerProvider } from './index.ts';
 
 // ── Sprint capacity planning ────────────────────────────────────────────────
@@ -285,6 +286,27 @@ export type CapacityState = {
   /** Whether the viewer may add stories to the sprint, and the connection has write access. */
   canAddStories: boolean;
   added: CapacityAddedStory[];
+  /** Sprint confidence vote (Fist of Five) attached to this capacity plan, if started. */
+  confidenceVote: ConfidenceVotePreview | null;
+};
+
+/** Summary returned by GET /api/capacity/plans/:id/summary. */
+export type CapacitySummary = {
+  id: string;
+  name: string;
+  teamName: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  workingDays: number | null;
+  availableDays: number | null;
+  fullDays: number | null;
+  percent: number | null;
+  velocity: number | null;
+  capacityPoints: number | null;
+  added: CapacityAddedStory[];
+  confidenceVote: ConfidenceVoteSummaryData | null;
+  text: string;
+  markdown: string;
 };
 
 /** What is read from the tracker for a plan's sprint: its velocity and what is already in it. */
