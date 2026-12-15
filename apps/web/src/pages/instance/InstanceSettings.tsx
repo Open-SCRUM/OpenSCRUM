@@ -1,5 +1,6 @@
 import {
   signInProviderNames,
+  summaryPublisherNames,
   trackerNames,
   type InstanceSettingsView,
   type SignInProvider,
@@ -108,6 +109,20 @@ export function InstanceSettings() {
             <GitHubAppSettings view={view} onSaved={setView} />
             <AzureDevOpsSettings view={view} />
             <GitLabAppSettings view={view} onSaved={setView} />
+          </div>
+        </Section>
+        <Section
+          title={t('settings.publishing.title')}
+          description={t('settings.publishing.description')}
+        >
+          <div id="publishing" className="-scroll-mt-12 space-y-10">
+            <AppSettings
+              name={summaryPublisherNames.notion}
+              prefix="NOTION"
+              redirects={view.redirectUrls.notion}
+              view={view}
+              onSaved={setView}
+            />
           </div>
         </Section>
         <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>

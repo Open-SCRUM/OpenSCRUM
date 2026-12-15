@@ -5,7 +5,7 @@ Every meeting has a summary: what was estimated in [planning poker](./planning-p
 The summary page of each meeting has the same two buttons:
 
 - **Copy as text** copies the summary as plain text.
-- **Export** opens a menu with the files the meeting has, and **Publish to Confluence** when your organisation can.
+- **Export** opens a menu with the files the meeting has, plus **Publish to Confluence**, **Publish to Notion** and **Publish to Linear** when your organisation has connected them.
 
 A format a meeting does not have is not in its menu.
 
@@ -16,6 +16,8 @@ A format a meeting does not have is not in its menu.
 | CSV | ✓ | | | ✓ | | | | | |
 | PDF | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Confluence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Notion | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Linear Documents | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Everything is written in your language: the one saved on your account, or else the one your browser asks for. Summaries leave out what the meetings never show. A retrospective summary never says who wrote a card, and a health check's never says who voted what.
 
@@ -79,6 +81,45 @@ Anyone in the organisation who can see a meeting's summary can publish it. The p
 
 If Atlassian stops accepting the connection, for example because someone removed OpenSCRUM under **Connected apps** in their Atlassian account, publishing says that an owner or admin needs to connect Jira again.
 
+## Publishing to Notion {#notion}
+
+Owners and admins can connect a Notion workspace under **Settings → Summary publishing**, either with **Connect with Notion** (when [Notion OAuth](/self-hosting/configuration#connect-with-notion) is configured) or by pasting a Notion internal integration token. The token is encrypted at rest with the organisation's encryption key.
+
+Once Notion is connected, **Publish to Notion** appears in the **Export** menu of every meeting summary:
+
+1. Choose **Export**, then **Publish to Notion**.
+2. Choose a **parent page or database** that has been shared with your Notion integration.
+3. Choose **Publish**. When it is done, **Open in Notion** takes you to the page.
+
+The summary Markdown is converted into native Notion blocks — headings, paragraphs, formatted text and links, bulleted and numbered lists, action-item checklists, dividers, quotes, code blocks and tables (such as a health check's results table). The page is titled with the summary's title and the meeting's date (except stand-ups, whose title already includes the day).
+
+**Publishing again updates the same page.** Once a summary has a Notion page, the menu says **Update in Notion**, and publishing updates its title and replaces its body blocks in place rather than creating a duplicate. If the page was trashed or archived in Notion, publishing again creates a new page under the team's remembered parent.
+
+**OpenSCRUM remembers each team's preferred publisher and parent location.** The next time anyone publishes one of the team's meetings, the team's most recently used publisher appears first in the menu and the Notion dialog starts on the same parent page or database.
+
+Anyone in the organisation who can see a meeting's summary can publish it. Only pages and databases explicitly shared with the Notion integration (or granted during OAuth) appear in the target picker.
+
+## Publishing to Linear Documents {#linear-documents}
+
+If your organisation has [Linear connected](./issue-trackers), **Publish to Linear** creates a Linear Document directly in your connected Linear workspace:
+
+1. Choose **Export**, then **Publish to Linear**.
+2. Choose a **project** to attach the document to, or leave it on **Workspace (no project)** to create a workspace-level document.
+3. Choose **Publish**. When it is done, **Open in Linear** takes you to the document.
+
+The summary is published as clean Markdown with the team, date and participant metadata at the top. Each stand-up day gets its own document.
+
+**Publishing again updates the same document.** Once a summary has a Linear Document, the menu says **Update in Linear**, and publishing updates that document's title and Markdown body in place rather than creating duplicates. If the document was trashed or archived in Linear, publishing again creates a new one in the team's remembered project (or workspace).
+
+**OpenSCRUM remembers each team's project choice** and puts the team's most recently used publisher first in the **Export** menu.
+
+### Linear permissions
+
+Publishing Linear Documents reuses your organisation's existing Linear connection:
+
+- **Connected with Connect with Linear (OAuth)** requires **write access** (`write` scope, which covers Linear Document mutations). If Linear was connected read-only, owners and admins see **Connect Linear again to publish documents** in the **Export** menu.
+- **Connected with a personal API key** can publish as long as the key has permission to create and edit documents in the workspace.
+
 ## With the API {#api}
 
 The same exports can be had with an [API token](./api), next to each meeting's summary:
@@ -93,4 +134,4 @@ For example `/api/retrospectives/{id}/summary.pdf`. A stand-up's take `?day=2026
 
 - Exporting as an image, an Excel workbook or a Word document.
 - Publishing to Confluence Data Center, or to another site than the connected Jira's.
-- Choosing a different space for a summary that already has a page: move the page in Confluence instead.
+- Moving an already published page or document to a different Confluence space, Notion parent or Linear project from OpenSCRUM: move it in Confluence, Notion or Linear instead.

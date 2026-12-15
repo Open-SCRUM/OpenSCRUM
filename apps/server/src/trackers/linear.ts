@@ -237,6 +237,20 @@ export function linearEstimate(
 }
 
 /**
+ * How to reach Linear Documents on the organisation's Linear connection: with
+ * the personal API key or the OAuth access token (renewed automatically via
+ * `connectedTracker`). Kept under a symbol so no other part of the server
+ * reads tracker credentials directly.
+ */
+export type LinearAccess = { token: string; oauth: boolean };
+
+const LINEAR_ACCESS = Symbol('linear-access');
+
+/** Linear API credentials attached to a connected Linear tracker, or undefined for other trackers. */
+export const linearAccess = (tracker: Tracker): LinearAccess | undefined =>
+  (tracker as Tracker & { [LINEAR_ACCESS]?: LinearAccess })[LINEAR_ACCESS];
+
+/**
  * Linear, through its official SDK, using a personal API key, or an access
  * token from connecting with OAuth.
  */
@@ -342,7 +356,7 @@ export function linearTracker({ token, oauth = false }: { token: string; oauth?:
       return label.id;
     });
 
-  return {
+  const tracker: Tracker = {
     verify: () => run(async (linear) => (await linear.organization).name),
 
     listProjects: () =>
@@ -747,4 +761,5 @@ export function linearTracker({ token, oauth = false }: { token: string; oauth?:
       return { labels: labels.map((label) => label.name).sort((a, b) => a.localeCompare(b)), freeText: false };
     },
   };
+  return Object.assign(tracker, { [LINEAR_ACCESS]: { token, oauth } satisfies LinearAccess });
 }

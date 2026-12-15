@@ -12,6 +12,7 @@ import { chatNotificationRoutes } from './chat-notifications.ts';
 import { confidenceVoteRoutes } from './confidence-votes.ts';
 import { confluenceRoutes } from './confluence.ts';
 import { pdfRoutes } from './pdf.ts';
+import { publisherRoutes } from './publishers/index.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
 import { config, isTrustedProxy } from './config.ts';
 import { db } from './db/client.ts';
@@ -258,9 +259,10 @@ export async function buildApp(
 
   await app.register(trackerRoutes);
 
-  // Every meeting's summary as a PDF, and published to Confluence (OPE-95).
+  // Every meeting's summary as a PDF, and published to Confluence, Notion, or Linear Documents.
   await app.register(pdfRoutes);
   await app.register(confluenceRoutes);
+  await app.register(publisherRoutes);
 
   await app.register(webhookRoutes, { multiTenant: auth.multiTenant });
   await app.register(chatNotificationRoutes, { multiTenant: auth.multiTenant });

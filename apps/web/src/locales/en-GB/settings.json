@@ -310,5 +310,25 @@
       "aDomainTaken": "One of its domains already belongs to another sign-in connection, so {{name}} could not be connected.",
       "failed": "Connecting {{name}} did not work. Try again."
     }
+  },
+  "publishing": {
+    "title": "Summary publishing",
+    "descriptionManage": "Connect Notion so teams can publish and update meeting summaries directly. Confluence uses your Jira Cloud connection, and Linear Documents uses your Linear connection.",
+    "descriptionMember": "Meeting summaries can be published to these connected services.",
+    "loadFailed": "Publishing connections could not be loaded.",
+    "notionConnectedHint": "Anyone who can see a meeting summary can publish it under pages and databases shared with this Notion connection.",
+    "disconnectTitle": "Disconnect {{name}}?",
+    "disconnectDescription": "Pages that were already published stay in Notion, and publishing stops until you connect again.",
+    "connect": "Connect {{name}}",
+    "connectWith": "Connect with {{name}}",
+    "pasteInstead": "Or paste an internal integration token instead.",
+    "notionToken": "Internal integration token",
+    "notionTokenHint": "Create an internal integration in your <a>Notion integrations</a> settings and share the pages or databases you want to publish to with it. Everyone in your organisation will be able to publish summaries there.",
+    "outcome": {
+      "connected": "{{name}} is connected.",
+      "cancelled": "Connecting {{name}} was cancelled.",
+      "notAdmin": "Only an owner or admin can connect {{name}}.",
+      "failed": "Connecting {{name}} did not work. Try again."
+    }
   }
 }

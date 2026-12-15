@@ -38,6 +38,8 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | No | — | Offer **Connect with Linear** in [issue tracker settings](#connect-with-linear-and-jira). |
 | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | Offer **Connect with Jira** (Jira Cloud) in [issue tracker settings](#connect-with-linear-and-jira). |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | Offer **Connect with GitHub**, through your [GitHub App](#connect-with-github). |
+| `GITLAB_BASE_URL`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | No | — | Offer **Connect with GitLab**, through your [GitLab OAuth app](#connect-with-gitlab). |
+| `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | No | — | Offer **Connect with Notion** in [summary publishing settings](#connect-with-notion). |
 | `INSTANCE_ADMIN_EMAILS` | No | — | Email addresses, separated by commas, of the people who may [change settings in the app](#setting-things-up-in-the-app). |
 | `TERMS_URL`, `PRIVACY_URL` | No | — | Links to your [terms and privacy policy](#terms-and-support), shown where people create an account and in the account menu. Set both or neither. |
 | `SUPPORT_EMAIL` | No | — | An address people can [write to for support](#terms-and-support), offered in the account menu. |
@@ -278,7 +280,7 @@ For example, `https://scrum.example.com/api/trackers/linear/oauth/callback`. Ope
 2. Enter a name, and add the Linear redirect address above under **Callback URLs**.
 3. Copy the **Client ID** into `LINEAR_CLIENT_ID` and the **Client secret** into `LINEAR_CLIENT_SECRET`.
 
-If people in other Linear workspaces than your own need to connect, make the app public so that they can grant it.
+If people in other Linear workspaces than your own need to connect, make the app public so that they can grant it. Connecting with write access requests Linear's `write` scope, which covers sending estimates, updating issues, creating action items, and [publishing summaries to Linear Documents](/features/exports#linear-documents).
 
 #### Jira Cloud {#connect-with-jira}
 
@@ -334,6 +336,17 @@ By default an owner or admin connects [GitLab](/features/issue-trackers#gitlab) 
 
 All three settings can also be entered in the app under **Instance settings → Tracker apps**, where `GITLAB_CLIENT_SECRET` is stored encrypted at rest.
 
+## Connect with Notion {#connect-with-notion}
+
+By default an owner or admin connects Notion under **Settings → Summary publishing** by pasting an internal integration token. If you register a public Notion OAuth integration, OpenSCRUM also offers a **Connect with Notion** button so teams can authorise a Notion workspace and choose pages/databases during consent.
+
+1. In [Notion integrations](https://www.notion.so/profile/integrations), choose **New integration**, set its type to **Public**, and fill in the required basic information.
+2. Under **OAuth Domain & URIs**, add `PUBLIC_URL/api/publishers/notion/oauth/callback` as a **Redirect URI**, for example `https://scrum.example.com/api/publishers/notion/oauth/callback`.
+3. Under **Capabilities**, enable **Read content**, **Update content** and **Insert content**.
+4. Copy the **OAuth client ID** into `NOTION_CLIENT_ID` and the **OAuth client secret** into `NOTION_CLIENT_SECRET`.
+
+Both settings can also be entered in the app under **Instance settings → Publishing apps**, where `NOTION_CLIENT_SECRET` is stored encrypted at rest. Organisation Notion tokens (whether pasted or obtained through OAuth) are stored encrypted with each organisation's encryption key.
+
 ## Setting things up in the app {#setting-things-up-in-the-app}
 
 Instance administrators can set these in the app instead of in the environment. On a new install, the [setup wizard](./installation#first-start) walks you through them. Later, open the account menu and choose **Instance settings**. The link only appears for instance administrators (see [`INSTANCE_ADMIN_EMAILS`](#instance-admin-emails)).
@@ -343,6 +356,7 @@ Instance administrators can set these in the app instead of in the environment. 
 | Email | Send with Resend or an SMTP server, and who to send from (`EMAIL_FROM`, `RESEND_API_KEY`, `SMTP_URL`). **Send a test email** sends to your own address and, if it fails, says why. |
 | Sign-in providers | Microsoft, Google and generic OpenID Connect (OIDC) credentials with copyable redirect addresses, plus the option to disable email and password sign-in once SSO is configured. |
 | Tracker apps | The client ID and secret of your Linear, Jira and GitLab apps, your GitHub App credentials, and the redirect address for each. |
+| Publishing apps | The client ID and secret of your Notion OAuth integration, and its redirect address. |
 | Public address | Shows [`PUBLIC_URL`](#public-url), and warns you if it is not the address you opened the page at. |
 | Instance webhooks | Addresses to tell when an organisation is created or someone signs up, for a Slack channel or a CRM. They are signed, retried and logged like an organisation's webhooks, and only instance administrators see them. See [Instance webhooks](/features/webhooks#instance-webhooks). |
 
@@ -409,6 +423,8 @@ If you run the app container yourself rather than through the provided `docker-c
 | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_DISPLAY_NAME`, `OIDC_SCOPES`, `OIDC_ALLOWED_DOMAINS`, `DISABLE_PASSWORD_SIGN_IN` | No | — | As above. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET`, `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` | No | — | As above. |
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | As above. |
+| `GITLAB_BASE_URL`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | No | — | As above. |
+| `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | No | — | As above. |
 | `NODE_EXTRA_CA_CERTS` | No | — | Path to a PEM file of extra certificate authorities to trust, for [private CAs](#network-access). |
 | `HOST` | No | `0.0.0.0` | Network interface the server listens on. |
 | `PORT` | No | `3000` | Port the server listens on. |

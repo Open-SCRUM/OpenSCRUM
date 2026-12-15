@@ -310,5 +310,25 @@
       "aDomainTaken": "Eine seiner Domains gehört bereits zu einer anderen Anmeldeverbindung, daher konnte {{name}} nicht verbunden werden.",
       "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
     }
+  },
+  "publishing": {
+    "title": "Zusammenfassungen veröffentlichen",
+    "descriptionManage": "Verbinden Sie Notion, damit Teams Meeting-Zusammenfassungen direkt veröffentlichen und aktualisieren können. Confluence nutzt Ihre Jira-Cloud-Verbindung und Linear-Dokumente nutzen Ihre Linear-Verbindung.",
+    "descriptionMember": "Meeting-Zusammenfassungen können in diesen verbundenen Diensten veröffentlicht werden.",
+    "loadFailed": "Die Veröffentlichungsverbindungen konnten nicht geladen werden.",
+    "notionConnectedHint": "Jede Person, die eine Meeting-Zusammenfassung sehen darf, kann sie unter den Seiten und Datenbanken veröffentlichen, die für diese Notion-Verbindung freigegeben sind.",
+    "disconnectTitle": "{{name}} trennen?",
+    "disconnectDescription": "Bereits veröffentlichte Seiten bleiben in Notion erhalten, und das Veröffentlichen ruht, bis Sie die Verbindung wiederherstellen.",
+    "connect": "{{name}} verbinden",
+    "connectWith": "Mit {{name}} verbinden",
+    "pasteInstead": "Oder fügen Sie stattdessen ein internes Integrations-Token ein.",
+    "notionToken": "Internes Integrations-Token",
+    "notionTokenHint": "Erstellen Sie eine interne Integration in Ihren <a>Notion-Integrationen</a> und geben Sie die gewünschten Seiten oder Datenbanken dafür frei. Alle in Ihrer Organisation können dort Zusammenfassungen veröffentlichen.",
+    "outcome": {
+      "connected": "{{name}} ist verbunden.",
+      "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
+      "notAdmin": "Nur Eigentümer oder Admins können {{name}} verbinden.",
+      "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
+    }
   }
 }

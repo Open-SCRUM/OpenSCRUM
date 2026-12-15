@@ -34,6 +34,10 @@
       "descriptionAny": "Zeigen Sie für Linear, Jira oder GitHub eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie dafür erhalten.",
       "description": "Zeigen Sie für Linear oder Jira eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App beim Tracker, fügen Sie deren Weiterleitungsadresse hinzu und tragen Sie hier die Client-ID und das Secret ein."
     },
+    "publishing": {
+      "title": "Veröffentlichungs-Apps",
+      "description": "Zeigen Sie in den Organisationseinstellungen eine Schaltfläche „Mit Notion verbinden“ an, damit Teams Notion per OAuth verbinden können, statt ein internes Integrations-Token einzufügen."
+    },
     "webhooks": {
       "title": "Instanz-Webhooks",
       "description": "Benachrichtigen Sie ein anderes System, etwa einen Slack-Kanal oder ein CRM, wenn eine Organisation erstellt wird oder sich jemand registriert. Nachrichten nennen Personen, nie ihre E-Mail-Adresse, und sind mit dem Secret des Webhooks signiert. Nur Instanz-Administratoren sehen diese."

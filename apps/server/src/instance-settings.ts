@@ -68,6 +68,8 @@ const LABELS: Record<InstanceSettingKey, string> = {
   GITLAB_BASE_URL: 'The GitLab base URL',
   GITLAB_CLIENT_ID: 'The GitLab client ID',
   GITLAB_CLIENT_SECRET: 'The GitLab client secret',
+  NOTION_CLIENT_ID: 'The Notion client ID',
+  NOTION_CLIENT_SECRET: 'The Notion client secret',
 };
 
 /** What a GitHub App needs, all together. */
@@ -193,6 +195,14 @@ export function githubAppSettings() {
 export const gitlabOAuthBaseUrl = (): string =>
   normaliseGitLabUrl(instanceSetting('GITLAB_BASE_URL')) ?? DEFAULT_GITLAB_URL;
 
+/** The Notion OAuth app configured for this instance, or undefined if none is set. */
+export const notionOAuthApp = (): { clientId: string; clientSecret: string } | undefined =>
+  appFor('NOTION_CLIENT_ID', 'NOTION_CLIENT_SECRET');
+
+/** Where Notion sends people back after agreeing to connect a workspace. */
+export const notionRedirectUri = (): string =>
+  `${config.PUBLIC_URL}/api/publishers/notion/oauth/callback`;
+
 /**
  * The OAuth app registered with an issue tracker, or undefined if the
  * instance has none. GitHub's is its GitHub App; Azure DevOps signs in with
@@ -254,6 +264,7 @@ function problemsWith(value: (key: InstanceSettingKey) => string | undefined): s
     ['LINEAR', 'Linear'],
     ['JIRA', 'Jira'],
     ['GITLAB', 'GitLab'],
+    ['NOTION', 'Notion'],
   ] as const;
   for (const [prefix, name] of apps) {
     if (Boolean(value(`${prefix}_CLIENT_ID`)) !== Boolean(value(`${prefix}_CLIENT_SECRET`))) {
@@ -391,6 +402,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
       github: [trackerRedirectUri('github')],
       azure: [trackerRedirectUri('azure')],
       gitlab: [trackerRedirectUri('gitlab')],
+      notion: [notionRedirectUri()],
     },
   };
 }
