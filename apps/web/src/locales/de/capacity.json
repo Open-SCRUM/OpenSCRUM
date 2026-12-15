@@ -138,5 +138,9 @@
     "alreadyIn": "Diese Stories waren bereits im Sprint.",
     "done_one": "{{count}} Story zu {{name}} hinzugefügt.",
     "done_other": "{{count}} Stories zu {{name}} hinzugefügt."
+  },
+  "confidence": {
+    "title": "Sprint-Zuversichts-Abstimmung",
+    "description": "Führen Sie vor dem Festlegen des Sprint-Commitments einen kurzen geheimen 1–5-Check (Fist of Five) mit dem Team durch."
   }
 }

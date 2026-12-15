@@ -98,8 +98,17 @@
       "healthAreas_one": "{{count}} area",
       "healthAreas_other": "{{count}} areas",
       "openActions_one": "{{count}} open action",
-      "openActions_other": "{{count}} open actions"
+      "openActions_other": "{{count}} open actions",
+      "confidenceAvg": "Avg {{average}}/5",
+      "confidenceNotRevealed": "In progress",
+      "confidenceConcerns_one": "{{count}} concern",
+      "confidenceConcerns_other": "{{count}} concerns"
     }
+  },
+  "confidence": {
+    "heading": "Confidence vote",
+    "empty": "No confidence vote recorded for this sprint yet.",
+    "start": "Run confidence vote"
   },
   "sprintActions": {
     "heading": "Action items",

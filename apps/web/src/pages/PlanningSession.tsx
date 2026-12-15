@@ -21,6 +21,7 @@ import {
   Check,
   ChevronDown,
   Ellipsis,
+  Hand,
   ListChecks,
   ListOrdered,
   ListPlus,
@@ -53,6 +54,7 @@ import { useFormat } from '../i18n';
 import { api, errorMessage } from '../api.ts';
 import { ConfirmButton, ErrorMessage, InlineForm, PageTitle } from '../ui.tsx';
 import { ImportStories } from './ImportStories.tsx';
+import { ConfidenceVotePanel, StartConfidenceVoteCard } from './confidence/ConfidenceVotePanel.tsx';
 import { Observers } from './planning/Observers.tsx';
 import { PinReferenceDialog, ReferenceStoriesPanel } from './planning/ReferenceStories.tsx';
 import { BackToMeeting, MeetingLoading } from './meeting/MeetingHeader.tsx';
@@ -771,6 +773,8 @@ export function PlanningSession({
   const [sending, setSending] = useState(false);
   const [sendMessage, setSendMessage] = useState<string>();
   const [showSummary, setShowSummary] = useState(false);
+  const [showConfidence, setShowConfidence] = useState(false);
+  const [startingConfidence, setStartingConfidence] = useState(false);
   // The story whose title is being fixed, and the story being dragged and where it would land.
   const [editingId, setEditingId] = useState<string>();
   const [dragId, setDragId] = useState<string>();
@@ -896,6 +900,20 @@ export function PlanningSession({
   /** Sends an action to the server. The new state arrives over the WebSocket. */
   const send = async (method: 'POST' | 'DELETE', path: string, body?: object) => {
     setError(await errorMessage(api(method, `${base}/${path}`, body)));
+  };
+
+  const startConfidenceVote = async () => {
+    setStartingConfidence(true);
+    setError(undefined);
+    try {
+      await api<{ id: string }>('POST', `${base}/confidence-vote`, {});
+      setShowSummary(false);
+      setShowConfidence(true);
+    } catch (failure) {
+      setError((failure as Error).message);
+    } finally {
+      setStartingConfidence(false);
+    }
   };
 
   const current = state.stories.find((story) => story.id === state.currentStoryId);
@@ -1405,14 +1423,35 @@ export function PlanningSession({
           !guest && state.stories.length > 0
             ? {
                 shown: showSummary,
-                onToggle: () => setShowSummary(!showSummary),
+                onToggle: () => {
+                  setShowConfidence(false);
+                  setShowSummary(!showSummary);
+                },
                 label: showSummary ? t('session.backToEstimating') : t('summary.title'),
                 icon: ListChecks,
               }
             : undefined
         }
         share={guest ? undefined : { path: `/planning/${id}` }}
-        actions={onLeave && <GuestLeave name={myName} onLeave={() => onLeave(state.name)} />}
+        actions={
+          <>
+            {(state.confidenceVote || (!guest && !readOnly && state.canFacilitate)) && (
+              <Button
+                variant={showConfidence ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => {
+                  setShowSummary(false);
+                  if (state.confidenceVote) setShowConfidence(!showConfidence);
+                  else void startConfidenceVote();
+                }}
+              >
+                <Hand aria-hidden />
+                <span className="max-sm:sr-only">{t('session.confidenceVote')}</span>
+              </Button>
+            )}
+            {onLeave && <GuestLeave name={myName} onLeave={() => onLeave(state.name)} />}
+          </>
+        }
       />
 
       {onLeave && myName && (
@@ -1460,9 +1499,14 @@ export function PlanningSession({
           <SessionSummary
             sessionId={id}
             // Anything the summary shows changes this, so it is fetched again.
-            version={JSON.stringify([state.stories, state.currentStoryId, state.revealed])}
+            version={JSON.stringify([state.stories, state.currentStoryId, state.revealed, state.confidenceVote])}
           />
         </>
+      ) : showConfidence && state.confidenceVote ? (
+        <div className="mx-auto max-w-3xl space-y-4">
+          <BackToMeeting label={t('session.backFromConfidence')} onClick={() => setShowConfidence(false)} />
+          <ConfidenceVotePanel voteId={state.confidenceVote.id} compact showFullViewLink={!guest} />
+        </div>
       ) : state.stories.length === 0 ? (
         // Nothing to estimate yet, so adding a story is the whole page.
         !canEdit ? (
@@ -1539,12 +1583,27 @@ export function PlanningSession({
               {!guest && observersRow('mt-6')}
               </>
             ) : !current ? (
-              <div className="space-y-4">
-                {queueButton?.(t('session.stories'))}
-                <p id="current-story" className={cn('text-fg-secondary', presenting && 'text-2xl')}>
-                  {readOnly ? t('session.allEstimated') : t('session.allEstimatedChoose')}
-                </p>
-                {observersRow()}
+              <div className="space-y-6">
+                <div className="space-y-4">
+                  {queueButton?.(t('session.stories'))}
+                  <p id="current-story" className={cn('text-fg-secondary', presenting && 'text-2xl')}>
+                    {readOnly ? t('session.allEstimated') : t('session.allEstimatedChoose')}
+                  </p>
+                  {!state.confidenceVote && observersRow()}
+                </div>
+                {!presenting &&
+                  (state.confidenceVote ? (
+                    <ConfidenceVotePanel voteId={state.confidenceVote.id} compact showFullViewLink={!guest} />
+                  ) : (
+                    !guest &&
+                    !readOnly && (
+                      <StartConfidenceVoteCard
+                        canStart={facilitating}
+                        pending={startingConfidence}
+                        onStart={startConfidenceVote}
+                      />
+                    )
+                  ))}
               </div>
             ) : (
               <>

@@ -9,6 +9,7 @@ import { actionItemRoutes } from './action-items.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
+import { confidenceVoteRoutes } from './confidence-votes.ts';
 import { confluenceRoutes } from './confluence.ts';
 import { pdfRoutes } from './pdf.ts';
 import { findPendingInvitation, type Auth } from './auth.ts';
@@ -237,6 +238,11 @@ export async function buildApp(
   await app.register(actionItemRoutes, { pubsub: realtime.pubsub });
 
   await app.register(capacityRoutes, { pubsub: realtime.pubsub });
+
+  await app.register(confidenceVoteRoutes, {
+    pubsub: realtime.pubsub,
+    presence: realtime.presence,
+  });
 
   await app.register(homeRoutes, { presence: realtime.presence });
 

@@ -7,6 +7,7 @@ import { SkipLink } from '@/components/SkipLink';
 import { Button } from '@/components/ui/button';
 import { api } from '../api.ts';
 import { AuthPage, Field, Form, Logo } from '../ui.tsx';
+import { ConfidenceVotePage } from './confidence/ConfidenceVotePage.tsx';
 import { HealthCheck } from './health-checks/HealthCheck.tsx';
 import { MeetingLoading } from './meeting/MeetingHeader.tsx';
 import { PlanningSession } from './PlanningSession.tsx';
@@ -22,6 +23,7 @@ const guestPath = (kind: GuestMeetingKind, id: string) =>
     refinement: `/guest/refinement/${id}`,
     'health-check': `/guest/health-checks/${id}`,
     'sprint-review': `/guest/sprint-reviews/${id}`,
+    'confidence-vote': `/guest/confidence-votes/${id}`,
   })[kind];
 
 /** What the page says about each kind of meeting besides planning poker, which has the original words. */
@@ -30,6 +32,7 @@ const joining = {
   refinement: { description: 'guest.descriptionRefinement', hint: 'guest.hintRefinement' },
   'health-check': { description: 'guest.descriptionHealthCheck', hint: 'guest.hintHealthCheck' },
   'sprint-review': { description: 'guest.descriptionSprintReview', hint: 'guest.hintSprintReview' },
+  'confidence-vote': { description: 'guest.descriptionConfidenceVote', hint: 'guest.hintConfidenceVote' },
 } as const;
 
 /**
@@ -143,6 +146,7 @@ export function GuestSession({ kind = 'planning' }: { kind?: GuestMeetingKind } 
     refinement: <Refinement onLeave={setLeft} />,
     'health-check': <HealthCheck onLeave={setLeft} />,
     'sprint-review': <SprintReview onLeave={setLeft} />,
+    'confidence-vote': <ConfidenceVotePage onLeave={setLeft} />,
   }[kind];
 
   return (

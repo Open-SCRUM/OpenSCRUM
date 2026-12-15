@@ -190,10 +190,23 @@ Choose **Summary** in the [meeting bar](#meeting-bar) (in its **⋯** on a narro
 
 From the summary:
 
-- **Copy as text** copies a plain-text version that pastes cleanly into Slack, Teams or a tracker comment. It uses no formatting codes: each story is a bullet, and links are written out in full, which those tools turn into links themselves.
+- **Copy as text** copies a plain-text version that pastes cleanly into Slack, Teams or a tracker comment. It uses no formatting codes: each story is a bullet, and links are written out in full, which those tools turn into links themselves. If the team ran a [confidence vote](#confidence-vote) and revealed it, its average, spread, concerns, risk notes and promoted action items are included.
+- **Download Markdown** saves a Markdown (`.md`) version of the session summary and confidence vote.
 - **Download CSV** saves a spreadsheet file with one row per story: title, tracker, key, URL, estimate, rounds and votes. It opens correctly in Excel and Google Sheets, including titles with commas, quotes and accented or non-Latin letters. A value that starts with `=`, `+`, `-` or `@` gets a leading apostrophe, so a spreadsheet never runs a story title as a formula.
+- **Download PDF** and **Publish to Confluence** include both the estimated stories and the revealed confidence vote. See [Exporting summaries](./exports).
 
 Only votes that were revealed are included, and only those of the last round. Anyone in your organisation who can open a session can open its summary and export it, including an archived session. It works on a phone too.
+
+## Sprint confidence vote (Fist of Five) {#confidence-vote}
+
+Once the team finishes estimating stories, choose **Confidence vote** in the [meeting bar](#meeting-bar) — or choose **Run confidence vote** directly from the wrap-up card shown after all stories have been estimated — to run a quick secret 1–5 check ("How confident are we in meeting this sprint commitment?").
+
+- **Secret voting:** everyone picks a score from **1** (No confidence) to **5** (High confidence) in secret. The server never sends individual votes or aggregate averages until the round is revealed.
+- **Live reveal:** revealing shows the average score, the 1–5 vote spread, each voter's score, and highlights low-confidence votes (**1** or **2**) as concerns to discuss.
+- **Re-vote:** after discussing concerns or adjusting scope, choose **Re-vote** to clear the ballots and run the next round cleanly while keeping your recorded risk notes and action items.
+- **Risk notes & team action items:** capture brief risk notes during discussion and promote any risk or concern directly into the team's [Action items](./action-items) list (where it can be assigned an owner, given a due date, and sent to a connected tracker).
+- **Host mode, observers & guests:** a confidence vote attached to a planning poker session inherits the session's [host mode](#facilitating-a-session), [observers](#observers) (who cannot vote and are not waited for), and [guest link](#guests). Guests can cast a secret 1–5 vote and note risks.
+- **Standalone checks:** you can also run a quick standalone confidence vote from **Planning → Confidence votes** (or from a [Sprint hub](./sprints)), with its own optional host mode, observers, guest link and exports.
 
 ## Async sessions {#async-sessions}
 

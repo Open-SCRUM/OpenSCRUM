@@ -1,6 +1,7 @@
 // First, so that it applies to every schema below and in the modules re-exported here.
 import './zod-config.ts';
 import { z } from 'zod';
+import type { ConfidenceVotePreview } from './confidence-votes.ts';
 import type { RetrospectiveState } from './retrospectives.ts';
 import type { RetroPhase } from './retrospectives.ts';
 import type { RetroSendTarget } from './retrospectives.ts';
@@ -213,7 +214,14 @@ export const GUEST_LINK_EXPIRIES = [1, 7, 30] as const;
 export const guestLinkSchema = z.object({ expiresInDays: z.literal(GUEST_LINK_EXPIRIES).optional() });
 
 /** The kinds of meeting a guest link can open. */
-export const GUEST_MEETING_KINDS = ['planning', 'retrospective', 'refinement', 'health-check', 'sprint-review'] as const;
+export const GUEST_MEETING_KINDS = [
+  'planning',
+  'retrospective',
+  'refinement',
+  'health-check',
+  'sprint-review',
+  'confidence-vote',
+] as const;
 export type GuestMeetingKind = (typeof GUEST_MEETING_KINDS)[number];
 
 /**
@@ -380,6 +388,8 @@ export type PlanningState = {
    * everyone's vote except your own.
    */
   votes: { userId: string; name: string; guest: boolean; value: string | null }[];
+  /** Sprint confidence vote (Fist of Five) attached to this planning session, if started. */
+  confidenceVote: ConfidenceVotePreview | null;
 };
 
 /**
@@ -1207,7 +1217,13 @@ export const ACTION_ITEM_STATUSES = ['open', 'done', 'dropped'] as const;
 export type ActionItemStatus = (typeof ACTION_ITEM_STATUSES)[number];
 
 /** The meetings action items are agreed in. Each item belongs to one. */
-export const ACTION_ITEM_KINDS = ['retrospective', 'health-check', 'standup', 'sprint-review'] as const;
+export const ACTION_ITEM_KINDS = [
+  'retrospective',
+  'health-check',
+  'standup',
+  'sprint-review',
+  'confidence-vote',
+] as const;
 export type ActionItemKind = (typeof ACTION_ITEM_KINDS)[number];
 
 /** One action item, as the team's list and the meetings show it. */
@@ -1270,6 +1286,7 @@ export type ActionItemList = {
 export const actionRemindersSchema = z.object({ on: z.boolean() });
 export type ActionReminders = z.infer<typeof actionRemindersSchema>;
 
+export * from './confidence-votes.ts';
 export * from './reference-stories.ts';
 export * from './sprint-reviews.ts';
 export * from './sprints.ts';

@@ -9,13 +9,13 @@ The summary page of each meeting has the same two buttons:
 
 A format a meeting does not have is not in its menu.
 
-| | Planning poker | Refinement | Sprint review | Retrospective | Health check | Stand-up | Sprint digest |
-|---|---|---|---|---|---|---|---|
-| Copy as text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Markdown | | | ✓ | ✓ | ✓ | | ✓ |
-| CSV | ✓ | ✓ | | | | | |
-| PDF | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Confluence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| | Planning poker | Capacity plan | Confidence vote | Refinement | Sprint review | Retrospective | Health check | Stand-up | Sprint digest |
+|---|---|---|---|---|---|---|---|---|---|
+| Copy as text | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Markdown | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | | ✓ |
+| CSV | ✓ | | | ✓ | | | | | |
+| PDF | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Confluence | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 Everything is written in your language: the one saved on your account, or else the one your browser asks for. Summaries leave out what the meetings never show. A retrospective summary never says who wrote a card, and a health check's never says who voted what.
 
@@ -27,7 +27,7 @@ A health check has a summary once its votes are revealed, and a retrospective on
 
 ## Markdown {#markdown}
 
-Retrospectives and health checks download as a Markdown file (`.md`), with headings, lists and, for a health check, a table of the areas. Text that people typed is escaped, so a card cannot add headings, links or HTML to the file.
+Planning poker sessions, capacity plans, confidence votes, sprint reviews, retrospectives, health checks and Sprint digests download as a Markdown file (`.md`), with headings, lists and, for a health check, a table of the areas. Text that people typed is escaped, so a card cannot add headings, links or HTML to the file.
 
 ## CSV {#csv}
 

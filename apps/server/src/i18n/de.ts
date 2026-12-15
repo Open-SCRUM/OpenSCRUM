@@ -226,6 +226,14 @@ export const de: SummaryTemplates = {
     planningHeading: 'Geschätzte Stories',
     planningLine: (name, estimated, total, points) =>
       `${name}: ${estimated} von ${plural(total, 'Story', 'Stories')} geschätzt${points ? ` (${points} Pkt.)` : ''}`,
+    confidenceHeading: 'Zuversichts-Abstimmung',
+    confidenceLine: (name, average, votes, concerns, revealed) => {
+      if (!revealed) return `${name}: noch nicht aufgedeckt`;
+      if (average === null) return `${name}: keine Stimmen`;
+      const parts = [`Durchschnitt ${average}/5`, plural(votes, 'Stimme', 'Stimmen')];
+      if (concerns > 0) parts.push(`${concerns} Bedenken`);
+      return `${name}: ${parts.join(' · ')}`;
+    },
     reviewHeading: 'Sprint-Review',
     reviewLine: (name, demoed, total, outcome) =>
       `${name}: ${demoed} von ${plural(total, 'Eintrag', 'Einträgen')} gezeigt${outcome ? ` · ${outcome}` : ''}`,
@@ -243,6 +251,44 @@ export const de: SummaryTemplates = {
     open: 'offen',
     done: 'erledigt',
     dropped: 'verworfen',
+    none: '(keine)',
+    noneMarkdown: '_Keine._',
+  },
+
+  confidenceVote: {
+    title: (name) => `${name} – Zuversichts-Abstimmung`,
+    sectionHeading: 'Zuversichts-Abstimmung',
+    defaultPrompt: 'Wie zuversichtlich sind wir, dieses Sprint-Commitment zu erreichen?',
+    notRevealed: 'Stimmen noch nicht aufgedeckt',
+    averageLine: (average, votes, round) =>
+      `Durchschnitt ${average}/5 (${plural(votes, 'Stimme', 'Stimmen')}${round > 1 ? ` · Runde ${round}` : ''})`,
+    spreadLine: (parts) => `Verteilung: ${parts}`,
+    spreadEntry: (score, count) => `${score}: ${count}`,
+    concernsHeading: 'Bedenken (Stimmen 1–2)',
+    concernEntry: (name, score) => `${name} (${score}/5)`,
+    noConcerns: 'Keine Bedenken mit niedriger Zuversicht',
+    risksHeading: 'Risiko-Notizen',
+    riskEntry: (text, author, promoted) =>
+      promoted ? `${text} (${author} · zu Aktionspunkten hinzugefügt)` : `${text} (${author})`,
+    promotedToAction: 'zu Aktionspunkten hinzugefügt',
+    actionsHeading: 'Aktionspunkte',
+    open: 'offen',
+    done: 'erledigt',
+    dropped: 'verworfen',
+    none: '(keine)',
+    noneMarkdown: '_Keine._',
+  },
+
+  capacity: {
+    title: (name) => `${name} – Kapazitätsplanung`,
+    dates: (start, end, workingDays) => `${start} bis ${end} (${plural(workingDays, 'Arbeitstag', 'Arbeitstage')})`,
+    noDates: 'Kein Zeitraum festgelegt',
+    availabilityHeading: 'Kapazität',
+    availabilityLine: (available, full, percent) =>
+      `${available} von ${full} Personentagen verfügbar (${percent} %)`,
+    velocityLine: (velocity) => `Referenz-Velocity: ${velocity} Punkte`,
+    capacityPointsLine: (points) => `Geplante Kapazität: ${points} Punkte`,
+    addedHeading: 'Zum Sprint hinzugefügt',
     none: '(keine)',
     noneMarkdown: '_Keine._',
   },

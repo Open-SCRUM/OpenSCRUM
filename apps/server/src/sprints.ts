@@ -4,6 +4,7 @@ import {
   isNumeric,
   linkSprintCeremonySchema,
   startSprintCeremonySchema,
+  summarizeConfidenceVotes,
   trackerNames,
   updateSprintSchema,
   workingDaysBetween,
@@ -13,6 +14,7 @@ import {
   type SprintDigest,
   type SprintLinkableMeeting,
   type SprintLinkedCapacity,
+  type SprintLinkedConfidenceVote,
   type SprintLinkedHealthCheck,
   type SprintLinkedPlanning,
   type SprintLinkedRefinement,
@@ -23,7 +25,7 @@ import {
   type SprintSummaryRow,
   type TrackerProvider,
 } from '@openscrum/shared';
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { z } from 'zod';
@@ -31,6 +33,9 @@ import { db } from './db/client.ts';
 import {
   capacityAvailability,
   capacityPlans,
+  confidenceVoteActions,
+  confidenceVoteBallots,
+  confidenceVotes,
   healthCheckActions,
   healthCheckAreas,
   healthChecks,
@@ -60,6 +65,8 @@ import {
 import { fail } from './http.ts';
 import {
   capacityPlansCodec,
+  confidenceVoteActionsCodec,
+  confidenceVotesCodec,
   healthCheckActionsCodec,
   healthChecksCodec,
   planningSessionsCodec,
@@ -500,12 +507,54 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       createdAt: h.createdAt.toISOString(),
     }));
 
+    // Confidence votes linked directly to this sprint, or attached to a linked planning session / capacity plan
+    const confidenceConditions = [
+      eq(confidenceVotes.sprintId, sprintId),
+      ...(planningIds.length > 0 ? [inArray(confidenceVotes.planningSessionId, planningIds)] : []),
+      ...(capacityIds.length > 0 ? [inArray(confidenceVotes.capacityPlanId, capacityIds)] : []),
+    ];
+    const rawConfidenceRows = await db
+      .select()
+      .from(confidenceVotes)
+      .where(and(eq(confidenceVotes.organizationId, organizationId), or(...confidenceConditions)))
+      .orderBy(desc(confidenceVotes.createdAt));
+    const confidenceRows = confidenceVotesCodec.decryptAll(orgCrypto, rawConfidenceRows);
+    const confidenceIds = confidenceRows.map((cv) => cv.id);
+    const confidenceBallotsByVote = new Map<string, number[]>();
+    if (confidenceIds.length > 0) {
+      const ballots = await db
+        .select({ voteId: confidenceVoteBallots.confidenceVoteId, value: confidenceVoteBallots.value })
+        .from(confidenceVoteBallots)
+        .where(inArray(confidenceVoteBallots.confidenceVoteId, confidenceIds));
+      for (const b of ballots) {
+        const list = confidenceBallotsByVote.get(b.voteId) ?? [];
+        list.push(b.value);
+        confidenceBallotsByVote.set(b.voteId, list);
+      }
+    }
+    const linkedConfidenceVotes: SprintLinkedConfidenceVote[] = confidenceRows.map((cv) => {
+      const values = confidenceBallotsByVote.get(cv.id) ?? [];
+      const revealed = cv.revealedAt !== null;
+      const stats = revealed ? summarizeConfidenceVotes(values) : null;
+      return {
+        id: cv.id,
+        name: cv.name,
+        round: cv.round,
+        revealed,
+        voteCount: values.length,
+        average: stats?.average ?? null,
+        concernCount: stats?.concernCount ?? 0,
+        createdAt: cv.createdAt.toISOString(),
+      };
+    });
+
     // Combined action items from all linked meetings of this sprint
     const actionItems: SprintActionItem[] = [];
     const retroNameById = new Map(retroRows.map((r) => [r.id, r.name]));
     const reviewNameById = new Map(reviewRows.map((r) => [r.id, r.name]));
     const healthNameById = new Map(healthRows.map((h) => [h.id, h.name]));
     const standupNameById = new Map(standupRows.map((s) => [s.id, s.name]));
+    const confidenceNameById = new Map(confidenceRows.map((c) => [c.id, c.name]));
 
     if (retroIds.length > 0) {
       const rows = retrospectiveActionsCodec.decryptAll(
@@ -640,6 +689,39 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       }
     }
 
+    if (confidenceIds.length > 0) {
+      const rows = confidenceVoteActionsCodec.decryptAll(
+        orgCrypto,
+        await db
+          .select({
+            id: confidenceVoteActions.id,
+            meetingId: confidenceVoteActions.confidenceVoteId,
+            title: confidenceVoteActions.title,
+            doneAt: confidenceVoteActions.doneAt,
+            droppedAt: confidenceVoteActions.droppedAt,
+            dueOn: confidenceVoteActions.dueOn,
+            ownerName: users.name,
+          })
+          .from(confidenceVoteActions)
+          .leftJoin(users, eq(users.id, confidenceVoteActions.ownerId))
+          .where(inArray(confidenceVoteActions.confidenceVoteId, confidenceIds))
+          .orderBy(confidenceVoteActions.createdAt),
+      );
+      for (const row of rows) {
+        actionItems.push({
+          id: row.id,
+          kind: 'confidence-vote',
+          meetingId: row.meetingId,
+          meetingName: confidenceNameById.get(row.meetingId) ?? '',
+          title: row.title,
+          done: row.doneAt !== null && row.droppedAt === null,
+          dropped: row.droppedAt !== null,
+          ownerName: row.ownerName,
+          dueDate: row.dueOn,
+        });
+      }
+    }
+
     const rank = (item: SprintActionItem) => (item.dropped ? 2 : item.done ? 1 : 0);
     actionItems.sort((a, b) => rank(a) - rank(b));
 
@@ -671,6 +753,7 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       sprintReviews: linkedReviews,
       retrospectives: linkedRetrospectives,
       healthChecks: linkedHealthChecks,
+      confidenceVotes: linkedConfidenceVotes,
       actionItems,
     };
   }
@@ -777,6 +860,14 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       }
     }
 
+    if (detail.confidenceVotes.length > 0) {
+      lines.push('', s.confidenceHeading);
+      for (const cv of detail.confidenceVotes) {
+        const avg = cv.average !== null ? formatNumber(cv.average, t.intlLocale) : null;
+        lines.push(`• ${s.confidenceLine(cv.name, avg, cv.voteCount, cv.concernCount, cv.revealed)}`);
+      }
+    }
+
     if (detail.sprintReviews.length > 0) {
       lines.push('', s.reviewHeading);
       for (const review of detail.sprintReviews) {
@@ -862,6 +953,14 @@ export const sprintRoutes: FastifyPluginAsync = async (app: FastifyInstance) => 
       for (const session of detail.planningSessions) {
         const pts = session.totalPoints !== null ? formatNumber(session.totalPoints, t.intlLocale) : null;
         lines.push(`- ${s.planningLine(session.name, session.estimatedCount, session.storyCount, pts)}`);
+      }
+    }
+
+    if (detail.confidenceVotes.length > 0) {
+      lines.push('', `## ${s.confidenceHeading}`, '');
+      for (const cv of detail.confidenceVotes) {
+        const avg = cv.average !== null ? formatNumber(cv.average, t.intlLocale) : null;
+        lines.push(`- ${s.confidenceLine(cv.name, avg, cv.voteCount, cv.concernCount, cv.revealed)}`);
       }
     }
 

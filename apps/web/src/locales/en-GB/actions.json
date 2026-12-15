@@ -17,7 +17,8 @@
     "retrospective": "From {{name}}",
     "health-check": "From the health check {{name}}",
     "standup": "From the stand-up {{name}}",
-    "sprint-review": "From the Sprint review {{name}}"
+    "sprint-review": "From the Sprint review {{name}}",
+    "confidence-vote": "From the confidence vote {{name}}"
   },
   "due": "Due {{day}}",
   "dueDate": "Due date",

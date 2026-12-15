@@ -17,7 +17,8 @@
     "retrospective": "Aus {{name}}",
     "health-check": "Aus dem Health-Check {{name}}",
     "standup": "Aus dem Stand-up {{name}}",
-    "sprint-review": "Aus dem Sprint-Review {{name}}"
+    "sprint-review": "Aus dem Sprint-Review {{name}}",
+    "confidence-vote": "Aus der Zuversichts-Abstimmung {{name}}"
   },
   "due": "Fällig am {{day}}",
   "dueDate": "Fällig am",

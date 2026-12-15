@@ -393,6 +393,13 @@
       "when": 1797344953238,
       "tag": "0055_org_encryption_at_rest",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797351193277,
+      "tag": "0056_confidence_votes",
+      "breakpoints": true
     }
   ]
 }

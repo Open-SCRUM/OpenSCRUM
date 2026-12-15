@@ -339,7 +339,10 @@
     "remove": "Remove {{title}}",
     "removeTitle": "Remove \"{{title}}\"?",
     "removeDescription": "The story and its votes are removed from this session.",
-    "removeConfirm": "Remove"
+    "removeConfirm": "Remove",
+    "confidenceVote": "Confidence vote",
+    "confidenceVotesLink": "Confidence votes",
+    "backFromConfidence": "Back to estimating"
   },
   "tracker": {
     "menu": "More actions for {{title}}",

@@ -298,3 +298,25 @@ export const recurringMeetingsCodec = defineTableCodec('recurring_meetings', {
 export const teamsCodec = defineTableCodec('teams', {
   name: 'text',
 });
+
+// ── Confidence Votes (Fist of Five) ─────────────────────────────────────────
+
+export const confidenceVotesCodec = defineTableCodec('confidence_votes', {
+  name: 'text',
+  prompt: 'text',
+});
+
+export const confidenceVoteGuestsCodec = defineTableCodec('confidence_vote_guests', {
+  name: 'text',
+});
+
+export const confidenceVoteRisksCodec = defineTableCodec('confidence_vote_risks', {
+  authorName: 'text',
+  text: 'text',
+});
+
+export const confidenceVoteActionsCodec = defineTableCodec('confidence_vote_actions', {
+  title: 'text',
+  sentIssueUrl: 'nullableText',
+  sendError: 'nullableText',
+});

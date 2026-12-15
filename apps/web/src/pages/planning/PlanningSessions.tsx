@@ -141,6 +141,12 @@ export function PlanningSessions() {
           <div className="flex items-center gap-4">
             <TeamFilter teams={teams} value={teamFilter.filter} onChange={teamFilter.change} />
             <Link
+              to="/confidence-votes"
+              className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+            >
+              {t('session.confidenceVotesLink')}
+            </Link>
+            <Link
               to="/planning?archived"
               className="text-sm text-muted-foreground underline-offset-2 hover:underline"
             >
