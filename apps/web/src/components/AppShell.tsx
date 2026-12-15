@@ -223,16 +223,16 @@ function OrganisationMenu({ name }: { name: string }) {
         <Button
           variant="ghost"
           aria-current={inside ? 'page' : undefined}
-          className="-ml-1.5 min-w-0 shrink gap-2 px-1.5 font-semibold text-fg aria-[current=page]:bg-raised"
+          className="-ml-1.5 min-w-0 shrink justify-start gap-2 px-1.5 font-semibold text-fg aria-[current=page]:bg-raised"
         >
           <Logo />
           {/* Beside a meeting's own bar, which names the organisation, the
               tile is enough, and on a phone it leaves the room to the meeting. */}
-          <span className="min-w-0 truncate group-has-data-[slot=meeting-bar]/header:sr-only">
+          <span className="min-w-0 truncate 2xl:max-w-48 group-has-data-[slot=meeting-bar]/header:sr-only">
             {name}
           </span>
           <ChevronDown
-            className="text-fg-muted group-has-data-[slot=meeting-bar]/header:max-sm:hidden"
+            className="shrink-0 text-fg-muted group-has-data-[slot=meeting-bar]/header:max-sm:hidden"
             aria-hidden
           />
         </Button>
@@ -461,11 +461,11 @@ export function AppShell() {
         ) : (
           <>
             <header className="group/header sticky top-0 z-10 border-b border-hairline bg-ground">
-              <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4">
+              <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 2xl:max-w-[92rem]">
                 <OrganisationMenu name={organisation.name} />
                 {/* In the bar only where all of it fits beside the two menus,
                     in German as well as English; it is never squeezed. */}
-                <Navigation className="hidden shrink-0 items-center gap-0.5 xl:flex" />
+                <Navigation className="hidden shrink-0 items-center gap-0.5 2xl:flex" />
                 <div className="ml-auto shrink-0">
                   <UserMenu name={session.user.name} email={session.user.email} />
                 </div>
@@ -475,7 +475,7 @@ export function AppShell() {
                 sideways when it has to, with a chevron at the edge where there
                 is more, and away with the page, leaving only the bar above
                 pinned, so it does not take room from the task. */}
-            <div className="border-b border-hairline xl:hidden">
+            <div className="border-b border-hairline 2xl:hidden">
               <Navigation
                 scrolls
                 className="no-scrollbar flex snap-x snap-proximity scroll-px-4 gap-1 overflow-x-auto px-4 py-2"
