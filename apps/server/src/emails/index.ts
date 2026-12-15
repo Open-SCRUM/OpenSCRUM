@@ -18,7 +18,9 @@ export type LinkEmailText = {
 /** How far someone has got in an async meeting, which the reminder tells them. */
 export type ReminderProgress =
   | { kind: 'voted'; done: number; total: number }
-  | { kind: 'written'; done: number };
+  | { kind: 'written'; done: number }
+  | { kind: 'rated'; done: number; total: number }
+  | { kind: 'checked'; done: number; total: number };
 
 export type EmailTemplates = {
   confirmAddress: (name: string) => LinkEmailText;
@@ -27,7 +29,7 @@ export type EmailTemplates = {
   reminder: (reminder: {
     person: string;
     meeting: string;
-    kind: 'planning' | 'retrospective';
+    kind: 'planning' | 'retrospective' | 'health_check' | 'refinement';
     hours: number;
     endsAt: Date;
     progress: ReminderProgress;

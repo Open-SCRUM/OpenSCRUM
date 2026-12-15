@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { StoryDetails, TrackerProvider } from './index.ts';
+import type { RefinementAsyncState, StoryDetails, TrackerProvider } from './index.ts';
 
 // ── Refinement ──────────────────────────────────────────────────────────────
 
@@ -61,9 +61,59 @@ export type RefinementSummary = {
   createdAt: string;
   /** When the meeting was archived; null while it is in use. */
   archivedAt: string | null;
+  /** For a meeting started with async prep: when prep ends, and when it was revealed. Both null for a live one. */
+  asyncEndsAt: string | null;
+  asyncRevealedAt: string | null;
 };
 
 export type RefinementCriterion = { id: string; text: string; done: boolean };
+
+/** What a person reading a story during async refinement prep loads for that story. Never includes checks. */
+export type RefinementStoryAsyncDetails = {
+  details: StoryDetails;
+  notes: string;
+  criteria: RefinementCriterion[];
+};
+
+/** Whether any revealed answer on a story shows low or partial understanding. */
+export function isLowUnderstanding(answers: readonly Understanding[]): boolean {
+  return answers.some((value) => value === 'down' || value === 'sideways');
+}
+
+/**
+ * Puts stories with the lowest understanding first: most "No, not yet"
+ * answers, then most "Partly" answers, then fewest "Yes" answers, then
+ * unanswered stories, then stories everyone understands, keeping the original
+ * order for ties. Returns a new list.
+ */
+export function orderRefinementStories<Story>(
+  stories: readonly Story[],
+  answersOf: (story: Story) => readonly Understanding[],
+): Story[] {
+  return stories
+    .map((story, index) => {
+      const answers = answersOf(story);
+      let down = 0;
+      let sideways = 0;
+      let up = 0;
+      for (const value of answers) {
+        if (value === 'down') down++;
+        else if (value === 'sideways') sideways++;
+        else if (value === 'up') up++;
+      }
+      const tier = down > 0 ? 0 : sideways > 0 ? 1 : up === 0 ? 2 : 3;
+      return { story, index, tier, down, sideways, up };
+    })
+    .sort(
+      (a, b) =>
+        a.tier - b.tier ||
+        b.down - a.down ||
+        b.sideways - a.sideways ||
+        a.up - b.up ||
+        a.index - b.index,
+    )
+    .map(({ story }) => story);
+}
 
 /** Everything one person sees in a refinement meeting. */
 export type RefinementState = {
@@ -82,12 +132,16 @@ export type RefinementState = {
   canTakeOver: boolean;
   /** People who have the meeting open right now. */
   participants: { userId: string; name: string }[];
+  /** Set for a meeting that was started with async prep; null for a live one. */
+  async: RefinementAsyncState | null;
   stories: {
     id: string;
     title: string;
     outcome: RefinementOutcome | null;
     /** Whether the story has been handed over to a planning poker session. */
     planned: boolean;
+    /** Whether anyone has written notes or pre-meeting questions on the story. */
+    hasNotes: boolean;
     /** The tracker a story was imported from, or null if it was typed in. */
     source: TrackerProvider | null;
     externalKey: string | null;

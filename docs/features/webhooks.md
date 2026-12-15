@@ -34,7 +34,7 @@ Each webhook has an **enabled** switch. A webhook that is turned off receives no
 |---|---|
 | `meeting.created` | A planning poker session, retrospective, refinement meeting or health check is started. This includes the planning session that refinement creates when you plan the ready stories. |
 | `meeting.archived` | One of those is archived. |
-| `meeting.revealed` | An [async planning poker session](./planning-poker#async-sessions) or [async retrospective](./retrospectives#async-sessions) is revealed: at its end time, or earlier if someone chose **Reveal now**. Sent once. |
+| `meeting.revealed` | An [async planning poker session](./planning-poker#async-sessions), [async retrospective](./retrospectives#async-sessions), [async health check](./health-checks#async-sessions) or [async refinement prep](./refinement#async-sessions) is revealed: at its end time, or earlier if someone chose **Reveal now** / **Start live walkthrough**. Sent once. |
 | `estimate.agreed` | A team saves the agreed estimate for a story in planning poker. |
 | `action_item.created` | An action item is added in a retrospective or a health check. |
 | `refinement.outcome_recorded` | A story's outcome (Ready, Needs work or Split) is recorded in refinement. Clearing an outcome sends nothing. |

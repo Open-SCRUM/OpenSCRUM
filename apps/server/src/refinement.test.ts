@@ -13,6 +13,7 @@ import {
   db,
   hosted,
   organisationWithMember,
+  outbox,
   selfHosted,
   signUp,
   sql,
@@ -21,6 +22,10 @@ import {
 } from './testing.ts';
 
 const { LINK_EXPIRED } = await import('./guests.ts');
+const { runAsyncMeetings } = await import('./async-meetings.ts');
+const { webhookDeliveries } = await import('./db/schema.ts');
+const { eq } = await import('drizzle-orm');
+const { getOrgCrypto } = await import('./org-crypto.ts');
 
 const base = '/api/refinements';
 
@@ -1022,5 +1027,181 @@ describe('guests in a refinement meeting', () => {
     assert.equal((await guestViewOf(owner, id)).guestLink, (await guestViewOf(member, id)).guestLink);
     await act(owner, owners, 'guest-link');
     assert.equal((await guestViewOf(member, owners)).guestLink, null);
+  });
+});
+
+describe('pre-meeting async refinement', () => {
+  const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
+
+  test('supports async prep with secret checks, pre-meeting notes, progress, and low-understanding prioritization on reveal', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const started = await owner('POST', base, {
+      name: 'Sprint 20 prep',
+      async: { endsAt: hoursFromNow(12) },
+    });
+    assert.equal(started.statusCode, 200, started.body);
+    const id = started.json().id as string;
+
+    // Listed with asyncEndsAt, and shown on the home page with its async deadline.
+    const listed = (await owner('GET', base)).json() as { id: string; asyncEndsAt: string | null }[];
+    assert.ok(listed.find((entry) => entry.id === id)?.asyncEndsAt);
+    const home = (await owner('GET', '/api/home')).json() as {
+      recent: { id: string; type: string; asyncEndsAt: string | null }[];
+    };
+    assert.ok(home.recent.find((entry) => entry.id === id && entry.type === 'refinement')?.asyncEndsAt);
+
+    const clearStory = await addStory(owner, id, 'Clear button colour', 'Update primary CTA.');
+    const partialStory = await addStory(owner, id, 'Export retries', 'Retry failed exports.');
+    const unclearStory = await addStory(owner, id, 'SSO federation', 'Support SAML & OIDC.');
+
+    // Live-only endpoints and guest links are refused during async prep.
+    assert.equal((await act(owner, id, 'guest-link')).statusCode, 409);
+    assert.equal((await act(owner, id, 'understanding', { value: 'up' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'reveal')).statusCode, 409);
+    assert.equal((await act(owner, id, 'reset')).statusCode, 409);
+    assert.equal((await act(owner, id, 'current-story', { storyId: unclearStory })).statusCode, 409);
+
+    // Members read story details, leave pre-meeting questions/notes, and cast secret checks.
+    assert.equal(
+      (await act(member, id, `stories/${unclearStory}/notes`, { notes: 'Which IdP first?' })).statusCode,
+      204,
+    );
+    const detailsResponse = await member('GET', `${base}/${id}/stories/${unclearStory}/details`);
+    assert.equal(detailsResponse.statusCode, 200);
+    const details = detailsResponse.json();
+    assert.equal(details.details.description, 'Support SAML & OIDC.');
+    assert.equal(details.notes, 'Which IdP first?');
+    assert.equal('understanding' in details, false);
+
+    // Cast checks: clearStory = up/up, partialStory = sideways/up, unclearStory = down/sideways.
+    assert.equal((await act(owner, id, 'async/understanding', { storyId: clearStory, value: 'up' })).statusCode, 204);
+    assert.equal((await act(owner, id, 'async/understanding', { storyId: partialStory, value: 'up' })).statusCode, 204);
+    assert.equal((await act(owner, id, 'async/understanding', { storyId: unclearStory, value: 'sideways' })).statusCode, 204);
+    assert.equal((await act(member, id, 'async/understanding', { storyId: clearStory, value: 'up' })).statusCode, 204);
+    assert.equal((await act(member, id, 'async/understanding', { storyId: partialStory, value: 'sideways' })).statusCode, 204);
+    assert.equal((await act(member, id, 'async/understanding', { storyId: unclearStory, value: 'down' })).statusCode, 204);
+
+    // Server-side secrecy while prep is open: nobody sees others' answers, and story order is NOT changed yet.
+    const ownerOpen = await stateFor(owner, id);
+    const memberOpen = await stateFor(member, id);
+    assert.equal(ownerOpen.revealed, false);
+    assert.deepEqual(ownerOpen.understanding, []);
+    assert.deepEqual(ownerOpen.async!.results, {});
+    assert.deepEqual(ownerOpen.async!.myChecks, {
+      [clearStory]: 'up',
+      [partialStory]: 'up',
+      [unclearStory]: 'sideways',
+    });
+    assert.deepEqual(memberOpen.async!.myChecks, {
+      [clearStory]: 'up',
+      [partialStory]: 'sideways',
+      [unclearStory]: 'down',
+    });
+    // Original creation order preserved before reveal so order leaks nothing.
+    assert.deepEqual(
+      memberOpen.stories.map((story) => story.id),
+      [clearStory, partialStory, unclearStory],
+    );
+    assert.equal(memberOpen.stories.find((story) => story.id === unclearStory)!.hasNotes, true);
+    assert.equal(memberOpen.stories.find((story) => story.id === clearStory)!.hasNotes, false);
+
+    // Progress: facilitator/owner sees who finished (no answers); non-facilitator member sees only their own.
+    assert.equal(memberOpen.async!.people, null);
+    assert.deepEqual(ownerOpen.async!.mine, { done: 3, total: 3, finished: true });
+    assert.deepEqual(
+      ownerOpen.async!.people!.map((person) => [person.done, person.total, person.finished]),
+      [
+        [3, 3, true],
+        [3, 3, true],
+      ],
+    );
+
+    // Checks past deadline are refused.
+    await db.execute(sql`update refinements set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+    assert.equal((await act(member, id, 'async/understanding', { storyId: clearStory, value: 'down' })).statusCode, 409);
+
+    // Start live walkthrough via /mode (facilitated enforces host-only).
+    await act(owner, id, 'facilitated', { facilitated: true });
+    assert.equal((await act(member, id, 'mode', { mode: 'live' })).statusCode, 403);
+    assert.equal((await act(owner, id, 'mode', { mode: 'async' })).statusCode, 409);
+    assert.equal((await act(owner, id, 'mode', { mode: 'live' })).statusCode, 204);
+    assert.equal((await act(owner, id, 'mode', { mode: 'live' })).statusCode, 204);
+
+    const live = await stateFor(member, id);
+    assert.equal(live.async!.open, false);
+    assert.ok(live.async!.revealedAt);
+    assert.equal(live.revealed, true);
+    // Low-understanding stories come FIRST: unclearStory (down+sideways), partialStory (sideways+up), clearStory (up+up).
+    assert.deepEqual(
+      live.stories.map((story) => story.id),
+      [unclearStory, partialStory, clearStory],
+    );
+    assert.equal(live.currentStoryId, unclearStory);
+    assert.equal(live.notes, 'Which IdP first?');
+    assert.equal(live.async!.results[unclearStory]!.length, 2);
+    assert.equal(live.async!.results[clearStory]!.length, 2);
+  });
+
+  test('auto-reveals at deadline via job, prioritizes low-understanding stories, pushes over WebSocket, and emails reminders once', async () => {
+    const { owner, member } = await organisationWithMember(selfHosted);
+    const sendEmail = async (email: (typeof outbox)[number]) => void outbox.push(email);
+    const made = await owner('POST', '/api/webhooks', {
+      url: 'https://hooks.example.com/hook',
+      events: ['meeting.revealed'],
+    });
+    assert.equal(made.statusCode, 200, made.body);
+    const webhookId = made.json().id as string;
+
+    const started = await owner('POST', base, { name: 'Sprint 21 Prep', async: {} });
+    assert.equal(started.statusCode, 200, started.body);
+    const id = started.json().id as string;
+    const clear = await addStory(owner, id, 'Copy fix');
+    const unclear = await addStory(owner, id, 'OAuth migration');
+
+    await act(owner, id, 'async/understanding', { storyId: clear, value: 'up' });
+    await act(owner, id, 'async/understanding', { storyId: unclear, value: 'down' });
+    await act(member, id, 'async/understanding', { storyId: clear, value: 'up' });
+
+    // Reminder sent once only to member (who checked 1 of 2 stories).
+    await db.execute(sql`
+      update refinements
+      set created_at = now() - interval '22 hours', async_ends_at = now() + interval '2 hours'
+      where id = ${id}
+    `);
+    await runAsyncMeetings(undefined);
+    assert.equal(outbox.length, 0);
+    await runAsyncMeetings(sendEmail);
+    assert.deepEqual(outbox.map((email) => email.to), ['member@example.com']);
+    assert.match(outbox[0]!.text, new RegExp(`/refinement/${id}`));
+    assert.match(outbox[0]!.text, /You have checked 1 of 2 stories/);
+    await runAsyncMeetings(sendEmail);
+    assert.equal(outbox.length, 1);
+
+    // Auto-reveal at deadline pushes over WebSocket, orders low-understanding story first, and emits webhook once.
+    const socket = await member.connect<RefinementState>(`/ws/refinements/${id}`);
+    try {
+      await socket.waitFor((state) => state.async?.open === true);
+      await db.execute(sql`update refinements set async_ends_at = now() - interval '1 minute' where id = ${id}`);
+      await runAsyncMeetings(undefined);
+      const revealed = await socket.waitFor((state) => state.async?.open === false);
+      assert.equal(revealed.revealed, true);
+      assert.equal(revealed.currentStoryId, unclear);
+      assert.deepEqual(
+        revealed.stories.map((story) => story.id),
+        [unclear, clear],
+      );
+    } finally {
+      socket.close();
+    }
+
+    await runAsyncMeetings(undefined);
+    const rows = await db.select().from(webhookDeliveries).where(eq(webhookDeliveries.webhookId, webhookId));
+    assert.equal(rows.length, 1);
+    const payload = (await getOrgCrypto(rows[0]!.organizationId!)).decryptJson<unknown>(
+      'webhook_deliveries.payload',
+      rows[0]!.payload,
+    ) as { meeting: { id: string; type: string } };
+    assert.equal(payload.meeting.id, id);
+    assert.equal(payload.meeting.type, 'refinement');
   });
 });

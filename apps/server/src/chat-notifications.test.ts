@@ -461,7 +461,10 @@ describe('the messages', () => {
 
 describe('an async meeting closing soon', () => {
   /** Makes the meeting 23 hours old, with half an hour to go, as a day-long one would be. */
-  const nearlyOver = (table: 'planning_sessions' | 'retrospectives', id: string) =>
+  const nearlyOver = (
+    table: 'planning_sessions' | 'retrospectives' | 'health_checks' | 'refinements',
+    id: string,
+  ) =>
     db.execute(sql`
       update ${sql.identifier(table)}
       set created_at = now() - interval '23 hours', async_ends_at = now() + interval '30 minutes'
@@ -536,6 +539,52 @@ describe('an async meeting closing soon', () => {
     const revealed = (await messages(team)).filter((message) => message.event === 'meeting.revealed');
     assert.equal(revealed.length, 1);
     assert.match(slackText(revealed[0]!.payload), /Planning poker closed and revealed: Sprint 12/);
+  });
+
+  test('announces async health checks and refinement prep closing soon and revealed, skipping private health checks', async () => {
+    const { owner } = await organisationWithMember(selfHosted);
+    const team = await makeTeam(owner);
+    assert.equal((await owner('PUT', `/api/teams/${team}/members/${await userIdOf(owner)}`, {})).statusCode, 204);
+    await connect(owner, team);
+
+    const healthId = (
+      await owner('POST', '/api/health-checks', { name: 'Q4 Health', teamId: team, async: {} })
+    ).json().id as string;
+    const privHealthId = (
+      await owner('POST', '/api/health-checks', {
+        name: 'Private Health',
+        teamId: team,
+        isPrivate: true,
+        async: {},
+      })
+    ).json().id as string;
+    const refinementId = (
+      await owner('POST', '/api/refinements', { name: 'Sprint 15 Prep', teamId: team, async: {} })
+    ).json().id as string;
+
+    await nearlyOver('health_checks', healthId);
+    await nearlyOver('health_checks', privHealthId);
+    await nearlyOver('refinements', refinementId);
+    await runAsyncMeetings(undefined);
+    await runAsyncMeetings(undefined);
+
+    const soon = await closingSoon(team);
+    assert.equal(soon.length, 2);
+    const soonTexts = soon.map((entry) => slackText(entry.payload));
+    assert.ok(soonTexts.some((text) => text.includes('Health check closing soon: Q4 Health') && text.includes(`/health-checks/${healthId}|Take part>`)));
+    assert.ok(soonTexts.some((text) => text.includes('Refinement closing soon: Sprint 15 Prep') && text.includes(`/refinement/${refinementId}|Take part>`)));
+    assert.ok(!soonTexts.some((text) => text.includes('Private Health')));
+
+    await db.execute(sql`update health_checks set async_ends_at = now() - interval '1 minute' where id in (${healthId}, ${privHealthId})`);
+    await db.execute(sql`update refinements set async_ends_at = now() - interval '1 minute' where id = ${refinementId}`);
+    await runAsyncMeetings(undefined);
+
+    const revealed = (await messages(team)).filter((message) => message.event === 'meeting.revealed');
+    assert.equal(revealed.length, 2);
+    const revealedTexts = revealed.map((entry) => slackText(entry.payload));
+    assert.ok(revealedTexts.some((text) => text.includes('Health check closed and revealed: Q4 Health')));
+    assert.ok(revealedTexts.some((text) => text.includes('Refinement closed and revealed: Sprint 15 Prep')));
+    assert.ok(!revealedTexts.some((text) => text.includes('Private Health')));
   });
 });
 

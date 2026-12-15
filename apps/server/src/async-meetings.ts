@@ -3,19 +3,33 @@ import {
   ASYNC_MAX_DAYS,
   ASYNC_REMINDER_HOURS,
   asyncStartSchema,
+  HEALTH_RATINGS,
+  HEALTH_TRENDS,
+  orderHealthAreas,
+  orderRefinementStories,
   type AsyncProgress,
+  type HealthAreaResult,
+  type HealthRating,
+  type HealthTrend,
+  type Understanding,
   type WebhookMeetingType,
 } from '@openscrum/shared';
-import { and, count, eq, inArray, isNotNull, isNull, lte, gt, lt, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, lt, lte, sql } from 'drizzle-orm';
 import { announceClosingSoon } from './chat-notifications.ts';
 import { config } from './config.ts';
 import { db } from './db/client.ts';
 import {
+  healthCheckAreas,
+  healthChecks,
+  healthCheckVotes,
   members,
   planningObservers,
   planningSessions,
   planningStories,
   planningVotes,
+  refinementChecks,
+  refinements,
+  refinementStories,
   retrospectiveCards,
   retrospectives,
   teamMembers,
@@ -25,12 +39,20 @@ import { createSendEmail, linkEmail, type SendEmail } from './email.ts';
 import { emailTemplates, type ReminderProgress } from './emails/index.ts';
 import { fail } from './http.ts';
 import { jobs, type Job } from './jobs.ts';
-import { planningSessionsCodec, retrospectivesCodec } from './org-codecs.ts';
+import {
+  healthChecksCodec,
+  planningSessionsCodec,
+  refinementsCodec,
+  retrospectivesCodec,
+} from './org-codecs.ts';
 import { getOrgCrypto } from './org-crypto.ts';
 import { emit, meetingPayload } from './webhooks.ts';
 
 /** The meetings that can be async. */
-export type AsyncKind = Extract<WebhookMeetingType, 'planning' | 'retrospective'>;
+export type AsyncKind = Extract<
+  WebhookMeetingType,
+  'planning' | 'retrospective' | 'health_check' | 'refinement'
+>;
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -165,6 +187,63 @@ export async function retrospectiveProgress(retrospective: typeof retrospectives
 }
 
 /**
+ * Each person's progress in an async health check: how many of its areas they
+ * have rated. Used only on the server for personal reminder emails and
+ * anonymous completion counts — NEVER sent to any client, webhook, or summary.
+ */
+export async function healthCheckProgress(healthCheck: typeof healthChecks.$inferSelect) {
+  const total = await db.$count(healthCheckAreas, eq(healthCheckAreas.healthCheckId, healthCheck.id));
+  const voted = await db
+    .select({ userId: healthCheckVotes.userId, done: count() })
+    .from(healthCheckVotes)
+    .where(
+      and(eq(healthCheckVotes.healthCheckId, healthCheck.id), isNotNull(healthCheckVotes.userId)),
+    )
+    .groupBy(healthCheckVotes.userId);
+  const done = new Map(voted.map((row) => [row.userId, row.done]));
+  const people = await waitingFor(
+    healthCheck.organizationId,
+    healthCheck.teamId,
+    healthCheck.isPrivate && healthCheck.teamId
+      ? []
+      : voted.flatMap((row) => (row.userId ? [row.userId] : [])),
+  );
+  return people.map<AsyncPerson>((person) => {
+    const ratings = done.get(person.userId) ?? 0;
+    return { ...person, done: ratings, total, finished: total > 0 && ratings >= total };
+  });
+}
+
+/**
+ * Each person's progress in an async refinement prep phase: how many of its
+ * stories they have cast a "Do we understand this?" check on.
+ */
+export async function refinementProgress(refinement: typeof refinements.$inferSelect) {
+  const total = await db.$count(
+    refinementStories,
+    eq(refinementStories.refinementId, refinement.id),
+  );
+  const checked = await db
+    .select({ userId: refinementChecks.userId, done: count() })
+    .from(refinementChecks)
+    .innerJoin(refinementStories, eq(refinementStories.id, refinementChecks.storyId))
+    .where(
+      and(eq(refinementStories.refinementId, refinement.id), isNotNull(refinementChecks.userId)),
+    )
+    .groupBy(refinementChecks.userId);
+  const done = new Map(checked.map((row) => [row.userId, row.done]));
+  const people = await waitingFor(
+    refinement.organizationId,
+    refinement.teamId,
+    checked.flatMap((row) => (row.userId ? [row.userId] : [])),
+  );
+  return people.map<AsyncPerson>((person) => {
+    const checks = done.get(person.userId) ?? 0;
+    return { ...person, done: checks, total, finished: total > 0 && checks >= total };
+  });
+}
+
+/**
  * The card a story's votes agree on: at least two people voted, and all chose
  * the same card of the deck. Not ? or the break card, which are no estimate.
  */
@@ -244,6 +323,124 @@ export async function revealRetrospective(retrospectiveId: string) {
   return revealed !== undefined;
 }
 
+/**
+ * Reveals an async health check: votes become visible as anonymous totals, the
+ * phase moves to discuss, and the area that most needs discussing is selected
+ * first. Happens once however many servers or people ask at the same moment.
+ */
+export function revealHealthCheck(healthCheckId: string) {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [revealed] = await tx
+      .update(healthChecks)
+      .set({ phase: 'discuss', revealedAt: now, asyncRevealedAt: now })
+      .where(
+        and(
+          eq(healthChecks.id, healthCheckId),
+          isNotNull(healthChecks.asyncEndsAt),
+          isNull(healthChecks.asyncRevealedAt),
+        ),
+      )
+      .returning({ id: healthChecks.id });
+    if (!revealed) return false;
+    const areas = await tx
+      .select({ id: healthCheckAreas.id })
+      .from(healthCheckAreas)
+      .where(eq(healthCheckAreas.healthCheckId, healthCheckId))
+      .orderBy(asc(healthCheckAreas.position), asc(healthCheckAreas.id));
+    const votes = await tx
+      .select({
+        areaId: healthCheckVotes.areaId,
+        rating: healthCheckVotes.rating,
+        trend: healthCheckVotes.trend,
+      })
+      .from(healthCheckVotes)
+      .where(eq(healthCheckVotes.healthCheckId, healthCheckId));
+    const results = new Map<string, HealthAreaResult>();
+    for (const vote of votes) {
+      const result = results.get(vote.areaId) ?? {
+        ratings: { green: 0, amber: 0, red: 0 },
+        trends: { better: 0, same: 0, worse: 0 },
+        votes: 0,
+      };
+      results.set(vote.areaId, result);
+      if ((HEALTH_RATINGS as readonly string[]).includes(vote.rating)) {
+        result.ratings[vote.rating as HealthRating]++;
+        result.votes++;
+      }
+      if (vote.trend && (HEALTH_TRENDS as readonly string[]).includes(vote.trend)) {
+        result.trends[vote.trend as HealthTrend]++;
+      }
+    }
+    const [first] = orderHealthAreas(
+      areas.map((area) => ({
+        id: area.id,
+        result: results.get(area.id) ?? {
+          ratings: { green: 0, amber: 0, red: 0 },
+          trends: { better: 0, same: 0, worse: 0 },
+          votes: 0,
+        },
+      })),
+    );
+    await tx
+      .update(healthChecks)
+      .set({ currentAreaId: first?.id ?? null })
+      .where(eq(healthChecks.id, healthCheckId));
+    return true;
+  });
+}
+
+/**
+ * Reveals an async refinement prep phase: every story's "Do we understand
+ * this?" checks become visible, and the walkthrough starts on the story with
+ * the lowest understanding. Happens once.
+ */
+export function revealRefinement(refinementId: string) {
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const [revealed] = await tx
+      .update(refinements)
+      .set({ asyncRevealedAt: now })
+      .where(
+        and(
+          eq(refinements.id, refinementId),
+          isNotNull(refinements.asyncEndsAt),
+          isNull(refinements.asyncRevealedAt),
+        ),
+      )
+      .returning({ id: refinements.id });
+    if (!revealed) return false;
+    await tx
+      .update(refinementStories)
+      .set({ revealedAt: now })
+      .where(and(eq(refinementStories.refinementId, refinementId), isNull(refinementStories.revealedAt)));
+    const stories = await tx
+      .select({ id: refinementStories.id })
+      .from(refinementStories)
+      .where(eq(refinementStories.refinementId, refinementId))
+      .orderBy(asc(refinementStories.createdAt), asc(refinementStories.id));
+    if (stories.length > 0) {
+      const checks = await tx
+        .select({ storyId: refinementChecks.storyId, value: refinementChecks.value })
+        .from(refinementChecks)
+        .innerJoin(refinementStories, eq(refinementStories.id, refinementChecks.storyId))
+        .where(eq(refinementStories.refinementId, refinementId));
+      const byStory = new Map<string, Understanding[]>();
+      for (const check of checks) {
+        const list = byStory.get(check.storyId) ?? [];
+        list.push(check.value as Understanding);
+        byStory.set(check.storyId, list);
+      }
+      const [first] = orderRefinementStories(stories, (story) => byStory.get(story.id) ?? []);
+      await tx
+        .update(refinements)
+        .set({ currentStoryId: first?.id ?? null })
+        .where(eq(refinements.id, refinementId));
+    }
+    return true;
+  });
+}
+
 /** Tells the organisation's webhooks that an async meeting was revealed. */
 export const announceReveal = (kind: AsyncKind, organizationId: string, id: string) =>
   emit(organizationId, 'meeting.revealed', () => meetingPayload(organizationId, kind, id));
@@ -253,6 +450,8 @@ export const announceReveal = (kind: AsyncKind, organizationId: string, id: stri
 const meetingPaths: Record<AsyncKind, string> = {
   planning: '/planning',
   retrospective: '/retrospectives',
+  health_check: '/health-checks',
+  refinement: '/refinement',
 };
 
 /**
@@ -335,6 +534,86 @@ async function sendReminders(sendEmail: SendEmail | undefined) {
       });
     }
   }
+
+  const checks = await db
+    .select()
+    .from(healthChecks)
+    .where(
+      and(
+        isNotNull(healthChecks.asyncEndsAt),
+        isNull(healthChecks.asyncRevealedAt),
+        isNull(healthChecks.asyncRemindedAt),
+        isNull(healthChecks.archivedAt),
+        gt(healthChecks.asyncEndsAt, now),
+        lte(healthChecks.asyncEndsAt, remindFrom),
+        lt(
+          healthChecks.createdAt,
+          sql`${healthChecks.asyncEndsAt} - make_interval(hours => ${ASYNC_REMINDER_HOURS})`,
+        ),
+      ),
+    );
+  for (const check of checks) {
+    const [claimed] = await db
+      .update(healthChecks)
+      .set({ asyncRemindedAt: now })
+      .where(and(eq(healthChecks.id, check.id), isNull(healthChecks.asyncRemindedAt)))
+      .returning({ id: healthChecks.id });
+    if (!claimed) continue;
+    const checkName = healthChecksCodec.decrypt(await getOrgCrypto(check.organizationId), {
+      name: check.name,
+    }).name;
+    // Each unfinished person gets only their own progress; no votes or other people are ever named.
+    for (const person of (await healthCheckProgress(check)).filter((entry) => !entry.finished)) {
+      await remind(sendEmail, person, {
+        kind: 'health_check',
+        id: check.id,
+        name: checkName,
+        endsAt: check.asyncEndsAt!,
+        progress: { kind: 'rated', done: person.done, total: person.total ?? 0 },
+        skip: person.total === 0,
+      });
+    }
+  }
+
+  const refinementMeetings = await db
+    .select()
+    .from(refinements)
+    .where(
+      and(
+        isNotNull(refinements.asyncEndsAt),
+        isNull(refinements.asyncRevealedAt),
+        isNull(refinements.asyncRemindedAt),
+        isNull(refinements.archivedAt),
+        gt(refinements.asyncEndsAt, now),
+        lte(refinements.asyncEndsAt, remindFrom),
+        lt(
+          refinements.createdAt,
+          sql`${refinements.asyncEndsAt} - make_interval(hours => ${ASYNC_REMINDER_HOURS})`,
+        ),
+      ),
+    );
+  for (const meeting of refinementMeetings) {
+    const [claimed] = await db
+      .update(refinements)
+      .set({ asyncRemindedAt: now })
+      .where(and(eq(refinements.id, meeting.id), isNull(refinements.asyncRemindedAt)))
+      .returning({ id: refinements.id });
+    if (!claimed) continue;
+    const meetingName = refinementsCodec.decrypt(await getOrgCrypto(meeting.organizationId), {
+      name: meeting.name,
+    }).name;
+    for (const person of (await refinementProgress(meeting)).filter((entry) => !entry.finished)) {
+      await remind(sendEmail, person, {
+        kind: 'refinement',
+        id: meeting.id,
+        name: meetingName,
+        endsAt: meeting.asyncEndsAt!,
+        progress: { kind: 'checked', done: person.done, total: person.total ?? 0 },
+        // Nobody is waited for until there is a story to check.
+        skip: person.total === 0,
+      });
+    }
+  }
 }
 
 /** Sends one reminder. One that cannot be sent is logged and does not stop the others. */
@@ -405,11 +684,41 @@ export async function runAsyncMeetings(sendEmail: SendEmail | undefined) {
           lte(retrospectives.asyncEndsAt, now),
         ),
       ),
+    health_check: await db
+      .select({
+        id: healthChecks.id,
+        organizationId: healthChecks.organizationId,
+        isPrivate: healthChecks.isPrivate,
+      })
+      .from(healthChecks)
+      .where(
+        and(
+          isNotNull(healthChecks.asyncEndsAt),
+          isNull(healthChecks.asyncRevealedAt),
+          lte(healthChecks.asyncEndsAt, now),
+        ),
+      ),
+    refinement: await db
+      .select({ id: refinements.id, organizationId: refinements.organizationId })
+      .from(refinements)
+      .where(
+        and(
+          isNotNull(refinements.asyncEndsAt),
+          isNull(refinements.asyncRevealedAt),
+          lte(refinements.asyncEndsAt, now),
+        ),
+      ),
   };
-  for (const kind of ['planning', 'retrospective'] as const) {
+  const revealers: Record<AsyncKind, (id: string) => Promise<boolean>> = {
+    planning: revealPlanning,
+    retrospective: revealRetrospective,
+    health_check: revealHealthCheck,
+    refinement: revealRefinement,
+  };
+  for (const kind of ['planning', 'retrospective', 'health_check', 'refinement'] as const) {
     for (const meeting of ended[kind]) {
       const { id, organizationId } = meeting;
-      const revealed = await (kind === 'planning' ? revealPlanning(id) : revealRetrospective(id));
+      const revealed = await revealers[kind](id);
       if (!revealed) continue;
       if (!('isPrivate' in meeting && meeting.isPrivate)) {
         await announceReveal(kind, organizationId, id);

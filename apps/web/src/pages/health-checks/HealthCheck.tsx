@@ -34,6 +34,7 @@ import { NewItemFields } from '../actions/NewItemFields.tsx';
 import { RemoveButton, SendAll, SendControls } from '../actions/Sending.tsx';
 import { ActionListLink, TeamActions } from '../actions/TeamActions.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
+import { AsyncBanner, useAsyncStart } from '../retrospectives/AsyncMeeting.tsx';
 import { ChooseDestination } from '../retrospectives/ChooseDestination.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
 import { ScheduleNext } from '../../components/ScheduleNext.tsx';
@@ -294,6 +295,7 @@ export function HealthCheck({
   const [voteIndex, setVoteIndex] = useState(0);
   // On a shared screen: the areas and results large, without the presenter's own votes.
   const presenting = usePresenting();
+  const setupAsync = useAsyncStart();
   useKeepFocus(state);
 
   const currentAreaId = state?.currentAreaId;
@@ -412,7 +414,7 @@ export function HealthCheck({
             ? undefined
             : {
                 path: `/health-checks/${id}`,
-                extra: state.canManageGuests && state.guestLinksAllowed && (
+                extra: state.canManageGuests && state.guestLinksAllowed && !state.async?.open && (
                   <GuestLink basePath={base} state={state} description={t('guests.description')} kept={t('guests.kept')} />
                 ),
               }
@@ -424,6 +426,23 @@ export function HealthCheck({
 
       <div className={cn(column && 'mx-auto max-w-3xl')}>
       <div className="mb-8 space-y-4">
+        {state.async && (
+          <AsyncBanner
+            meeting={state.async}
+            progress={(person) => t('async.progress', { done: person.done, total: person.total ?? 0 })}
+            onSwitch={() => send('POST', 'mode', { mode: 'live' })}
+            switchDescription={t('async.switchDescription')}
+          >
+            {state.async.open && (
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {t('async.completion', {
+                  completed: state.async.completedCount,
+                  count: state.async.expectedCount,
+                })}
+              </p>
+            )}
+          </AsyncBanner>
+        )}
 
         <ul className="flex flex-wrap gap-2" aria-label={t('participants')}>
           {state.participants.map((person) => (
@@ -539,7 +558,15 @@ export function HealthCheck({
                 </div>
               </Form>
               {state.areas.length > 0 && (
-                <Button onClick={() => send('POST', 'start')}>{t('setup.startVoting')}</Button>
+                <div className="space-y-3">
+                  {setupAsync.fields}
+                  <Button
+                    disabled={!setupAsync.valid}
+                    onClick={() => send('POST', 'start', setupAsync.body)}
+                  >
+                    {t('setup.startVoting')}
+                  </Button>
+                </div>
               )}
             </>
           )}
@@ -557,8 +584,8 @@ export function HealthCheck({
               {readOnly
                 ? t('voting.notRevealed')
                 : presenting
-                  ? `${t('voting.voters', { count: state.voters })} ${t('voting.secret')}`
-                  : `${t('voting.progress', { voted, total: state.areas.length })} ${t('voting.voters', { count: state.voters })} ${t('voting.secret')}`}
+                  ? `${t('voting.voters', { count: state.voters })} ${state.async?.open ? t('voting.secretAsync') : t('voting.secret')}`
+                  : `${t('voting.progress', { voted, total: state.areas.length })} ${t('voting.voters', { count: state.voters })} ${state.async?.open ? t('voting.secretAsync') : t('voting.secret')}`}
             </p>
           </div>
 
@@ -631,7 +658,7 @@ export function HealthCheck({
                   </Button>
                 )}
               </nav>
-              {facilitating && (
+              {facilitating && !state.async?.open && (
                 <div className={cn('space-y-2', presenting && 'order-first')}>
                   <ConfirmButton
                     variant="default"

@@ -7,6 +7,7 @@ import { MeetingList, MeetingRow } from '../../components/MeetingRow.tsx';
 import { api, errorMessage } from '../../api.ts';
 import { InlineForm, PageHeader } from '../../ui.tsx';
 import { ArchivedMeetings } from '../meeting/ArchivedMeetings.tsx';
+import { AsyncBadge, useAsyncStart } from '../retrospectives/AsyncMeeting.tsx';
 import { MeetingMenu, TeamFilter, TeamPicker, useTeamLabel } from '../teams/TeamControls.tsx';
 import {
   startTeam,
@@ -32,6 +33,7 @@ export function Refinements() {
   const [startIn, setStartIn] = useStartTeam(defaultTeamId);
   const teamFilter = useTeamFilter(teams);
   const teamLabel = useTeamLabel(teams);
+  const asyncStart = useAsyncStart(t('async.start'));
 
   const load = useCallback(() => {
     api<(RefinementSummary & InTeam)[]>('GET', `/api/refinements?${teamFilter.query}`).then(
@@ -73,11 +75,13 @@ export function Refinements() {
           label={t('list.startLabel')}
           placeholder={t('list.startPlaceholder')}
           submitLabel={t('list.start')}
+          disabled={!asyncStart.valid}
           action={async (name) => {
             try {
               const meeting = await api<{ id: string }>('POST', '/api/refinements', {
                 name,
                 ...startTeam(startIn),
+                ...asyncStart.body,
               });
               navigate(`/refinement/${meeting.id}`);
             } catch (failure) {
@@ -86,6 +90,7 @@ export function Refinements() {
           }}
         >
           <TeamPicker id="refinement-team" teams={teams} value={startIn} onChange={setStartIn} />
+          {asyncStart.fields}
         </InlineForm>
       </PageHeader>
 
@@ -121,6 +126,7 @@ export function Refinements() {
                 key={meeting.id}
                 to={`/refinement/${meeting.id}`}
                 name={meeting.name}
+                badges={<AsyncBadge endsAt={meeting.asyncEndsAt} revealedAt={meeting.asyncRevealedAt} />}
                 date={{ at: meeting.createdAt }}
                 team={teamLabel(meeting.teamId)}
                 action={

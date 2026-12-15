@@ -132,5 +132,27 @@
     "createSplitsDescription": "Jede neue Story ohne Ticket wird zu einem.",
     "createSplitsSubmit_one": "{{count}} Ticket erstellen",
     "createSplitsSubmit_other": "{{count}} Tickets erstellen"
+  },
+  "async": {
+    "start": "Asynchrone Vorbereitung: Stories vor dem Live-Termin prüfen",
+    "progress": "{{done}} von {{total}} Stories geprüft",
+    "startLive": "Live-Besprechung starten",
+    "startLiveTitle": "Live-Besprechung jetzt starten?",
+    "switchDescription": "Die Antworten aller auf „Verstehen wir das?“ werden jetzt aufgedeckt, und Stories mit geringem Verständnis stehen zuerst. Das lässt sich nicht rückgängig machen.",
+    "secretHint": "Ihre Antwort bleibt geheim, bis die Vorbereitung endet oder das Team die Live-Besprechung startet.",
+    "questionsTitle": "Fragen und Notizen vorab",
+    "questionsPlaceholder": "Hinterlassen Sie offene Fragen oder Notizen vor dem Live-Termin. Markdown wird unterstützt.",
+    "previous": "Vorherige Story",
+    "next": "Nächste Story",
+    "skip": "Erstmal überspringen",
+    "allChecked": "Sie haben alle Stories geprüft.",
+    "notChecked": "Nicht geprüft",
+    "youCheckedSr": "Ihre Antwort:",
+    "hasNotes": "Hat Notizen",
+    "resultsTitle": "Ergebnisse der Vorbereitung",
+    "resultsHint": "Stories mit geringem Verständnis stehen zuerst, damit sich das Team im Live-Termin darauf konzentrieren kann.",
+    "lowUnderstanding": "Geringes Verständnis",
+    "discuss": "Besprechen",
+    "prioritizedHint": "Nach geringstem Verständnis zuerst sortiert."
   }
 }

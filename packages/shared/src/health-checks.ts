@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { HealthCheckAsyncState } from './index.ts';
 
 // ── Team health checks ──────────────────────────────────────────────────────
 
@@ -134,6 +135,9 @@ export type HealthCheckSummary = {
   archivedAt: string | null;
   /** Whether only members of its team (and invited guests) can see and join it. */
   isPrivate: boolean;
+  /** For a health check started as async: when voting ends, and when it was revealed. Both null for a live one. */
+  asyncEndsAt: string | null;
+  asyncRevealedAt: string | null;
 };
 
 /** How many people chose each rating (or each trend) on one area. Never who. */
@@ -256,6 +260,8 @@ export type HealthCheckState = {
   isPrivate: boolean;
   /** Whether the viewer may turn team-only privacy on or off. */
   canChangePrivacy: boolean;
+  /** Set for a health check that was started as async; null for a live one. */
+  async: HealthCheckAsyncState | null;
 };
 
 /** How one area went in each of a team's past health checks, oldest first. */

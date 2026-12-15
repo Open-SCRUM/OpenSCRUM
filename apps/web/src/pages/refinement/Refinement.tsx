@@ -1,4 +1,5 @@
 import {
+  isLowUnderstanding,
   MAX_REFINEMENT_NOTES_LENGTH,
   MAX_SPLIT_STORIES,
   REFINEMENT_OUTCOMES,
@@ -8,10 +9,23 @@ import {
   type MeetingGuestState,
   type RefinementOutcome,
   type RefinementState,
+  type RefinementStoryAsyncDetails,
   type StorySync,
   type Understanding,
 } from '@openscrum/shared';
-import { Check, FilePlus2, ListChecks, LoaderCircle, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  FilePlus2,
+  ListChecks,
+  LoaderCircle,
+  MessageSquareText,
+  ThumbsDown,
+  ThumbsUp,
+  X,
+} from 'lucide-react';
 import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
@@ -28,6 +42,7 @@ import { initials, OrganisationContext } from '../../organisation.ts';
 import { Button, ConfirmButton, ErrorMessage, InlineForm, PageTitle } from '../../ui.tsx';
 import { ImportStories } from '../ImportStories.tsx';
 import { BackToMeeting, MeetingHeader, MeetingLoading } from '../meeting/MeetingHeader.tsx';
+import { AsyncBanner } from '../retrospectives/AsyncMeeting.tsx';
 import { usePresenting } from '../meeting/presenting.ts';
 import { useReveal, useSettled } from '../meeting/reveal.ts';
 import { cardShape, TurningCard } from '../meeting/stage/card.tsx';
@@ -93,11 +108,15 @@ function Notes({
   saved,
   onSave,
   readOnly,
+  label,
+  placeholder,
 }: {
   saved: string;
   onSave: (notes: string) => Promise<void>;
   /** An archived meeting's notes can be read but not changed. */
   readOnly: boolean;
+  label?: string;
+  placeholder?: string;
 }) {
   const { t } = useTranslation('refinement');
   // undefined while you have not changed anything, so changes from others show up.
@@ -121,8 +140,8 @@ function Notes({
   return (
     <div className="space-y-2">
       <Textarea
-        aria-label={t('notes.title')}
-        placeholder={t('notes.placeholder')}
+        aria-label={label ?? t('notes.title')}
+        placeholder={placeholder ?? t('notes.placeholder')}
         maxLength={MAX_REFINEMENT_NOTES_LENGTH}
         className="max-h-80 min-h-24"
         value={draft ?? saved}
@@ -135,6 +154,93 @@ function Notes({
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * After pre-meeting async prep is revealed: lists stories prioritized by lowest
+ * understanding first, highlighting those that need discussion in the live call.
+ */
+function AsyncPrepResults({
+  state,
+  facilitating,
+  onDiscuss,
+}: {
+  state: RefinementState;
+  facilitating: boolean;
+  onDiscuss: (storyId: string) => void;
+}) {
+  const { t } = useTranslation('refinement');
+  const meeting = state.async!;
+  const hasAny = state.stories.some(
+    (story) => (meeting.results[story.id] ?? []).length > 0 || story.hasNotes,
+  );
+  if (!hasAny) return null;
+
+  return (
+    <section
+      aria-labelledby="async-prep-results"
+      className="mb-8 space-y-4 rounded-xl border bg-card p-5 sm:p-6"
+    >
+      <div className="space-y-1">
+        <h2 id="async-prep-results" className="font-semibold">
+          {t('async.resultsTitle')}
+        </h2>
+        <p className="max-w-prose text-sm text-muted-foreground">{t('async.resultsHint')}</p>
+      </div>
+      <ol className="divide-y rounded-lg border">
+        {state.stories.map((story) => {
+          const answers = meeting.results[story.id] ?? [];
+          const values = answers.map((entry) => entry.value);
+          const low = isLowUnderstanding(values);
+          const summary = understandingOf(values);
+          const summaryText =
+            summary.answers === 0
+              ? t('understand.noAnswers')
+              : summary.agreed
+                ? t('understand.everyone')
+                : summary.counts
+                    .map(({ value, count }) => t(`understand.count.${value}`, { count }))
+                    .join(' · ');
+          return (
+            <li
+              key={story.id}
+              className={cn(
+                'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2.5 text-sm',
+                low && 'bg-warning-soft/40 shadow-[inset_3px_0_0_var(--color-warning-text)]',
+              )}
+            >
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <span className="min-w-0 font-medium wrap-anywhere">{story.title}</span>
+                {low && (
+                  <Badge
+                    variant="outline"
+                    className="gap-1 border-transparent bg-warning-soft text-warning-text"
+                  >
+                    <AlertTriangle aria-hidden className="size-3" />
+                    {t('async.lowUnderstanding')}
+                  </Badge>
+                )}
+                {story.hasNotes && (
+                  <Badge variant="secondary" className="gap-1">
+                    <MessageSquareText aria-hidden className="size-3" />
+                    {t('async.hasNotes')}
+                  </Badge>
+                )}
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-3">
+                <span className="text-muted-foreground">{summaryText}</span>
+                {facilitating && story.id !== state.currentStoryId && (
+                  <Button variant="outline" size="sm" onClick={() => onDiscuss(story.id)}>
+                    {t('async.discuss')}
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -347,14 +453,43 @@ export function Refinement({
   const presenting = usePresenting();
   useKeepFocus(state);
 
+  // During async prep each person browses stories in their own order, starting
+  // at the first story they have not checked yet.
+  const asyncOpen = state?.async?.open === true;
+  const [viewingId, setViewingId] = useState<string>();
+  const viewedId = asyncOpen
+    ? (state!.stories.find((story) => story.id === viewingId)?.id ??
+      state!.async!.nextStoryId ??
+      state!.stories[0]?.id)
+    : undefined;
+  const [viewedData, setViewedData] = useState<{
+    storyId: string;
+    data: RefinementStoryAsyncDetails;
+  }>();
+  useEffect(() => {
+    if (!viewedId) return;
+    let cancelled = false;
+    api<RefinementStoryAsyncDetails>('GET', `/api/refinements/${id}/stories/${viewedId}/details`).then(
+      (data) => {
+        if (!cancelled) setViewedData({ storyId: viewedId, data });
+      },
+      () => {
+        if (!cancelled) setViewedData(undefined);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [id, viewedId, state]);
+
   // Anyone can reveal the answers, so the reveal can land while someone else
   // is mid-tap. Answers are locked once they are revealed, and Ask again,
   // which lands where they were, ignores taps until the reveal has settled.
   const currentStoryId = state?.currentStoryId;
   const revealed = state?.revealed ?? false;
-  useEffect(() => setError(undefined), [currentStoryId]);
+  useEffect(() => setError(undefined), [currentStoryId, viewedId]);
   const announcement = useStoryAnnouncement(
-    state !== undefined && state !== null,
+    state !== undefined && state !== null && !asyncOpen,
     currentStoryId,
     state?.stories.find((story) => story.id === currentStoryId)?.title,
     t('nowDiscussing'),
@@ -376,10 +511,10 @@ export function Refinement({
   // Where the story being discussed stands with its tracker, fetched again
   // whenever anything that could be sent changes. Not on the shared screen,
   // nor in an archived meeting, where nothing can be sent, nor for a guest,
-  // who sends nothing.
+  // who sends nothing, nor during async prep.
   const currentStory = state?.stories.find((story) => story.id === currentStoryId);
   const [sync, setSync] = useStorySync(
-    state && currentStoryId && !state.archived && !presenting && !state.viewerIsGuest
+    state && currentStoryId && !state.archived && !presenting && !state.viewerIsGuest && !asyncOpen
       ? `/api/refinements/${id}/stories/${currentStoryId}`
       : undefined,
     JSON.stringify([
@@ -435,6 +570,15 @@ export function Refinement({
   // the meeting on; everyone else does not see them.
   const facilitating = !readOnly && state.canFacilitate;
   const current = state.stories.find((story) => story.id === state.currentStoryId);
+  const viewed = asyncOpen ? state.stories.find((story) => story.id === viewedId) : undefined;
+  const viewedIndex = viewed ? state.stories.findIndex((story) => story.id === viewed.id) : -1;
+  const previousViewed = viewedIndex > 0 ? state.stories[viewedIndex - 1] : undefined;
+  const nextViewed =
+    viewedIndex >= 0 && viewedIndex < state.stories.length - 1
+      ? state.stories[viewedIndex + 1]
+      : undefined;
+  const activeViewedData = viewed && viewedData?.storyId === viewed.id ? viewedData.data : undefined;
+  const asyncRevealed = Boolean(state.async && !state.async.open);
   const answerOf = (userId: string) => state.understanding.find((answer) => answer.userId === userId);
   const myAnswer = answerOf(viewerId)?.value;
   const myName = state.participants.find((person) => person.userId === viewerId)?.name;
@@ -530,8 +674,12 @@ export function Refinement({
         noun={t('noun')}
         deleteDescription={t('deleteDescription')}
         list={{ path: '/refinement', label: t('list.all') }}
-        // Presenting, the timer is drawn large in the meeting instead.
-        status={!readOnly && !presenting && <Timer kind="refinement" id={id} canControl={state.canFacilitate} />}
+        // Presenting, the timer is drawn large in the meeting instead. Not used while async prep is open.
+        status={
+          !readOnly && !presenting && !asyncOpen && (
+            <Timer kind="refinement" id={id} canControl={state.canFacilitate} />
+          )
+        }
         host={
           readOnly || guest
             ? undefined
@@ -556,7 +704,7 @@ export function Refinement({
             ? undefined
             : {
                 path: `/refinement/${id}`,
-                extra: state.canManageGuests && state.guestLinksAllowed && (
+                extra: state.canManageGuests && state.guestLinksAllowed && !asyncOpen && (
                   <GuestLink basePath={base} state={state} description={t('guests.description')} kept={t('guests.kept')} />
                 ),
               }
@@ -567,8 +715,21 @@ export function Refinement({
       />
 
       <div className="mb-8 space-y-4 empty:hidden">
+        {state.async && (
+          <AsyncBanner
+            meeting={state.async}
+            progress={(person) =>
+              t('async.progress', { done: person.done, total: person.total ?? 0 })
+            }
+            onSwitch={() => send('POST', 'mode', { mode: 'live' })}
+            switchLabel={t('async.startLive')}
+            switchTitle={t('async.startLiveTitle')}
+            switchDescription={t('async.switchDescription')}
+          />
+        )}
+
         {/* Who is here. With a story to discuss, its stage shows them instead, as tiles. */}
-        {(showSummary || !current) && (
+        {!asyncOpen && (showSummary || !current) && (
           <ul className="flex flex-wrap gap-2" aria-label={t('peopleHere')}>
             {state.participants.map((person) => (
               <li
@@ -643,6 +804,14 @@ export function Refinement({
         // The story being discussed leads; the list of stories supports it,
         // to its left on a wide screen, as planning's queue is, and after it
         // on a narrow one. Presenting, the story has the screen to itself.
+        <>
+        {asyncRevealed && !presenting && (
+          <AsyncPrepResults
+            state={state}
+            facilitating={facilitating}
+            onDiscuss={(storyId) => send('POST', 'current-story', { storyId })}
+          />
+        )}
         <div
           className={cn(
             'grid items-start gap-x-10 gap-y-12',
@@ -654,6 +823,177 @@ export function Refinement({
             aria-labelledby="current-story"
             className={cn(!presenting && 'sm:rounded-xl sm:border sm:bg-card sm:p-7')}
           >
+            {asyncOpen ? (
+              !viewed ? (
+                <p id="current-story" className="text-muted-foreground">
+                  {t('stories.choose')}
+                </p>
+              ) : (
+                <div className="space-y-8">
+                  <div>
+                    <h2
+                      id="current-story"
+                      className="text-xl font-semibold text-balance wrap-anywhere"
+                    >
+                      {viewed.title}
+                    </h2>
+                    {activeViewedData && (
+                      <StoryDetails
+                        key={viewed.id}
+                        basePath={`${base}/stories/${viewed.id}`}
+                        story={viewed}
+                        details={activeViewedData.details}
+                        readOnly
+                      />
+                    )}
+                  </div>
+
+                  {!readOnly && !guest && (
+                    <section aria-labelledby="async-understand-heading" className="space-y-3">
+                      <h3 id="async-understand-heading" className="font-semibold lg:text-xl">
+                        {t('understand.title')}
+                      </h3>
+                      <p className="text-sm text-fg-muted">{t('async.secretHint')}</p>
+                      <div
+                        className="flex flex-wrap gap-2"
+                        role="group"
+                        aria-label={t('understand.yourAnswer')}
+                      >
+                        {UNDERSTANDING_VALUES.map((value) => {
+                          const chosen = state.async!.myChecks[viewed.id] === value;
+                          return (
+                            <Button
+                              key={value}
+                              variant="outline"
+                              size="lg"
+                              className={cn(
+                                'pointer-coarse:min-h-12',
+                                chosen &&
+                                  'border-meeting bg-meeting text-on-fill hover:bg-meeting hover:text-on-fill',
+                              )}
+                              aria-pressed={chosen}
+                              onClick={() =>
+                                send('POST', 'async/understanding', { storyId: viewed.id, value })
+                              }
+                            >
+                              <Thumb value={value} className="size-4" />
+                              {t(`understand.${value}`)}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+
+                  <section
+                    key={`async-notes-${viewed.id}`}
+                    aria-labelledby="async-notes-heading"
+                    className="space-y-3"
+                  >
+                    <h3 id="async-notes-heading" className="font-semibold">
+                      {t('async.questionsTitle')}
+                    </h3>
+                    <Notes
+                      readOnly={readOnly}
+                      saved={activeViewedData?.notes ?? ''}
+                      label={t('async.questionsTitle')}
+                      placeholder={t('async.questionsPlaceholder')}
+                      onSave={async (notes) =>
+                        setError(
+                          await errorMessage(
+                            api('POST', `${base}/stories/${viewed.id}/notes`, { notes }),
+                          ),
+                        )
+                      }
+                    />
+                  </section>
+
+                  <section aria-labelledby="async-criteria-heading" className="space-y-3">
+                    <h3 id="async-criteria-heading" className="font-semibold">
+                      {t('criteria.title')}
+                    </h3>
+                    {activeViewedData && activeViewedData.criteria.length > 0 && (
+                      <ul className="space-y-1">
+                        {activeViewedData.criteria.map((criterion) => (
+                          <li key={criterion.id} className="flex items-start gap-2">
+                            <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 py-1.5 text-sm">
+                              {readOnly ? (
+                                <Check
+                                  aria-hidden
+                                  className={cn('mt-0.5 size-4 shrink-0', !criterion.done && 'invisible')}
+                                />
+                              ) : (
+                                <Checkbox
+                                  className="mt-0.5"
+                                  checked={criterion.done}
+                                  onCheckedChange={(done) =>
+                                    send('POST', `criteria/${criterion.id}/done`, {
+                                      done: done === true,
+                                    })
+                                  }
+                                />
+                              )}
+                              <span
+                                className={cn(
+                                  'wrap-anywhere',
+                                  criterion.done && 'text-muted-foreground line-through',
+                                )}
+                              >
+                                {criterion.text}
+                              </span>
+                            </label>
+                            {!readOnly && (
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={t('criteria.remove', { text: criterion.text })}
+                                onClick={() => send('DELETE', `criteria/${criterion.id}`)}
+                              >
+                                <X />
+                              </Button>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {!readOnly && (
+                      <InlineForm
+                        label={t('criteria.newLabel')}
+                        placeholder={t('criteria.newPlaceholder')}
+                        submitLabel={t('add')}
+                        action={(text) =>
+                          errorMessage(api('POST', `${base}/stories/${viewed.id}/criteria`, { text }))
+                        }
+                      />
+                    )}
+                  </section>
+
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
+                    {previousViewed && (
+                      <Button variant="ghost" onClick={() => setViewingId(previousViewed.id)}>
+                        <ArrowLeft />
+                        {t('async.previous')}
+                      </Button>
+                    )}
+                    {nextViewed && (
+                      <Button
+                        variant={state.async!.myChecks[viewed.id] ? 'default' : 'outline'}
+                        onClick={() => setViewingId(nextViewed.id)}
+                      >
+                        {state.async!.myChecks[viewed.id] ? t('async.next') : t('async.skip')}
+                        <ArrowRight />
+                      </Button>
+                    )}
+                    {state.async!.mine?.finished && (
+                      <p role="status" className="text-sm text-muted-foreground">
+                        {t('async.allChecked')}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
+            ) : (
+            <>
             <p role="status" className="sr-only">
               {announcement}
             </p>
@@ -985,6 +1325,8 @@ export function Refinement({
                 </section>
               </div>
             )}
+            </>
+            )}
           </section>
 
           <aside
@@ -992,11 +1334,16 @@ export function Refinement({
             aria-labelledby="stories-heading"
             className="space-y-5 lg:sticky lg:top-18 lg:order-first lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-hairline lg:pr-4 lg:pb-4"
           >
-            <h2 id="stories-heading" className="font-semibold">
-              {t('stories.title')}
-            </h2>
+            <div className="space-y-1">
+              <h2 id="stories-heading" className="font-semibold">
+                {t('stories.title')}
+              </h2>
+              {asyncRevealed && (
+                <p className="text-xs text-muted-foreground">{t('async.prioritizedHint')}</p>
+              )}
+            </div>
 
-            {!storiesReadOnly && state.readyToPlan > 0 && planReady}
+            {!storiesReadOnly && !asyncOpen && state.readyToPlan > 0 && planReady}
 
             {/* Adding comes before the list, so it is always within reach
                 however long the list grows. */}
@@ -1008,50 +1355,96 @@ export function Refinement({
             )}
 
             <ol className="divide-y overflow-hidden rounded-lg border bg-card">
-              {state.stories.map((story) => (
+              {state.stories.map((story) => {
+                const selected = story.id === (asyncOpen ? viewed?.id : current?.id);
+                const myAsyncCheck = asyncOpen ? state.async?.myChecks[story.id] : undefined;
+                const revealedStoryChecks = asyncRevealed
+                  ? (state.async?.results[story.id] ?? []).map((entry) => entry.value)
+                  : [];
+                const low = asyncRevealed && isLowUnderstanding(revealedStoryChecks);
+                return (
                 <li
                   key={story.id}
                   className={cn(
                     'flex items-start gap-2 py-1.5 pr-1.5 pl-3',
-                    story.id === current?.id && 'bg-meeting-soft',
+                    selected && 'bg-meeting-soft',
+                    low && !selected && 'bg-warning-soft/30',
+                    low && 'shadow-[inset_3px_0_0_var(--color-warning-text)]',
                   )}
                 >
                   <div className="min-w-0 flex-1 py-1">
-                    {facilitating ? (
+                    {asyncOpen || facilitating ? (
                       <button
                         className="block w-full rounded-sm text-left text-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-10"
-                        aria-current={story.id === current?.id}
+                        aria-current={selected}
                         title={story.title}
-                        onClick={() => send('POST', 'current-story', { storyId: story.id })}
+                        onClick={() =>
+                          asyncOpen
+                            ? setViewingId(story.id)
+                            : send('POST', 'current-story', { storyId: story.id })
+                        }
                       >
                         <span className="line-clamp-2 wrap-anywhere">{story.title}</span>
                       </button>
                     ) : (
                       <p
                         className="py-1 text-sm"
-                        aria-current={story.id === current?.id}
+                        aria-current={selected}
                         title={story.title}
                       >
                         <span className="line-clamp-2 wrap-anywhere">{story.title}</span>
                       </p>
                     )}
-                    {story.externalKey &&
-                      (story.externalUrl ? (
-                        <a
-                          className="text-xs font-semibold text-brand-text underline underline-offset-2"
-                          href={story.externalUrl}
-                          target="_blank"
-                          rel="noreferrer"
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      {story.externalKey &&
+                        (story.externalUrl ? (
+                          <a
+                            className="text-xs font-semibold text-brand-text underline underline-offset-2"
+                            href={story.externalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {story.externalKey}
+                          </a>
+                        ) : (
+                          <span className="text-xs font-semibold text-muted-foreground">
+                            {story.externalKey}
+                          </span>
+                        ))}
+                      {story.hasNotes && (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+                          title={t('async.hasNotes')}
                         >
-                          {story.externalKey}
-                        </a>
-                      ) : (
-                        <span className="text-xs font-semibold text-muted-foreground">
-                          {story.externalKey}
+                          <MessageSquareText aria-hidden className="size-3" />
+                          <span className="sr-only">{t('async.hasNotes')}</span>
                         </span>
-                      ))}
+                      )}
+                      {low && (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-transparent bg-warning-soft px-1.5 py-0 text-xs text-warning-text"
+                        >
+                          <AlertTriangle aria-hidden className="size-3" />
+                          {t('async.lowUnderstanding')}
+                        </Badge>
+                      )}
+                    </div>
                   </div>
-                  {story.outcome && (
+                  {asyncOpen && !guest && (
+                    myAsyncCheck ? (
+                      <Badge variant="secondary" className="mt-1.5 shrink-0 gap-1">
+                        <Check aria-hidden className="size-3" />
+                        <span className="sr-only">{t('async.youCheckedSr')}</span>
+                        {t(`understand.short.${myAsyncCheck}`)}
+                      </Badge>
+                    ) : (
+                      <span className="mt-2 shrink-0 text-xs text-muted-foreground">
+                        {t('async.notChecked')}
+                      </span>
+                    )
+                  )}
+                  {!asyncOpen && story.outcome && (
                     <Badge variant="outline" className={cn('mt-1.5', outcomeStyle[story.outcome])}>
                       {story.planned ? t('outcome.plannedBadge') : t(`outcome.${story.outcome}`)}
                     </Badge>
@@ -1071,10 +1464,12 @@ export function Refinement({
                     </ConfirmButton>
                   )}
                 </li>
-              ))}
+                );
+              })}
             </ol>
           </aside>
         </div>
+        </>
       )}
     </div>
   );

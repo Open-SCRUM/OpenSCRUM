@@ -1,5 +1,7 @@
 import {
   addHealthActionSchema,
+  asyncModeSchema,
+  asyncStartSchema,
   createHealthCheckSchema,
   DEFAULT_HEALTH_AREAS,
   facilitatedSchema,
@@ -25,6 +27,7 @@ import {
   type HealthAreaDefinition,
   type HealthAreaResult,
   type HealthAreaState,
+  type HealthCheckAsyncState,
   type HealthCheckPhase,
   type HealthCheckState,
   type HealthHistory,
@@ -49,6 +52,14 @@ import {
   sendTarget,
   teamActionsChannel,
 } from './action-items.ts';
+import {
+  announceReveal,
+  endTimeFrom,
+  healthCheckProgress,
+  isAsyncOpen,
+  onReveal,
+  revealHealthCheck,
+} from './async-meetings.ts';
 import { db } from './db/client.ts';
 import {
   admitGuests,
@@ -159,6 +170,10 @@ export type NewHealthCheck = {
   /** For one a recurring series creates: the series, and the date it is for. */
   seriesId?: string;
   scheduledFor?: Date;
+  /** For an async health check: when voting closes and results reveal automatically. */
+  asyncEndsAt?: Date | null;
+  /** Starting phase: 'setup' for live health checks, 'voting' when started as async. */
+  phase?: HealthCheckPhase;
 };
 
 /**
@@ -317,6 +332,14 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   const channelFor = (organizationId: string, healthCheckId: string) =>
     meetingChannel('health-check', organizationId, healthCheckId);
 
+  // The end-time job reveals async health checks by itself, so it tells everyone who has one open.
+  const stopListening = onReveal((reveal) => {
+    if (reveal.kind === 'health_check') {
+      pubsub.publish(channelFor(reveal.organizationId, reveal.id), 'changed');
+    }
+  });
+  app.addHook('onClose', async () => stopListening());
+
   /** The health check and the user's role, if it is in this organisation and the user may see it. */
   async function findHealthCheck(organizationId: string, id: string, userId: string) {
     if (!isUuid(id)) return undefined;
@@ -419,6 +442,41 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
   }
 
   /**
+   * What the viewer may see of a health check started as async, or null for a
+   * live one. Preserves strict anonymity: only the viewer's own progress and
+   * aggregate completion counts are ever returned — `people` is always null.
+   */
+  async function asyncStateOf(
+    healthCheck: HealthCheck,
+    viewerId: string,
+    guest: boolean,
+    facilitates: boolean,
+  ): Promise<HealthCheckAsyncState | null> {
+    if (!healthCheck.asyncEndsAt) return null;
+    const open = isAsyncOpen(healthCheck);
+    const state: HealthCheckAsyncState = {
+      endsAt: healthCheck.asyncEndsAt.toISOString(),
+      revealedAt: healthCheck.asyncRevealedAt?.toISOString() ?? null,
+      open,
+      mine: null,
+      // Strict anonymity: never list who has voted or finished on a health check.
+      people: null,
+      canSwitchToLive: open && facilitates,
+      completedCount: 0,
+      expectedCount: 0,
+    };
+    if (!open) return state;
+    const progress = await healthCheckProgress(healthCheck);
+    if (!guest) {
+      const own = progress.find((person) => person.userId === viewerId);
+      state.mine = own ? { done: own.done, total: own.total, finished: own.finished } : null;
+    }
+    state.completedCount = progress.filter((person) => person.finished).length;
+    state.expectedCount = progress.length;
+    return state;
+  }
+
+  /**
    * What the viewer is allowed to see of the health check right now. A guest
    * sees what a member does of this one health check, and nothing of the
    * team's earlier ones, its other action items, or where items can be sent.
@@ -484,6 +542,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     });
 
     const participants = presence.list(channelFor(organizationId, healthCheck.id));
+    const facilitates = !guest && canFacilitate(healthCheck, viewerId);
     const canChangePrivacy =
       !guest && (await canChangeMeetingPrivacy(organizationId, healthCheck, viewerId, role));
     return {
@@ -495,7 +554,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       facilitated: healthCheck.facilitated,
       facilitatorId: healthCheck.facilitatorId,
       // A guest runs nothing: setting up, revealing, and the link are for members.
-      canFacilitate: !guest && canFacilitate(healthCheck, viewerId),
+      canFacilitate: facilitates,
       canTakeOver: isAdmin(role) && healthCheck.facilitatorId !== viewerId,
       canSetUp: !guest && canSetUp(healthCheck, viewerId, role),
       participants,
@@ -515,6 +574,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
       seriesId: guest ? null : await seriesShownFor(healthCheck),
       isPrivate: Boolean(healthCheck.isPrivate && healthCheck.teamId),
       canChangePrivacy,
+      async: await asyncStateOf(healthCheck, viewerId, guest, facilitates),
       ...(await meetingActions('health-check', healthCheck, guest, guest ? undefined : viewerId)),
       sendTo: guest ? [] : await actionTargets(organizationId, healthCheck.teamId),
       ...(await guestStateOf(
@@ -539,6 +599,8 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           archivedAt: healthChecks.archivedAt,
           teamId: healthChecks.teamId,
           isPrivate: healthChecks.isPrivate,
+          asyncEndsAt: healthChecks.asyncEndsAt,
+          asyncRevealedAt: healthChecks.asyncRevealedAt,
         })
         .from(healthChecks)
         .where(
@@ -580,6 +642,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     const { user, organizationId } = request.org!;
     await checkMeetingQuota(organizationId, app.limits.meetingsPerOrganisation);
     const teamId = await chosenTeam(organizationId, request.body);
+    const asyncEndsAt = endTimeFrom(request.body);
     const defaults = await meetingDefaults(organizationId, teamId);
     const isPrivate = body.data.isPrivate ?? (teamId ? defaults.privateHealthChecks : false);
     if (isPrivate && !teamId) {
@@ -597,6 +660,9 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
           isPrivate,
           createdBy: user.id,
           areas: DEFAULT_HEALTH_AREAS,
+          asyncEndsAt,
+          // Async health checks open straight into voting so everyone can submit in their own time.
+          phase: asyncEndsAt ? 'voting' : 'setup',
         },
         tx,
       ),
@@ -869,6 +935,7 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
 
   action('POST', '/guest-link', guestLinkSchema, async ({ healthCheck, body, userId, role }) => {
     requireGuestManager(healthCheck, userId, role);
+    if (isAsyncOpen(healthCheck)) fail(409, 'Guests cannot join while a health check is async.');
     await turnOnGuestLink('health-check', healthCheck, body.expiresInDays);
   });
 
@@ -939,11 +1006,15 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     await db.delete(healthCheckAreas).where(eq(healthCheckAreas.id, area.id));
   });
 
-  action('POST', '/start', nothing, async ({ healthCheck, userId, role }) => {
+  action('POST', '/start', asyncStartSchema, async ({ healthCheck, body, userId, role }) => {
     requireSetUp(healthCheck, userId, role);
     requirePhase(healthCheck, 'setup', 'Voting has already started.');
     if ((await areasOf(healthCheck.id)).length === 0) fail(409, 'Add at least one area to vote on.');
-    await db.update(healthChecks).set({ phase: 'voting' }).where(eq(healthChecks.id, healthCheck.id));
+    const asyncEndsAt = endTimeFrom(body);
+    await db
+      .update(healthChecks)
+      .set({ phase: 'voting', ...(asyncEndsAt ? { asyncEndsAt } : {}) })
+      .where(eq(healthChecks.id, healthCheck.id));
   });
 
   // A guest votes as a member does, and as secretly.
@@ -953,6 +1024,9 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     healthVoteSchema,
     async ({ healthCheck, body, userId, guest }) => {
       requirePhase(healthCheck, 'voting', 'Votes can only be cast while voting is open.');
+      if (isAsyncOpen(healthCheck) && healthCheck.asyncEndsAt!.getTime() <= Date.now()) {
+        fail(409, 'Voting on this health check has ended.');
+      }
       const area = await areaIn(healthCheck, body.areaId);
       await db
         .insert(healthCheckVotes)
@@ -982,6 +1056,14 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
     nothing,
     async ({ healthCheck }) => {
       requirePhase(healthCheck, 'voting', 'The votes can only be revealed while voting is open.');
+      if (isAsyncOpen(healthCheck)) {
+        if (await revealHealthCheck(healthCheck.id)) {
+          if (!healthCheck.isPrivate) {
+            await announceReveal('health_check', healthCheck.organizationId, healthCheck.id);
+          }
+        }
+        return;
+      }
       const areas = await areasOf(healthCheck.id);
       const results = await resultsOf([healthCheck.id]);
       const [first] = orderHealthAreas(
@@ -991,6 +1073,27 @@ export const healthCheckRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: P
         .update(healthChecks)
         .set({ phase: 'discuss', revealedAt: new Date(), currentAreaId: first?.id ?? null })
         .where(eq(healthChecks.id, healthCheck.id));
+    },
+    { facilitatorOnly: true },
+  );
+
+  // Switches an async health check to live now: anonymous vote totals are
+  // revealed and the health check moves to live discussion. Asking when it is
+  // already revealed does nothing, so two clicks at once agree.
+  action(
+    'POST',
+    '/mode',
+    asyncModeSchema,
+    async ({ healthCheck, body }) => {
+      if (body.mode === 'async') {
+        fail(409, 'A health check can only be started as async. It cannot be switched to async.');
+      }
+      if (!isAsyncOpen(healthCheck)) return;
+      if (await revealHealthCheck(healthCheck.id)) {
+        if (!healthCheck.isPrivate) {
+          await announceReveal('health_check', healthCheck.organizationId, healthCheck.id);
+        }
+      }
     },
     { facilitatorOnly: true },
   );

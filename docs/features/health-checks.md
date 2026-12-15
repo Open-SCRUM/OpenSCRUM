@@ -8,8 +8,9 @@ It follows the "Squad Health Check" model that Spotify made popular. Like the ot
 
 1. On the **Health checks** page, under **Start a health check**, enter a name such as "Health check, Q4".
 2. If your organisation uses [teams](./accounts-and-organisations#teams), choose the team it is for. If you are in that team, you can also tick **Private to team members** to restrict it to members of that team (pre-selected when turned on in [team settings](./accounts-and-organisations#team-settings)), or switch privacy on or off later from the **⋯** menu.
-3. Choose **Start**.
-4. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation (or only members of the team, for a [private health check](./accounts-and-organisations#private-meetings)) can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
+3. To collect votes ahead of a live call, tick **Async: people take part in their own time** and choose when voting closes. See [Async health checks](#async-sessions).
+4. Choose **Start**.
+5. Choose **Share** in the meeting bar and copy the health check's link for your team. Anyone in your organisation (or only members of the team, for a [private health check](./accounts-and-organisations#private-meetings)) can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests) once the health check is live.
 
 The meeting bar, at the top of a health check's page and edged in the health check's green, works as in [planning poker](./planning-poker#meeting-bar): where you are and the health check's name, who [hosts](#facilitating-a-health-check) it, **Summary** once it is being discussed, **Share**, **Present** for the [presenter view](#presenter-view) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, **Present** does below 768 pixels wide, and on a phone **Share** does too.
 
@@ -35,7 +36,18 @@ A health check starts with eleven areas. Each has a line on what green looks lik
 
 Before voting starts, whoever started the health check (and the host, an owner or an admin) can remove areas the team does not need, and add its own with **New area**. A new area can have its own "what green looks like" and "what red looks like" lines. A health check can have up to 20 areas. Everyone else sees the list while it is being chosen.
 
-Choose **Start voting** when the areas are right. From then on the areas cannot be changed.
+Choose **Start voting** when the areas are right. From then on the areas cannot be changed. You can also tick **Async: people take part in their own time** right before choosing **Start voting** if you want to customize the areas first and then open async voting with a closing time.
+
+## Async health checks {#async-sessions}
+
+Distributed teams can run a health check asynchronously so live call time is spent discussing the areas that need attention rather than filling in ratings.
+
+- **Starting async:** Tick **Async: people take part in their own time** when starting the health check (or in the setup step after customizing areas) and choose a closing time up to 30 days ahead (24 hours by default). Starting directly in async mode opens voting straight away with the eleven default areas.
+- **Anonymous voting until reveal:** Everyone rates each area green, amber or red with an optional trend whenever suits them before the deadline. Until the reveal, nobody else's votes leave the server.
+- **Completion counts without naming anyone:** Unlike planning poker or retrospectives, an async health check never lists who has finished or who has voted — not even for the host, owners or admins. Everyone sees only their own progress and how many people have finished rating every area so far.
+- **Reminders and chat notifications:** If email is set up, OpenSCRUM emails each person who has not finished rating all areas once, about **3 hours** before the closing time (only their own progress is mentioned). If the team has a connected [Slack or Microsoft Teams channel](./chat-notifications), a "closing soon" message is posted about **1 hour** before the deadline (for non-private health checks).
+- **Automatic or early reveal:** At the closing time — or earlier if someone chooses **Reveal now** (only the host in a [hosted health check](#facilitating-a-health-check)) — the anonymous totals are revealed automatically, ordered with the most red and widest disagreement first, ready for live discussion. A `meeting.revealed` [webhook](./webhooks) and team chat summary are sent once (for non-private health checks).
+- **Guests:** Guest links cannot be turned on while async voting is open; they can be turned on once the health check is revealed for live discussion.
 
 ## Voting
 
@@ -169,4 +181,3 @@ If someone deletes their account, their votes stay in the totals, and an action 
 ## Not available yet
 
 - A timer for each area.
-- Voting at a time of your own choosing, outside the live meeting.

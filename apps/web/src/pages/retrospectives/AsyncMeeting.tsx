@@ -62,7 +62,7 @@ function useNow() {
  * request: nothing for a live meeting. The end time starts 24 hours ahead and
  * is chosen in the starter's own time.
  */
-export function useAsyncStart() {
+export function useAsyncStart(label?: string) {
   const { t } = useTranslation('retrospectives');
   const id = useId();
   const [on, setOn] = useState(false);
@@ -83,7 +83,7 @@ export function useAsyncStart() {
           }}
         />
         <Label htmlFor={`${id}-async`} className="text-sm font-normal text-muted-foreground">
-          {t('async.start')}
+          {label ?? t('async.start')}
         </Label>
       </div>
       {on && (
@@ -150,6 +150,8 @@ export function AsyncBanner({
   progress,
   onSwitch,
   switchDescription,
+  switchLabel,
+  switchTitle,
   children,
 }: {
   meeting: AsyncMeetingState;
@@ -159,6 +161,10 @@ export function AsyncBanner({
   onSwitch: () => void;
   /** What switching to live does, for the confirmation. */
   switchDescription: string;
+  /** Optional custom button label (defaults to "Reveal now"). */
+  switchLabel?: string;
+  /** Optional custom dialog title (defaults to "Reveal now?"). */
+  switchTitle?: string;
   /** More for the one who has not finished, such as a button to say so. */
   children?: ReactNode;
 }) {
@@ -200,12 +206,12 @@ export function AsyncBanner({
         {meeting.canSwitchToLive && (
           <ConfirmButton
             variant="outline"
-            title={t('async.revealTitle')}
+            title={switchTitle ?? t('async.revealTitle')}
             description={switchDescription}
-            confirmLabel={t('async.reveal')}
+            confirmLabel={switchLabel ?? t('async.reveal')}
             onConfirm={onSwitch}
           >
-            {t('async.reveal')}
+            {switchLabel ?? t('async.reveal')}
           </ConfirmButton>
         )}
       </div>

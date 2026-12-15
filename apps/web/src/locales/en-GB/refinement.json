@@ -132,5 +132,27 @@
     "createSplitsDescription": "Each new story without an issue becomes one.",
     "createSplitsSubmit_one": "Create {{count}} issue",
     "createSplitsSubmit_other": "Create {{count}} issues"
+  },
+  "async": {
+    "start": "Pre-meeting async prep: review stories before the live call",
+    "progress": "{{done}} of {{total}} stories checked",
+    "startLive": "Start live walkthrough",
+    "startLiveTitle": "Start the live walkthrough now?",
+    "switchDescription": "Everyone’s “Do we understand this?” checks are revealed now, putting stories with low understanding first. This cannot be undone.",
+    "secretHint": "Your answer stays secret until prep ends or the team starts the live walkthrough.",
+    "questionsTitle": "Pre-meeting questions and notes",
+    "questionsPlaceholder": "Leave questions to clarify or notes before the live call. Markdown works.",
+    "previous": "Previous story",
+    "next": "Next story",
+    "skip": "Skip for now",
+    "allChecked": "You have checked every story.",
+    "notChecked": "Not checked",
+    "youCheckedSr": "Your answer:",
+    "hasNotes": "Has notes",
+    "resultsTitle": "Pre-meeting prep results",
+    "resultsHint": "Stories with low understanding are listed first so the team focuses on them in the live walkthrough.",
+    "lowUnderstanding": "Low understanding",
+    "discuss": "Discuss",
+    "prioritizedHint": "Ordered by lowest understanding first."
   }
 }

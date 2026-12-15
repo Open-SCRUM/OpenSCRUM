@@ -1032,14 +1032,19 @@ export const asyncModeSchema = z.object({ mode: z.enum(['live', 'async']) });
 export const asyncFinishedSchema = z.object({ finished: z.boolean() });
 /** One vote in an async planning session, for any story in it. */
 export const asyncVoteSchema = z.object({ storyId: z.uuid(), value: voteSchema.shape.value });
+/** One "Do we understand this?" check in async refinement prep, for any story in it. */
+export const asyncUnderstandingSchema = z.object({
+  storyId: z.uuid(),
+  value: z.enum(['up', 'sideways', 'down']),
+});
 
-/** How far someone has got in an async meeting: votes on stories, or cards written. */
+/** How far someone has got in an async meeting: votes on stories, cards written, areas rated, or stories checked. */
 export type AsyncProgress = {
-  /** Stories voted on (planning poker) or cards written (retrospectives). */
+  /** Stories voted on (planning poker), cards written (retrospectives), areas rated (health checks), or stories checked (refinement). */
   done: number;
-  /** The stories there are to vote on; null in a retrospective, which has no fixed amount. */
+  /** The stories or areas to complete; null in a retrospective, which has no fixed amount. */
   total: number | null;
-  /** Everyone has voted on every story, or said they have finished writing. */
+  /** Everyone has voted on every story, rated every area, checked every story, or said they have finished writing. */
   finished: boolean;
 };
 
@@ -1055,11 +1060,33 @@ export type AsyncMeetingState = {
   mine: AsyncProgress | null;
   /**
    * How far each person has got, only for those who run the meeting (the
-   * facilitator, owners and admins) and only while it is open. Never votes or cards.
+   * facilitator, owners and admins) and only while it is open. Never votes or
+   * cards, and always null for health checks to preserve strict anonymity.
    */
   people: ({ userId: string; name: string } & AsyncProgress)[] | null;
   /** Whether the viewer may switch the meeting to live now, revealing everything. */
   canSwitchToLive: boolean;
+};
+
+/** The async part of a health check. Never lists who has voted or finished. */
+export type HealthCheckAsyncState = AsyncMeetingState & {
+  /** How many expected people have rated every area. Never who. */
+  completedCount: number;
+  /** How many people the health check is waiting for in total. */
+  expectedCount: number;
+};
+
+/** The async prep part of a refinement meeting. */
+export type RefinementAsyncState = AsyncMeetingState & {
+  /** The viewer's own "Do we understand this?" checks, by story. Nobody else's are ever sent while prep is open. */
+  myChecks: Record<string, 'up' | 'sideways' | 'down'>;
+  /** The first story, in order, that the viewer has not checked yet. */
+  nextStoryId: string | null;
+  /**
+   * Once revealed: every story's revealed answers, by story. Stories whose
+   * answers were cleared to ask again are left out.
+   */
+  results: Record<string, { userId: string; name: string; value: 'up' | 'sideways' | 'down' }[]>;
 };
 
 /** The async part of a planning poker session. */

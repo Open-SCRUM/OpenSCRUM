@@ -48,7 +48,7 @@ The address lets anyone who has it post in the channel, so OpenSCRUM stores it *
 | Message | Sent when | What it says |
 |---|---|---|
 | **A meeting started** | A planning poker session, retrospective, refinement meeting or health check of the team is started | The kind of meeting and its name, and a link to join |
-| **An async meeting closes soon** | About **1 hour** before the end time of an async [planning poker session](./planning-poker#async-sessions) or [retrospective](./retrospectives#async-sessions), once | The kind of meeting, its name, the time it closes (in UTC), and a link to take part |
+| **An async meeting closes soon** | About **1 hour** before the end time of an async [planning poker session](./planning-poker#async-sessions), [retrospective](./retrospectives#async-sessions), [health check](./health-checks#async-sessions) or [refinement prep](./refinement#async-sessions), once | The kind of meeting, its name, the time it closes (in UTC), and a link to take part |
 | **A meeting ended** | A meeting is archived, or an async meeting is revealed at its end time or earlier | The kind of meeting, its name, a short summary and a link to see how it went |
 
 The short summary is a line of counts:

@@ -7,12 +7,24 @@ Like planning poker, everything updates live for everyone who has the meeting op
 ## Starting a meeting
 
 1. On the **Refinement** page, under **Start a refinement meeting**, enter a name such as "Backlog refinement, 24 November".
-2. Choose **Start**.
-3. Choose **Share** in the meeting bar and copy the meeting's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests).
+2. To let the team review stories before the call, tick **Pre-meeting async prep: review stories before the live call** and choose when prep closes. See [Pre-meeting async prep](#async-sessions).
+3. Choose **Start**.
+4. Choose **Share** in the meeting bar and copy the meeting's link for your team. Anyone in your organisation can open it; they will be asked to sign in first if they are not already. For someone without an account, turn on the [guest link](#guests) once the meeting is live.
 
 The meeting bar, at the top of a meeting's page and edged in refinement's violet, works as in [planning poker](./planning-poker#meeting-bar): where you are and the meeting's name, the [timer](#timer), who [hosts](#facilitating-a-meeting) the meeting, **Summary**, **Share**, **Present** (the [presenter view](#presenter-view)) and **⋯**. On a narrower screen the host and **Summary** move into **⋯**, and on a phone **Share** does too.
 
 Meetings are listed on the **Refinement** page, newest first.
+
+## Pre-meeting async prep {#async-sessions}
+
+A refinement meeting can start with an optional **pre-meeting async prep** phase so team members read stories and surface uncertainties before the live call.
+
+- **Starting with async prep:** Tick **Pre-meeting async prep: review stories before the live call** when creating the meeting and choose a closing time up to 30 days ahead (24 hours by default). Add or import the stories to review.
+- **Reviewing stories independently:** While prep is open, each team member browses stories in their own order without moving anyone else's screen, reads each story's details and acceptance criteria, leaves **pre-meeting questions and notes**, and casts their secret **Do we understand this?** check (**Yes, we understand it**, **Partly** or **No, not yet**).
+- **Server-side secrecy and progress:** Everyone's understanding checks stay secret on the server until prep ends — you see only your own checks and how many stories you have checked. The host, owners and admins can see who has finished checking all stories, never what anyone answered. Stories stay in their original order until reveal so nothing gives away secret answers early.
+- **Reminders and chat notifications:** If email is set up, OpenSCRUM emails each person who has not checked every story once, about **3 hours** before the deadline. If the team has a connected [Slack or Microsoft Teams channel](./chat-notifications), a "closing soon" message is posted about **1 hour** before prep closes.
+- **Revealing and prioritizing low-understanding stories:** At the closing time — or earlier when someone chooses **Start live walkthrough** (only the host in a [hosted meeting](#facilitating-a-meeting)) — all checks are revealed together, the meeting carries on live, and stories are automatically prioritized with **low understanding first** (most "No, not yet" answers, then most "Partly" answers). Low-understanding stories are highlighted in both the pre-meeting summary and the story list, and the walkthrough opens straight onto the story that needs the most discussion, with everyone's pre-meeting questions and notes already in place.
+- **Guests:** Guest links cannot be turned on while async prep is open; they can be turned on once the live walkthrough begins.
 
 ## Renaming, archiving and deleting a meeting
 
