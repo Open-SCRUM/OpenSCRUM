@@ -42,6 +42,6 @@ Use **Send test notification** under **Account** to verify operating-system noti
 
 Links to external tools — including Jira, Linear, GitHub, GitLab, Azure DevOps, Notion, documentation and support email addresses — open in your system browser instead of replacing the OpenSCRUM window.
 
-## Auto-updates
+## Downloads & auto-updates
 
-Signed desktop releases check GitHub Releases (`latest.json`) for updates. You can also trigger a manual check from **OpenSCRUM → Check for Updates…** or from the server picker screen.
+Installers for Windows (`.exe` / `.msi`), macOS (Apple Silicon & Intel `.dmg`), and Linux (`.AppImage` / `.deb`) are hosted at [downloads.open-scrum.com](https://downloads.open-scrum.com). Signed desktop releases check `https://downloads.open-scrum.com/latest.json` for updates automatically, and you can also trigger a manual check from **OpenSCRUM → Check for Updates…** or from the server picker screen.
