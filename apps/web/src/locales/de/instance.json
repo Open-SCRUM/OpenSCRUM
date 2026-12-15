@@ -34,6 +34,10 @@
       "descriptionAny": "Zeigen Sie für Linear, Jira oder GitHub eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App bei Linear oder Jira oder eine GitHub App, geben Sie ihr die angezeigte Adresse und tragen Sie hier ein, was Sie dafür erhalten.",
       "description": "Zeigen Sie für Linear oder Jira eine Schaltfläche „Verbinden“ an, damit Personen kein Token einfügen müssen. Registrieren Sie eine OAuth-App beim Tracker, fügen Sie deren Weiterleitungsadresse hinzu und tragen Sie hier die Client-ID und das Secret ein."
     },
+    "chatBots": {
+      "title": "Slack- und Microsoft-Teams-Bots",
+      "description": "Optionale Zwei-Wege-Bots, mit denen Teams Daily Stand-ups direkt im Chat einreichen, Meetings per /openscrum start starten und Erinnerungen vor Ablauf asynchroner Sitzungen erhalten. Einfache eingehende Webhooks funktionieren weiterhin auch ohne diese Einrichtung."
+    },
     "webhooks": {
       "title": "Instanz-Webhooks",
       "description": "Benachrichtigen Sie ein anderes System, etwa einen Slack-Kanal oder ein CRM, wenn eine Organisation erstellt wird oder sich jemand registriert. Nachrichten nennen Personen, nie ihre E-Mail-Adresse, und sind mit dem Secret des Webhooks signiert. Nur Instanz-Administratoren sehen diese."
@@ -84,6 +88,30 @@
   "gitlab": {
     "baseUrl": "GitLab-Basis-URL (optional)",
     "baseUrlHint": "Für gitlab.com leer lassen oder die https-Adresse der selbst gehosteten GitLab-Instanz angeben, auf der die OAuth-Anwendung registriert ist."
+  },
+  "chatBots": {
+    "slack": {
+      "title": "Slack-Bot-App",
+      "description": "Registrieren Sie eine Slack-App mit dem Slash-Befehl /openscrum und aktivierter Interaktivität und tragen Sie hier das Signing Secret und das Bot-Token ein.",
+      "guide": "So richten Sie die Slack-Bot-App ein (öffnet die Dokumentation)",
+      "commandsUrl": "Request-URL für Slash-Befehle (/openscrum)",
+      "interactionsUrl": "Request-URL für Interaktivität",
+      "scopesHint": "Erforderliche Bot-Token-Scopes: commands, chat:write, im:write, users:read und users:read.email.",
+      "signingSecret": "Signing Secret",
+      "signingSecretHint": "Unter Basic Information → App Credentials. Dient zur Prüfung von X-Slack-Signature bei jeder eingehenden Anfrage.",
+      "botToken": "Bot User OAuth Token (optionaler Standard)",
+      "botTokenHint": "Beginnt mit xoxb-. Wird für alle verknüpften Teams genutzt, sofern ein Team kein eigenes Bot-Token in den Team-Einstellungen hinterlegt."
+    },
+    "teams": {
+      "title": "Microsoft-Teams-Bot",
+      "description": "Registrieren Sie einen Azure Bot mit aktiviertem Microsoft-Teams-Kanal und verweisen Sie dessen Messaging-Endpunkt hierher.",
+      "guide": "So richten Sie den Microsoft-Teams-Bot ein (öffnet die Dokumentation)",
+      "messagingEndpoint": "Messaging-Endpunkt",
+      "appId": "Microsoft-App-ID",
+      "appPassword": "App-Passwort (Client-Secret)",
+      "tenantId": "Mandanten-ID (optional)",
+      "tenantIdHint": "Leer lassen für einen mandantenfähigen Bot (botframework.com) oder Ihre Microsoft-Entra-Mandanten-ID für einen Single-Tenant-Azure-Bot eintragen."
+    }
   },
   "app": {
     "register": "So registrieren Sie die {{name}}-App (öffnet die Dokumentation)",

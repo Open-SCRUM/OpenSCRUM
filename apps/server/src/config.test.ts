@@ -61,4 +61,32 @@ describe('configuration', () => {
     assert.throws(() => parseConfig({ ...required, ENCRYPTION_KEY: 'too-short' }));
     assert.throws(() => parseConfig({ ...required, ENCRYPTION_KEY_PREVIOUS: 'too-short' }));
   });
+
+  test('Slack and Microsoft Teams bot environment variables validate pairing', () => {
+    assert.throws(
+      () => parseConfig({ ...required, SLACK_BOT_TOKEN: 'xoxb-123' }),
+      /SLACK_SIGNING_SECRET alongside SLACK_BOT_TOKEN/,
+    );
+    assert.equal(
+      parseConfig({ ...required, SLACK_SIGNING_SECRET: 'sec', SLACK_BOT_TOKEN: 'xoxb-123' }).SLACK_BOT_TOKEN,
+      'xoxb-123',
+    );
+    assert.equal(parseConfig({ ...required, SLACK_SIGNING_SECRET: 'sec' }).SLACK_SIGNING_SECRET, 'sec');
+
+    assert.throws(
+      () => parseConfig({ ...required, TEAMS_BOT_APP_ID: 'app-id' }),
+      /TEAMS_BOT_APP_ID and TEAMS_BOT_APP_PASSWORD/,
+    );
+    assert.throws(
+      () => parseConfig({ ...required, TEAMS_BOT_TENANT_ID: 'tenant-1' }),
+      /TEAMS_BOT_TENANT_ID needs TEAMS_BOT_APP_ID/,
+    );
+    const teams = parseConfig({
+      ...required,
+      TEAMS_BOT_APP_ID: 'app-id',
+      TEAMS_BOT_APP_PASSWORD: 'app-password',
+      TEAMS_BOT_TENANT_ID: 'tenant-1',
+    });
+    assert.equal(teams.TEAMS_BOT_TENANT_ID, 'tenant-1');
+  });
 });

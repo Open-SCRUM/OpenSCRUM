@@ -7,7 +7,7 @@ const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /** A wall-clock time: what a clock in some time zone shows. */
-type WallTime = { year: number; month: number; day: number; hour: number; minute: number; second: number };
+export type WallTime = { year: number; month: number; day: number; hour: number; minute: number; second: number };
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
 
@@ -22,7 +22,7 @@ export function isTimeZone(timeZone: string) {
 }
 
 /** What a clock in `timeZone` shows at `at`. */
-function wallTime(at: Date, timeZone: string): WallTime {
+export function wallTime(at: Date, timeZone: string): WallTime {
   let format = formatters.get(timeZone);
   if (!format) {
     format = new Intl.DateTimeFormat('en-GB', {

@@ -144,6 +144,40 @@ for (const [edition, app] of [
       const socket = await guest.connect(`/ws/planning/${sessionId}`, ours);
       socket.terminate();
     });
+    test('cryptographically signed external chat bot endpoints bypass browser Origin checks, while team bot settings still enforce them', async () => {
+      const { owner } = await ownerWithSession(app);
+      const team = (await owner('POST', '/api/teams', { name: 'BotTeam' })).json().id as string;
+
+      // Team management endpoint must still reject cross-site browser Origin!
+      assert.equal(
+        (
+          await owner(
+            'PUT',
+            `/api/teams/${team}/chat-bot`,
+            { provider: 'slack', channelId: 'C123', locale: 'en-GB' },
+            elsewhere,
+          )
+        ).statusCode,
+        403,
+      );
+
+      // External Slack/Teams webhook receivers bypass browser Origin check (they authenticate via HMAC/JWT, never cookies).
+      const slackRes = await app.inject({
+        method: 'POST',
+        url: '/api/chat-bots/slack/commands',
+        headers: { origin: elsewhere, 'content-type': 'application/x-www-form-urlencoded' },
+        payload: 'command=%2Fopenscrum',
+      });
+      assert.notEqual(slackRes.statusCode, 403);
+
+      const teamsRes = await app.inject({
+        method: 'POST',
+        url: '/api/chat-bots/teams/messages',
+        headers: { origin: elsewhere },
+        payload: { type: 'message' },
+      });
+      assert.notEqual(teamsRes.statusCode, 403);
+    });
   });
 }
 

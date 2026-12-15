@@ -315,4 +315,45 @@ export const enGB: SummaryTemplates = {
     test: (team) => `This is a test message from OpenSCRUM. Messages about ${team}'s meetings will appear here.`,
     openApp: 'Open OpenSCRUM',
   },
+
+  chatBot: {
+    standupPromptTitle: (name) => `Daily stand-up: ${name}`,
+    standupPromptBody: (day) => `Time for ${day}'s stand-up. Share your update right here and it will sync straight into OpenSCRUM.`,
+    standupOpenButton: 'Post stand-up update',
+    standupOpenInApp: 'Open in OpenSCRUM',
+    standupModalTitle: 'Daily stand-up',
+    standupSubmit: 'Submit',
+    standupCancel: 'Cancel',
+    standupPlaceholder: 'Write your update…',
+    standupEmptyError: 'Enter an answer to at least one question.',
+    standupSavedReply: (name) => `Your update for ${name} has been saved in OpenSCRUM.`,
+    standupSummaryTitle: (name, day) => `${name} – stand-up summary (${day})`,
+    standupDefaultName: (team) => `${team} daily stand-up`,
+    ceremonyNames: {
+      planning: 'Planning poker',
+      retro: 'Retrospective',
+      refinement: 'Refinement',
+      standup: 'Daily stand-up',
+      'health-check': 'Health check',
+    },
+    ceremonyStarted: (type, name, startedBy) => `${type} started by ${startedBy}: ${name}`,
+    ceremonyJoin: 'Join in OpenSCRUM',
+    asyncNudgeDmTitle: (type, name) => `Reminder: ${type} closing soon – ${name}`,
+    asyncNudgeDmBody: (time) => `This async session closes at ${time} UTC and still awaits your input.`,
+    asyncNudgeChannelTitle: (type, name) => `${type} closing soon: ${name}`,
+    asyncNudgeChannelBody: (mentions, time) =>
+      `${mentions} — this async session closes at ${time} UTC and still awaits your input.`,
+    asyncHealthCheckAnonymousTitle: (name) => `Health check closing soon: ${name}`,
+    asyncHealthCheckAnonymousBody: (time) =>
+      `This anonymous async health check closes at ${time} UTC. If you have not rated yet, there is still time to take part.`,
+    helpText:
+      'Usage:\n• /openscrum standup — submit today’s daily stand-up update\n• /openscrum start <planning|retro|refinement|standup|health-check> [name] — start a meeting for this team',
+    channelNotLinked:
+      'This channel is not linked to an OpenSCRUM team yet. A team admin can link it under Team settings.',
+    memberNotMatched:
+      'Your chat email address could not be matched to a verified member of this OpenSCRUM team.',
+    unknownCommand:
+      'Unknown command. Try /openscrum standup or /openscrum start <planning|retro|refinement|standup|health-check> [name].',
+    quotaReached: 'This organisation has reached its meeting limit, so a new meeting could not be started.',
+  },
 };

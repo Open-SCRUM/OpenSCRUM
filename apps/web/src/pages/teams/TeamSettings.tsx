@@ -23,6 +23,7 @@ import { api, errorMessage } from '../../api.ts';
 import { ErrorMessage, PageHeader, Section, Sections, Button } from '../../ui.tsx';
 import { CardsPicker } from '../CardsPicker.tsx';
 import { ReferenceStoriesManager } from '../planning/ReferenceStories.tsx';
+import { ChatBot } from './ChatBot.tsx';
 import { ChatChannel } from './ChatChannel.tsx';
 import { useTeams } from './useTeams.ts';
 
@@ -437,6 +438,7 @@ export function TeamSettings() {
           <Sections>
             <ReferenceStoriesManager teamId={id} />
             <ChatChannel teamId={id} />
+            <ChatBot teamId={id} />
           </Sections>
         </div>
       )}

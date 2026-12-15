@@ -198,13 +198,43 @@ describe('saving settings', () => {
 
   test('the redirect addresses are given', async () => {
     const call = await owner(selfHosted);
-    const { redirectUrls, publicUrl } = (await call('GET', SETTINGS)).json();
+    const { redirectUrls, botEndpoints, publicUrl } = (await call('GET', SETTINGS)).json();
     assert.equal(publicUrl, config.PUBLIC_URL);
     assert.deepEqual(redirectUrls.google, [
       `${config.PUBLIC_URL}/api/auth/callback/google`,
       `${config.PUBLIC_URL}/api/sign-in-connections/google/callback`,
     ]);
     assert.deepEqual(redirectUrls.jira, [`${config.PUBLIC_URL}/api/trackers/jira/oauth/callback`]);
+    assert.deepEqual(botEndpoints, {
+      slackCommands: `${config.PUBLIC_URL}/api/chat-bots/slack/commands`,
+      slackInteractions: `${config.PUBLIC_URL}/api/chat-bots/slack/interactions`,
+      teamsMessages: `${config.PUBLIC_URL}/api/chat-bots/teams/messages`,
+    });
+  });
+
+  test('Slack and Teams bot settings validate pairing and encrypt secrets', async () => {
+    const call = await owner(selfHosted);
+    assert.match(
+      (await changeSettings(call, { SLACK_BOT_TOKEN: 'xoxb-only-token' })).json().message,
+      /Slack signing secret/,
+    );
+    assert.match(
+      (await changeSettings(call, { TEAMS_BOT_APP_ID: 'only-id' })).json().message,
+      /app ID and the app password/,
+    );
+    const saved = await changeSettings(call, {
+      SLACK_SIGNING_SECRET: 'slack-signing-secret-1234',
+      SLACK_BOT_TOKEN: 'xoxb-slack-bot-token-5678',
+      TEAMS_BOT_APP_ID: 'teams-app-id',
+      TEAMS_BOT_APP_PASSWORD: 'teams-app-password-9012',
+      TEAMS_BOT_TENANT_ID: 'tenant-xyz',
+    });
+    assert.equal(saved.statusCode, 200, saved.body);
+    assert.ok(!saved.body.includes('slack-signing-secret'));
+    assert.ok(!saved.body.includes('xoxb-slack-bot-token'));
+    assert.ok(!saved.body.includes('teams-app-password'));
+    assert.equal(saved.json().settings.SLACK_SIGNING_SECRET.last4, '1234');
+    assert.equal(saved.json().settings.TEAMS_BOT_TENANT_ID.value, 'tenant-xyz');
   });
 });
 

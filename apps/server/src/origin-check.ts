@@ -42,6 +42,12 @@ function originOf(header: string) {
 /** The message for a refused request. */
 export const OTHER_SITE = 'This request came from a page on another site, so it was refused.';
 
+/** Whether the request targets a cryptographically signed external bot webhook (never uses cookies). */
+const isExternalChatBotWebhook = (request: FastifyRequest) => {
+  const path = request.url.split('?')[0] ?? '';
+  return path.startsWith('/api/chat-bots/');
+};
+
 /**
  * Refuses, with a 403, every request that changes something or opens a
  * WebSocket when its Origin is not `publicUrl`'s. Call it before any route is
@@ -51,6 +57,7 @@ export function addOriginCheck(app: FastifyInstance, publicUrl = config.PUBLIC_U
   const ours = new URL(publicUrl).origin;
   app.addHook('onRequest', async (request) => {
     if (READS.has(request.method) && !opensWebSocket(request)) return;
+    if (isExternalChatBotWebhook(request)) return;
     const { origin } = request.headers;
     if (origin === undefined || hasApiToken(request)) return;
     if (originOf(origin) !== ours) fail(403, OTHER_SITE);

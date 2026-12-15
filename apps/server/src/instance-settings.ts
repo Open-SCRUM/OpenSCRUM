@@ -68,6 +68,11 @@ const LABELS: Record<InstanceSettingKey, string> = {
   GITLAB_BASE_URL: 'The GitLab base URL',
   GITLAB_CLIENT_ID: 'The GitLab client ID',
   GITLAB_CLIENT_SECRET: 'The GitLab client secret',
+  SLACK_SIGNING_SECRET: 'The Slack signing secret',
+  SLACK_BOT_TOKEN: 'The Slack bot token',
+  TEAMS_BOT_APP_ID: 'The Microsoft Teams bot app ID',
+  TEAMS_BOT_APP_PASSWORD: 'The Microsoft Teams bot app password',
+  TEAMS_BOT_TENANT_ID: 'The Microsoft Teams bot tenant ID',
 };
 
 /** What a GitHub App needs, all together. */
@@ -193,6 +198,23 @@ export function githubAppSettings() {
 export const gitlabOAuthBaseUrl = (): string =>
   normaliseGitLabUrl(instanceSetting('GITLAB_BASE_URL')) ?? DEFAULT_GITLAB_URL;
 
+/** Instance-level Slack bot credentials, or undefined when Slack signing secret is not set. */
+export function slackBotSettings(): { signingSecret: string; botToken: string | undefined } | undefined {
+  const signingSecret = instanceSetting('SLACK_SIGNING_SECRET');
+  if (!signingSecret) return undefined;
+  return { signingSecret, botToken: instanceSetting('SLACK_BOT_TOKEN') };
+}
+
+/** Instance-level Microsoft Teams bot credentials, or undefined until both app ID and password are set. */
+export function teamsBotSettings():
+  | { appId: string; appPassword: string; tenantId: string }
+  | undefined {
+  const appId = instanceSetting('TEAMS_BOT_APP_ID');
+  const appPassword = instanceSetting('TEAMS_BOT_APP_PASSWORD');
+  if (!appId || !appPassword) return undefined;
+  return { appId, appPassword, tenantId: instanceSetting('TEAMS_BOT_TENANT_ID') || 'botframework.com' };
+}
+
 /**
  * The OAuth app registered with an issue tracker, or undefined if the
  * instance has none. GitHub's is its GitHub App; Azure DevOps signs in with
@@ -263,6 +285,15 @@ function problemsWith(value: (key: InstanceSettingKey) => string | undefined): s
   const gitlabBaseUrl = value('GITLAB_BASE_URL');
   if (gitlabBaseUrl && !normaliseGitLabUrl(gitlabBaseUrl)) {
     problems.push('The GitLab base URL must be an https address such as https://gitlab.example.com.');
+  }
+  if (value('SLACK_BOT_TOKEN') && !value('SLACK_SIGNING_SECRET')) {
+    problems.push('Enter the Slack signing secret alongside the Slack bot token.');
+  }
+  if (Boolean(value('TEAMS_BOT_APP_ID')) !== Boolean(value('TEAMS_BOT_APP_PASSWORD'))) {
+    problems.push('Enter both the app ID and the app password for the Microsoft Teams bot, or leave both empty.');
+  }
+  if (value('TEAMS_BOT_TENANT_ID') && (!value('TEAMS_BOT_APP_ID') || !value('TEAMS_BOT_APP_PASSWORD'))) {
+    problems.push('Enter the Microsoft Teams bot app ID and app password before setting a tenant ID.');
   }
   const github = GITHUB_APP_KEYS.filter((key) => value(key)).length;
   if (github > 0 && github < GITHUB_APP_KEYS.length) {
@@ -379,6 +410,7 @@ export function viewInstanceSettings(): InstanceSettingsView {
     `${config.PUBLIC_URL}/api/auth/callback/${provider}`,
     `${config.PUBLIC_URL}/api/sign-in-connections/${provider}/callback`,
   ];
+  const base = config.PUBLIC_URL.replace(/\/+$/, '');
   return {
     settings,
     publicUrl: config.PUBLIC_URL,
@@ -391,6 +423,11 @@ export function viewInstanceSettings(): InstanceSettingsView {
       github: [trackerRedirectUri('github')],
       azure: [trackerRedirectUri('azure')],
       gitlab: [trackerRedirectUri('gitlab')],
+    },
+    botEndpoints: {
+      slackCommands: `${base}/api/chat-bots/slack/commands`,
+      slackInteractions: `${base}/api/chat-bots/slack/interactions`,
+      teamsMessages: `${base}/api/chat-bots/teams/messages`,
     },
   };
 }

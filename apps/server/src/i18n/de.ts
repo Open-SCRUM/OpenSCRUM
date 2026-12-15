@@ -331,4 +331,48 @@ export const de: SummaryTemplates = {
       `Dies ist eine Testnachricht von OpenSCRUM. Nachrichten zu den Meetings von ${team} erscheinen hier.`,
     openApp: 'OpenSCRUM öffnen',
   },
+
+  chatBot: {
+    standupPromptTitle: (name) => `Daily Stand-up: ${name}`,
+    standupPromptBody: (day) =>
+      `Zeit für das Stand-up am ${day}. Tragen Sie Ihr Update direkt hier ein – es wird sofort mit OpenSCRUM synchronisiert.`,
+    standupOpenButton: 'Stand-up-Update senden',
+    standupOpenInApp: 'In OpenSCRUM öffnen',
+    standupModalTitle: 'Daily Stand-up',
+    standupSubmit: 'Absenden',
+    standupCancel: 'Abbrechen',
+    standupPlaceholder: 'Ihr Update schreiben …',
+    standupEmptyError: 'Bitte beantworten Sie mindestens eine Frage.',
+    standupSavedReply: (name) => `Ihr Update für ${name} wurde in OpenSCRUM gespeichert.`,
+    standupSummaryTitle: (name, day) => `${name} – Stand-up-Zusammenfassung (${day})`,
+    standupDefaultName: (team) => `${team} Daily Stand-up`,
+    ceremonyNames: {
+      planning: 'Planning Poker',
+      retro: 'Retrospektive',
+      refinement: 'Refinement',
+      standup: 'Daily Stand-up',
+      'health-check': 'Health Check',
+    },
+    ceremonyStarted: (type, name, startedBy) => `${type} gestartet von ${startedBy}: ${name}`,
+    ceremonyJoin: 'In OpenSCRUM teilnehmen',
+    asyncNudgeDmTitle: (type, name) => `Erinnerung: ${type} endet bald – ${name}`,
+    asyncNudgeDmBody: (time) =>
+      `Diese asynchrone Sitzung endet um ${time} UTC und wartet noch auf Ihre Eingabe.`,
+    asyncNudgeChannelTitle: (type, name) => `${type} endet bald: ${name}`,
+    asyncNudgeChannelBody: (mentions, time) =>
+      `${mentions} – diese asynchrone Sitzung endet um ${time} UTC und wartet noch auf Ihre Eingabe.`,
+    asyncHealthCheckAnonymousTitle: (name) => `Health Check endet bald: ${name}`,
+    asyncHealthCheckAnonymousBody: (time) =>
+      `Dieser anonyme asynchrone Health Check endet um ${time} UTC. Falls Sie noch nicht abgestimmt haben, ist noch Zeit mitzumachen.`,
+    helpText:
+      'Verwendung:\n• /openscrum standup — heutiges Daily-Stand-up-Update absenden\n• /openscrum start <planning|retro|refinement|standup|health-check> [Name] — ein Meeting für dieses Team starten',
+    channelNotLinked:
+      'Dieser Kanal ist noch mit keinem OpenSCRUM-Team verknüpft. Ein Team-Admin kann ihn in den Team-Einstellungen verbinden.',
+    memberNotMatched:
+      'Ihre Chat-E-Mail-Adresse konnte keinem bestätigten Mitglied dieses OpenSCRUM-Teams zugeordnet werden.',
+    unknownCommand:
+      'Unbekannter Befehl. Verwenden Sie /openscrum standup oder /openscrum start <planning|retro|refinement|standup|health-check> [Name].',
+    quotaReached:
+      'Diese Organisation hat ihr Meeting-Limit erreicht, daher konnte kein neues Meeting gestartet werden.',
+  },
 };

@@ -34,6 +34,10 @@
       "descriptionAny": "Show a Connect button for Linear, Jira or GitHub, so people do not have to paste a token. Register an OAuth app with Linear or Jira, or a GitHub App, give it the address shown, and enter what it gives you here.",
       "description": "Show a Connect button for Linear or Jira, so people do not have to paste a token. Register an OAuth app with the tracker, add its redirect address, and enter its client ID and secret here."
     },
+    "chatBots": {
+      "title": "Slack and Microsoft Teams bots",
+      "description": "Optional two-way bots so teams can submit daily stand-ups in chat, launch meetings with /openscrum start and receive closing-soon nudges for async sessions. Simple one-way incoming webhooks keep working without this."
+    },
     "webhooks": {
       "title": "Instance webhooks",
       "description": "Tell another system, such as a Slack channel or a CRM, when an organisation is created or someone signs up. Messages name people, never their email address, and are signed with the webhook’s secret. Only instance administrators see these."
@@ -84,6 +88,30 @@
   "gitlab": {
     "baseUrl": "GitLab base URL (optional)",
     "baseUrlHint": "Leave empty for gitlab.com, or enter your self-managed GitLab server's https address where the OAuth application is registered."
+  },
+  "chatBots": {
+    "slack": {
+      "title": "Slack bot app",
+      "description": "Register a Slack app with the /openscrum slash command and Interactivity enabled, then copy its signing secret and bot token here.",
+      "guide": "How to set up the Slack bot app (opens the documentation)",
+      "commandsUrl": "Slash command Request URL (/openscrum)",
+      "interactionsUrl": "Interactivity Request URL",
+      "scopesHint": "Required Bot Token scopes: commands, chat:write, im:write, users:read and users:read.email.",
+      "signingSecret": "Signing secret",
+      "signingSecretHint": "From Basic Information → App Credentials. Used to verify X-Slack-Signature on every incoming request.",
+      "botToken": "Bot User OAuth Token (optional default)",
+      "botTokenHint": "Starts with xoxb-. Used by all linked teams unless a team sets its own bot token in Team settings."
+    },
+    "teams": {
+      "title": "Microsoft Teams bot",
+      "description": "Register an Azure Bot with the Microsoft Teams channel enabled and point its messaging endpoint here.",
+      "guide": "How to set up the Microsoft Teams bot (opens the documentation)",
+      "messagingEndpoint": "Messaging endpoint",
+      "appId": "Microsoft App ID",
+      "appPassword": "App password (client secret)",
+      "tenantId": "Tenant ID (optional)",
+      "tenantIdHint": "Leave empty for a multi-tenant bot (botframework.com), or enter your Microsoft Entra tenant ID for a single-tenant Azure Bot."
+    }
   },
   "app": {
     "register": "How to register the {{name}} app (opens the documentation)",

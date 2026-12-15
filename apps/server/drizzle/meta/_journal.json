@@ -414,6 +414,13 @@
       "when": 1797352237015,
       "tag": "0058_gitlab_tracker",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797353119678,
+      "tag": "0059_chat_bots",
+      "breakpoints": true
     }
   ]
 }

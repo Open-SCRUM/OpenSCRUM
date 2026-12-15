@@ -8,6 +8,7 @@ import { accountRoutes } from './account.ts';
 import { actionItemRoutes } from './action-items.ts';
 import { apiTokenRoutes, InMemoryRateLimiter, resolveApiToken } from './api-tokens.ts';
 import { capacityRoutes } from './capacity.ts';
+import { chatBotRoutes, type ChatBotTransport } from './chat-bots.ts';
 import { chatNotificationRoutes } from './chat-notifications.ts';
 import { confidenceVoteRoutes } from './confidence-votes.ts';
 import { confluenceRoutes } from './confluence.ts';
@@ -82,7 +83,14 @@ export async function buildApp(
     realtime = config.REALTIME === 'postgres'
       ? createPostgresRealtime({ url: config.DATABASE_URL })
       : createMemoryRealtime(),
-  }: { logger?: boolean | { stream: { write(line: string): void } }; realtime?: Realtime } = {},
+    chatBotTransport,
+    chatBotNowSeconds,
+  }: {
+    logger?: boolean | { stream: { write(line: string): void } };
+    realtime?: Realtime;
+    chatBotTransport?: ChatBotTransport;
+    chatBotNowSeconds?: () => number;
+  } = {},
 ) {
   // The logger that keeps secrets out of the logs (logging.ts). `request.ip`
   // is the client's address: from X-Forwarded-For only when a proxy in
@@ -264,6 +272,12 @@ export async function buildApp(
 
   await app.register(webhookRoutes, { multiTenant: auth.multiTenant });
   await app.register(chatNotificationRoutes, { multiTenant: auth.multiTenant });
+  await app.register(chatBotRoutes, {
+    auth,
+    pubsub: realtime.pubsub,
+    ...(chatBotTransport ? { transport: chatBotTransport } : {}),
+    ...(chatBotNowSeconds ? { nowSeconds: chatBotNowSeconds } : {}),
+  });
   await app.register(instanceWebhookRoutes, { auth });
 
   await app.register(instanceSettingsRoutes, { auth });

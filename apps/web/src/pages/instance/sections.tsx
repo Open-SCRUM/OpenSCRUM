@@ -307,6 +307,8 @@ const APP_DOCS = {
   GITHUB: `${DOCS}#connect-with-github`,
   AZURE: `${DOCS}#connect-with-azure-devops`,
   GITLAB: `${DOCS}#connect-with-gitlab`,
+  SLACK_BOT: `${DOCS}#slack-bot`,
+  TEAMS_BOT: `${DOCS}#microsoft-teams-bot`,
 };
 
 /**
@@ -625,6 +627,100 @@ export function GitLabAppSettings({
             })}
             {field('GITLAB_CLIENT_ID', { label: t('app.clientId') })}
             {field('GITLAB_CLIENT_SECRET', { label: t('app.clientSecret') })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/** Optional two-way Slack bot app configuration for stand-ups, slash commands and async reminders. */
+export function SlackBotSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{t('chatBots.slack.title')}</h3>
+      <p className="text-sm text-muted-foreground">{t('chatBots.slack.description')}</p>
+      <p className="text-sm text-muted-foreground">
+        <a
+          className="text-brand-text underline underline-offset-4"
+          href={APP_DOCS.SLACK_BOT}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('chatBots.slack.guide')}
+        </a>
+      </p>
+      <CopyValue label={t('chatBots.slack.commandsUrl')} value={view.botEndpoints.slackCommands} />
+      <CopyValue label={t('chatBots.slack.interactionsUrl')} value={view.botEndpoints.slackInteractions} />
+      <p className="text-sm text-muted-foreground">{t('chatBots.slack.scopesHint')}</p>
+      <SettingsForm
+        view={view}
+        keys={['SLACK_SIGNING_SECRET', 'SLACK_BOT_TOKEN']}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field('SLACK_SIGNING_SECRET', {
+              label: t('chatBots.slack.signingSecret'),
+              hint: t('chatBots.slack.signingSecretHint'),
+            })}
+            {field('SLACK_BOT_TOKEN', {
+              label: t('chatBots.slack.botToken'),
+              placeholder: 'xoxb-…',
+              hint: t('chatBots.slack.botTokenHint'),
+            })}
+          </>
+        )}
+      </SettingsForm>
+    </div>
+  );
+}
+
+/** Optional two-way Microsoft Teams Bot Framework app configuration. */
+export function TeamsBotSettings({
+  view,
+  onSaved,
+}: {
+  view: InstanceSettingsView;
+  onSaved: (view: InstanceSettingsView) => void;
+}) {
+  const { t } = useTranslation('instance');
+  return (
+    <div className="space-y-4">
+      <h3 className="font-medium">{t('chatBots.teams.title')}</h3>
+      <p className="text-sm text-muted-foreground">{t('chatBots.teams.description')}</p>
+      <p className="text-sm text-muted-foreground">
+        <a
+          className="text-brand-text underline underline-offset-4"
+          href={APP_DOCS.TEAMS_BOT}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {t('chatBots.teams.guide')}
+        </a>
+      </p>
+      <CopyValue label={t('chatBots.teams.messagingEndpoint')} value={view.botEndpoints.teamsMessages} />
+      <SettingsForm
+        view={view}
+        keys={['TEAMS_BOT_APP_ID', 'TEAMS_BOT_APP_PASSWORD', 'TEAMS_BOT_TENANT_ID']}
+        onSaved={onSaved}
+      >
+        {({ field }) => (
+          <>
+            {field('TEAMS_BOT_APP_ID', { label: t('chatBots.teams.appId') })}
+            {field('TEAMS_BOT_APP_PASSWORD', { label: t('chatBots.teams.appPassword') })}
+            {field('TEAMS_BOT_TENANT_ID', {
+              label: t('chatBots.teams.tenantId'),
+              placeholder: 'botframework.com',
+              hint: t('chatBots.teams.tenantIdHint'),
+            })}
           </>
         )}
       </SettingsForm>

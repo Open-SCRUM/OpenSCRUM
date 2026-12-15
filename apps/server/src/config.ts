@@ -116,6 +116,13 @@ const schema = z.object({
   GITLAB_BASE_URL: optional(z.string()),
   GITLAB_CLIENT_ID: optional(z.string()),
   GITLAB_CLIENT_SECRET: optional(z.string()),
+  // Optional two-way Slack and Microsoft Teams bot apps for stand-ups,
+  // slash commands and targeted async reminders.
+  SLACK_SIGNING_SECRET: optional(z.string()),
+  SLACK_BOT_TOKEN: optional(z.string()),
+  TEAMS_BOT_APP_ID: optional(z.string()),
+  TEAMS_BOT_APP_PASSWORD: optional(z.string()),
+  TEAMS_BOT_TENANT_ID: optional(z.string()),
 });
 
 /** Reads the configuration from these environment variables, refusing settings that do not work together. */
@@ -164,6 +171,24 @@ export const parseConfig = (env: Record<string, string | undefined>) =>
         ctx.addIssue({
           code: 'custom',
           message: 'GITLAB_BASE_URL must be an https address such as https://gitlab.example.com.',
+        });
+      }
+      if (value.SLACK_BOT_TOKEN && !value.SLACK_SIGNING_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Set SLACK_SIGNING_SECRET alongside SLACK_BOT_TOKEN to verify Slack bot requests.',
+        });
+      }
+      if (Boolean(value.TEAMS_BOT_APP_ID) !== Boolean(value.TEAMS_BOT_APP_PASSWORD)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Set both TEAMS_BOT_APP_ID and TEAMS_BOT_APP_PASSWORD, or neither.',
+        });
+      }
+      if (value.TEAMS_BOT_TENANT_ID && (!value.TEAMS_BOT_APP_ID || !value.TEAMS_BOT_APP_PASSWORD)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'TEAMS_BOT_TENANT_ID needs TEAMS_BOT_APP_ID and TEAMS_BOT_APP_PASSWORD.',
         });
       }
       const oidcCore = [value.OIDC_ISSUER_URL, value.OIDC_CLIENT_ID, value.OIDC_CLIENT_SECRET].filter(Boolean).length;
