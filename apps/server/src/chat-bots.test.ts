@@ -937,9 +937,14 @@ describe('targeted async nudges (secrecy & health-check anonymity)', () => {
       200,
     );
 
-    // 1. Async planning: owner votes '13' (secret!), member has NOT voted
+    // 1. Async planning: owner votes 'XXXL' (secret!), member has NOT voted
     const planningId = (
-      await owner('POST', '/api/planning/sessions', { name: 'Sprint 50 Planning', teamId: team, async: {} })
+      await owner('POST', '/api/planning/sessions', {
+        name: 'Sprint 50 Planning',
+        teamId: team,
+        cards: ['XXXL', 'S', 'M'],
+        async: {},
+      })
     ).json().id as string;
     assert.equal(
       (await owner('POST', `/api/planning/sessions/${planningId}/stories`, { title: 'Checkout flow' })).statusCode,
@@ -947,7 +952,7 @@ describe('targeted async nudges (secrecy & health-check anonymity)', () => {
     );
     const storyId = (await owner('GET', `/api/planning/sessions/${planningId}`)).json().stories[0].id as string;
     assert.equal(
-      (await owner('POST', `/api/planning/sessions/${planningId}/async/vote`, { storyId, value: '13' })).statusCode,
+      (await owner('POST', `/api/planning/sessions/${planningId}/async/vote`, { storyId, value: 'XXXL' })).statusCode,
       204,
     );
     await nearlyOver('planning_sessions', planningId);
@@ -1035,7 +1040,7 @@ describe('targeted async nudges (secrecy & health-check anonymity)', () => {
     assert.match(dmBlob, /Sprint 50 Prep/);
     // Never leaks votes, cards, or checks!
     assert.ok(!dmBlob.includes('SUPER_SECRET_RETRO_CARD'));
-    assert.ok(!dmBlob.includes('13'));
+    assert.ok(!dmBlob.includes('XXXL'));
     assert.ok(!dmBlob.includes('down'));
 
     // Owner (already finished planning/retro/refinement) gets ZERO DMs!
