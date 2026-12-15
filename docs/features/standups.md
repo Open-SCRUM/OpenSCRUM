@@ -113,6 +113,10 @@ Stand-ups can also be moved to another team, or to the whole organisation, from 
 - **Deleted accounts.** If someone deletes their account, what they wrote stays in the days it was written on, shown as from a **Former member**. The issues they ticked are no longer shown, and their action items lose their owner but are kept. The updates a person wrote are part of the copy of their data that they can download ([Your account](./accounts-and-organisations#your-account)).
 - **Data retention.** If [data retention](./data-retention) is on, a **day** of a stand-up counts as changed when something is written, ticked or raised on it, and is deleted (or, with **Keep a skeleton**, reduced to its date) once it has gone unchanged for longer than the period you chose. The stand-up itself stays, because it is recurring, and so do action items that are not done.
 
+## Submitting from Slack or Microsoft Teams
+
+If your team connects the optional [two-way Slack or Microsoft Teams bot](./chat-notifications#two-way-bot) under **Team settings**, OpenSCRUM can prompt the channel at your team's daily stand-up time and let team members submit their update directly from a Slack modal (`/openscrum standup` or the prompt button) or a Microsoft Teams Adaptive Card. Answers sync live into today's stand-up page in OpenSCRUM and update the combined summary in the channel.
+
 ## Not included
 
-Stand-ups do not send reminders, and there are no Slack or Microsoft Teams bots yet: the team uses the page. There are no AI summaries, and no time zones for individual people.
+There are no AI summaries, and no per-person time zones for stand-up calendar dates (though scheduled chat stand-up prompts use the team's configured IANA time zone).

@@ -40,6 +40,8 @@ Email, sign-in with Microsoft and Google, and the Linear and Jira apps can also 
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | Offer **Connect with GitHub**, through your [GitHub App](#connect-with-github). |
 | `GITLAB_BASE_URL`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | No | — | Offer **Connect with GitLab**, through your [GitLab OAuth app](#connect-with-gitlab). |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | No | — | Offer **Connect with Notion** in [summary publishing settings](#connect-with-notion). |
+| `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` | No | — | Enable the optional [two-way Slack bot](#slack-bot) for stand-ups, `/openscrum` slash commands and async nudges. |
+| `TEAMS_BOT_APP_ID`, `TEAMS_BOT_APP_PASSWORD`, `TEAMS_BOT_TENANT_ID` | No | — | Enable the optional [two-way Microsoft Teams bot](#microsoft-teams-bot) for stand-ups, ceremony commands and async nudges. |
 | `INSTANCE_ADMIN_EMAILS` | No | — | Email addresses, separated by commas, of the people who may [change settings in the app](#setting-things-up-in-the-app). |
 | `TERMS_URL`, `PRIVACY_URL` | No | — | Links to your [terms and privacy policy](#terms-and-support), shown where people create an account and in the account menu. Set both or neither. |
 | `SUPPORT_EMAIL` | No | — | An address people can [write to for support](#terms-and-support), offered in the account menu. |
@@ -347,6 +349,37 @@ By default an owner or admin connects Notion under **Settings → Summary publis
 
 Both settings can also be entered in the app under **Instance settings → Publishing apps**, where `NOTION_CLIENT_SECRET` is stored encrypted at rest. Organisation Notion tokens (whether pasted or obtained through OAuth) are stored encrypted with each organisation's encryption key.
 
+## Two-way Slack and Microsoft Teams bots {#chat-bots}
+
+Teams can always post one-way notifications using [incoming webhooks](/features/chat-notifications) with zero server configuration. To enable interactive stand-ups in chat, `/openscrum` slash commands and targeted async reminders, register an optional Slack app and/or Azure Bot and enter its credentials in `.env` or under **Instance settings → Slack and Microsoft Teams bots**.
+
+### Slack bot {#slack-bot}
+
+1. Go to [api.slack.com/apps](https://api.slack.com/apps), choose **Create New App → From scratch**, name it **OpenSCRUM** and select your workspace.
+2. Under **Slash Commands**, create `/openscrum` with **Request URL** `PUBLIC_URL/api/chat-bots/slack/commands`.
+3. Under **Interactivity & Shortcuts**, switch **Interactivity** on and set **Request URL** to `PUBLIC_URL/api/chat-bots/slack/interactions`.
+4. Under **OAuth & Permissions → Bot Token Scopes**, add:
+   - `commands` — handle `/openscrum` slash commands
+   - `chat:write` — post stand-up prompts, combined summaries and channel reminders
+   - `im:write` — open direct messages for targeted async nudges
+   - `users:read` and `users:read.email` — match Slack users to OpenSCRUM team members by verified email address
+5. Install the app to your workspace and copy:
+   - **Signing Secret** (from **Basic Information → App Credentials**) into `SLACK_SIGNING_SECRET`
+   - **Bot User OAuth Token** (`xoxb-…`, from **OAuth & Permissions**) into `SLACK_BOT_TOKEN` (optional default; individual teams can also save an encrypted per-team token in Team settings)
+6. Invite `@OpenSCRUM` to each team's channel and link the channel ID in **Team settings → Two-way Slack or Microsoft Teams bot**.
+
+`SLACK_SIGNING_SECRET` is required whenever `SLACK_BOT_TOKEN` is set. OpenSCRUM verifies `X-Slack-Signature` and `X-Slack-Request-Timestamp` (5-minute replay window) on every incoming Slack request.
+
+### Microsoft Teams bot {#microsoft-teams-bot}
+
+1. In the [Azure portal](https://portal.azure.com), create an **Azure Bot** resource (Single Tenant or Multi Tenant) and enable the **Microsoft Teams** channel under **Channels**.
+2. Under **Configuration**, set **Messaging endpoint** to `PUBLIC_URL/api/chat-bots/teams/messages`.
+3. Copy the **Microsoft App ID** into `TEAMS_BOT_APP_ID`, create a client secret on the associated Entra app registration and copy its **Value** into `TEAMS_BOT_APP_PASSWORD`.
+4. For a **Single Tenant** Azure Bot, set `TEAMS_BOT_TENANT_ID` to your Microsoft Entra tenant ID. Leave `TEAMS_BOT_TENANT_ID` empty for a multi-tenant bot (`botframework.com`).
+5. Package and upload a Teams app manifest referencing your `TEAMS_BOT_APP_ID` with `team` and `personal` scopes, add the bot to the team, and link the channel ID under **Team settings → Two-way Slack or Microsoft Teams bot**.
+
+OpenSCRUM strictly validates incoming Bot Framework JWTs (RS256 against Microsoft's Bot Framework JWKS, issuer, audience matching `TEAMS_BOT_APP_ID`, expiry and `serviceUrl`) and restricts outbound connector calls to Microsoft's official Bot Framework HTTPS hosts.
+
 ## Setting things up in the app {#setting-things-up-in-the-app}
 
 Instance administrators can set these in the app instead of in the environment. On a new install, the [setup wizard](./installation#first-start) walks you through them. Later, open the account menu and choose **Instance settings**. The link only appears for instance administrators (see [`INSTANCE_ADMIN_EMAILS`](#instance-admin-emails)).
@@ -357,6 +390,7 @@ Instance administrators can set these in the app instead of in the environment. 
 | Sign-in providers | Microsoft, Google and generic OpenID Connect (OIDC) credentials with copyable redirect addresses, plus the option to disable email and password sign-in once SSO is configured. |
 | Tracker apps | The client ID and secret of your Linear, Jira and GitLab apps, your GitHub App credentials, and the redirect address for each. |
 | Publishing apps | The client ID and secret of your Notion OAuth integration, and its redirect address. |
+| Slack and Microsoft Teams bots | Signing secret, bot token and Azure Bot credentials with copyable command, interactivity and messaging endpoints. |
 | Public address | Shows [`PUBLIC_URL`](#public-url), and warns you if it is not the address you opened the page at. |
 | Instance webhooks | Addresses to tell when an organisation is created or someone signs up, for a Slack channel or a CRM. They are signed, retried and logged like an organisation's webhooks, and only instance administrators see them. See [Instance webhooks](/features/webhooks#instance-webhooks). |
 
@@ -425,6 +459,8 @@ If you run the app container yourself rather than through the provided `docker-c
 | `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | No | — | As above. |
 | `GITLAB_BASE_URL`, `GITLAB_CLIENT_ID`, `GITLAB_CLIENT_SECRET` | No | — | As above. |
 | `NOTION_CLIENT_ID`, `NOTION_CLIENT_SECRET` | No | — | As above. |
+| `SLACK_SIGNING_SECRET`, `SLACK_BOT_TOKEN` | No | — | As above. |
+| `TEAMS_BOT_APP_ID`, `TEAMS_BOT_APP_PASSWORD`, `TEAMS_BOT_TENANT_ID` | No | — | As above. |
 | `NODE_EXTRA_CA_CERTS` | No | — | Path to a PEM file of extra certificate authorities to trust, for [private CAs](#network-access). |
 | `HOST` | No | `0.0.0.0` | Network interface the server listens on. |
 | `PORT` | No | `3000` | Port the server listens on. |

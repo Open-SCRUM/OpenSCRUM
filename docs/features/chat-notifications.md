@@ -1,10 +1,11 @@
 # Slack and Microsoft Teams
 
-A team can have its meetings announced in a Slack or Microsoft Teams channel. OpenSCRUM posts there when one of the team's meetings starts, when an async meeting is about to close, and when a meeting ends, with a short summary and a link back to it. Each message can be turned off.
+A team can connect Slack or Microsoft Teams in two ways:
 
-A channel belongs to a [team](./accounts-and-organisations#teams): each team can connect one, and meetings that belong to the whole organisation rather than a team are not announced. **Owners, admins and the team's admins** connect and change it, under the team's **Team settings**. Nobody else sees that section.
+- **Incoming webhooks (one-way, zero app setup):** paste a channel's incoming-webhook address and OpenSCRUM posts there when one of the team's meetings starts, when an async meeting is about to close, and when a meeting ends, with a short summary and a link back to it. Each message can be turned off.
+- **Two-way Slack and Microsoft Teams bot (optional):** register a Slack app or Azure Bot so team members can submit [daily stand-ups](./standups) directly from a chat modal or Adaptive Card, launch ceremonies with `/openscrum start <kind>`, and receive closing-soon nudges for async sessions.
 
-There is nothing to install in Slack or Teams beyond an **incoming webhook**: an address that lets OpenSCRUM post in one channel. This is not a full Slack app: there are no slash commands, and nobody signs in to OpenSCRUM from the chat.
+Both live under a [team's](./accounts-and-organisations#teams) **Team settings**, where **owners, admins and the team's admins** configure them. Nobody else sees those sections. Meetings that belong to the whole organisation rather than a team are not announced.
 
 ## Connecting Slack
 
@@ -73,3 +74,48 @@ While the latest message has failed, the team's settings say so in red, with sin
 The **test message** is sent at once and tried only once. It does not mark the channel as failing. Test messages are limited together with webhook test events: on the hosted service, 10 every 10 minutes for each organisation (`RATE_LIMIT_WEBHOOK_TESTS`, see [Limits](/self-hosting/limits)).
 
 **Disconnect** removes the channel and any of its messages still waiting to be sent. Deleting the team does the same.
+
+## Two-way Slack and Microsoft Teams bot {#two-way-bot}
+
+Teams that want interactive stand-ups, slash commands and targeted async nudges can link their channel to the optional OpenSCRUM Slack or Microsoft Teams bot app. An instance administrator first configures the bot credentials in **Instance settings → Slack and Microsoft Teams bots** (or via environment variables; see [Slack bot](/self-hosting/configuration#slack-bot) and [Microsoft Teams bot](/self-hosting/configuration#microsoft-teams-bot)).
+
+### Linking a team's channel
+
+1. Invite the OpenSCRUM bot app to the team's Slack or Microsoft Teams channel.
+2. In OpenSCRUM, open **Team → Team settings → Two-way Slack or Microsoft Teams bot**.
+3. Choose **Slack** or **Microsoft Teams**, enter the channel's ID (e.g. `C01234567` in Slack or `19:…@thread.tacv2` in Teams), choose which [daily stand-up](./standups) to link (or let OpenSCRUM pick the team's latest active stand-up), and optionally set a daily stand-up prompt time and IANA time zone.
+4. Choose **Connect bot**. You can test the channel straight away with **Post stand-up prompt now**.
+
+On multi-workspace Slack installs, a team can also enter its own encrypted `xoxb-…` Bot User OAuth Token instead of using the instance's default `SLACK_BOT_TOKEN`.
+
+### Identity matching and security
+
+- Every incoming Slack command and interaction is verified with `X-Slack-Signature` and `X-Slack-Request-Timestamp` (HMAC-SHA256 over the raw request body, 5-minute replay window, constant-time comparison).
+- Every incoming Microsoft Teams Bot Framework activity is verified with RS256 JWT validation against Microsoft's Bot Framework OpenID JWKS endpoint (`iss`, `aud` matching `TEAMS_BOT_APP_ID`, expiry and `serviceUrl` checks), and outbound connector calls only allow official Microsoft Bot Framework HTTPS hosts.
+- Chat users are mapped to OpenSCRUM accounts **strictly by verified email address** and must be current members of both the organisation and the linked team before they can submit stand-up answers or start meetings.
+
+### Daily stand-ups in chat
+
+- At the team's configured daily prompt time (optionally weekdays only), OpenSCRUM posts a prompt once per day in the linked channel.
+- In **Slack**, clicking **Post stand-up update** (or running `/openscrum standup`) opens a Slack modal with today's stand-up questions pre-filled with any answers you already saved.
+- In **Microsoft Teams**, the prompt is an interactive Adaptive Card (or run `/openscrum standup` / `@OpenSCRUM standup`) with input boxes for each question.
+- Submitting writes immediately to today's stand-up in OpenSCRUM (updating live viewers over WebSockets) and posts or updates the combined daily stand-up summary in the channel.
+
+### Quick ceremony commands
+
+Run `/openscrum start <kind> [optional name]` in Slack (or `@OpenSCRUM start <kind> [optional name]` in Teams) to create a meeting for the linked team and post its join link in the channel:
+
+| Command | Meeting started |
+|---|---|
+| `/openscrum start planning [name]` | Planning poker session (using the team's default cards) |
+| `/openscrum start retro [name]` | Retrospective (using the team's default board, votes and privacy setting) |
+| `/openscrum start refinement [name]` | Refinement meeting |
+| `/openscrum start standup [name]` | Daily stand-up |
+| `/openscrum start health-check [name]` | Team health check (using the team's default privacy setting) |
+
+### Targeted async nudges
+
+About **1 hour** before an open async meeting closes, if **async nudges** are enabled for the team's bot:
+
+- **Planning poker, retrospectives and refinement:** OpenSCRUM finds team members who have not yet finished and sends them a direct message (falling back to a channel mention if DMs are unavailable) with the closing time and link. Nudges **never** expose anyone's votes, cards or understanding checks.
+- **Health checks:** to preserve strict anonymity, OpenSCRUM **never** looks up, DMs or mentions specific non-voters and never reveals who has voted. It posts only a generic channel-level anonymous reminder with the closing time and link.

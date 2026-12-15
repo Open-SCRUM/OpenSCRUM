@@ -23,6 +23,8 @@ import {
   OidcSettings,
   PasswordSignInSettings,
   PublicAddress,
+  SlackBotSettings,
+  TeamsBotSettings,
 } from './sections.tsx';
 
 /**
@@ -123,6 +125,15 @@ export function InstanceSettings() {
               view={view}
               onSaved={setView}
             />
+          </div>
+        </Section>
+        <Section
+          title={t('settings.chatBots.title')}
+          description={t('settings.chatBots.description')}
+        >
+          <div id="chat-bots" className="-scroll-mt-12 space-y-10">
+            <SlackBotSettings view={view} onSaved={setView} />
+            <TeamsBotSettings view={view} onSaved={setView} />
           </div>
         </Section>
         <Section title={t('resetLinks.title')} description={t('resetLinks.description')}>

@@ -326,6 +326,42 @@ export type SummaryTemplates = {
     /** Timestamp, Action, Actor, Actor ID, Target type, Target ID, Details: in this order. */
     csvHeader: readonly [string, string, string, string, string, string, string];
   };
+
+  /** Interactive Slack and Microsoft Teams bot prompts, commands and nudges. */
+  chatBot: {
+    standupPromptTitle: (name: string) => string;
+    standupPromptBody: (day: string) => string;
+    standupOpenButton: string;
+    standupOpenInApp: string;
+    standupModalTitle: string;
+    standupSubmit: string;
+    standupCancel: string;
+    standupPlaceholder: string;
+    standupEmptyError: string;
+    standupSavedReply: (name: string) => string;
+    standupSummaryTitle: (name: string, day: string) => string;
+    standupDefaultName: (team: string) => string;
+    ceremonyNames: {
+      planning: string;
+      retro: string;
+      refinement: string;
+      standup: string;
+      'health-check': string;
+    };
+    ceremonyStarted: (type: string, name: string, startedBy: string) => string;
+    ceremonyJoin: string;
+    asyncNudgeDmTitle: (type: string, name: string) => string;
+    asyncNudgeDmBody: (time: string) => string;
+    asyncNudgeChannelTitle: (type: string, name: string) => string;
+    asyncNudgeChannelBody: (mentions: string, time: string) => string;
+    asyncHealthCheckAnonymousTitle: (name: string) => string;
+    asyncHealthCheckAnonymousBody: (time: string) => string;
+    helpText: string;
+    channelNotLinked: string;
+    memberNotMatched: string;
+    unknownCommand: string;
+    quotaReached: string;
+  };
 };
 
 const templates: Record<Locale, SummaryTemplates> = { 'en-GB': enGB, de };

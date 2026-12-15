@@ -77,7 +77,202 @@ const isDay = (value: unknown): value is string =>
   typeof value === 'string' && standupDaySchema.safeParse({ day: value }).success;
 
 /** The server's calendar date. A stand-up has one day for each of these. */
-const today = () => standupDayOf(new Date());
+export const standupToday = () => standupDayOf(new Date());
+const today = standupToday;
+
+/** The pubsub channel for live updates to a stand-up. */
+export const standupChannelFor = (organizationId: string, standupId: string) =>
+  `org:${organizationId}:standup:${standupId}`;
+
+/** A day of the stand-up that exists, if it does (decrypted). */
+async function loadExistingDay(standupId: string, day: string) {
+  const [row] = await db
+    .select()
+    .from(standupDays)
+    .where(and(eq(standupDays.standupId, standupId), eq(standupDays.day, day)));
+  if (!row) return undefined;
+  const orgCrypto = await getOrgCrypto(row.organizationId);
+  return standupDaysCodec.decrypt(orgCrypto, row);
+}
+
+/**
+ * Today's day of the stand-up, made now if this is the first time it is
+ * opened today. Two people opening it at once still make one day. A new day
+ * ends whatever timer was left running on the one before.
+ */
+export async function ensureTodaysStandupDay(standup: Standup) {
+  const day = today();
+  const existing = await loadExistingDay(standup.id, day);
+  if (existing) return existing;
+  const orgCrypto = await getOrgCrypto(standup.organizationId);
+  const [created] = await db
+    .insert(standupDays)
+    .values(
+      standupDaysCodec.encrypt(orgCrypto, {
+        organizationId: standup.organizationId,
+        standupId: standup.id,
+        day,
+        questions: standup.questions,
+        shuffleSeed: Math.floor(Math.random() * 2 ** 31),
+      }),
+    )
+    .onConflictDoNothing()
+    .returning();
+  if (!created) return (await loadExistingDay(standup.id, day))!;
+  await db
+    .delete(meetingTimers)
+    .where(and(eq(meetingTimers.kind, 'standup'), eq(meetingTimers.meetingId, standup.id)));
+  return standupDaysCodec.decrypt(orgCrypto, created);
+}
+
+/**
+ * Writes one member's answers for today's stand-up (used by the web routes and
+ * by the Slack/Teams bots) and notifies live viewers over pubsub.
+ */
+export async function saveStandupAnswersForUser(
+  standup: Standup,
+  userId: string,
+  rawAnswers: readonly string[],
+  pubsub?: PubSub,
+) {
+  const day = await ensureTodaysStandupDay(standup);
+  const answers = day.questions.map((_, index) => (rawAnswers[index] ?? '').slice(0, 2000));
+  if (answers.every((answer) => !answer.trim())) {
+    await db
+      .delete(standupAnswers)
+      .where(and(eq(standupAnswers.dayId, day.id), eq(standupAnswers.userId, userId)));
+  } else {
+    const orgCrypto = await getOrgCrypto(standup.organizationId);
+    const encryptedAnswers = standupAnswersCodec.encrypt(orgCrypto, { answers }).answers;
+    await db
+      .insert(standupAnswers)
+      .values({ organizationId: standup.organizationId, dayId: day.id, userId, answers: encryptedAnswers })
+      .onConflictDoUpdate({
+        target: [standupAnswers.dayId, standupAnswers.userId],
+        set: { answers: encryptedAnswers, updatedAt: new Date() },
+      });
+  }
+  pubsub?.publish(standupChannelFor(standup.organizationId, standup.id), 'changed');
+  return { day, answers };
+}
+
+/**
+ * Loads the combined summary input for a stand-up day (people, answers, issues,
+ * blockers and actions) without requiring a browser session, for posting in chat.
+ */
+export async function loadStandupDaySummary(
+  standup: Standup,
+  requestedDay = today(),
+): Promise<{ day: Day; input: StandupSummaryInput } | undefined> {
+  const isToday = requestedDay === today();
+  const day = isToday && !standup.archivedAt
+    ? await ensureTodaysStandupDay(standup)
+    : await loadExistingDay(standup.id, requestedDay);
+  if (!day) return undefined;
+
+  const rosterColumns = { userId: users.id, name: users.name };
+  const roster = standup.teamId
+    ? await db
+        .select(rosterColumns)
+        .from(teamMembers)
+        .innerJoin(users, eq(users.id, teamMembers.userId))
+        .where(and(eq(teamMembers.teamId, standup.teamId), eq(teamMembers.organizationId, standup.organizationId)))
+    : await db
+        .select(rosterColumns)
+        .from(members)
+        .innerJoin(users, eq(users.id, members.userId))
+        .where(eq(members.organizationId, standup.organizationId));
+
+  const peopleMap = new Map<string, StandupPerson>();
+  const former: StandupPerson[] = [];
+  const personFor = (userId: string, name: string | null) => {
+    let person = peopleMap.get(userId);
+    if (!person) {
+      person = { userId, name: name ?? 'Former member', here: false, answers: null, issues: [] };
+      peopleMap.set(userId, person);
+    }
+    return person;
+  };
+  if (isToday) for (const person of roster) personFor(person.userId, person.name);
+
+  const orgCrypto = await getOrgCrypto(standup.organizationId);
+  const questionCount = day.questions.length;
+  const written = standupAnswersCodec.decryptAll(
+    orgCrypto,
+    await db
+      .select({ id: standupAnswers.id, userId: standupAnswers.userId, answers: standupAnswers.answers, name: users.name })
+      .from(standupAnswers)
+      .leftJoin(users, eq(users.id, standupAnswers.userId))
+      .where(eq(standupAnswers.dayId, day.id))
+      .orderBy(asc(standupAnswers.updatedAt), asc(standupAnswers.id)),
+  );
+  for (const row of written) {
+    const answers = Array.from({ length: questionCount }, (_, index) => row.answers[index] ?? '');
+    if (row.userId) personFor(row.userId, row.name).answers = answers;
+    else former.push({ userId: null, name: 'Former member', here: false, answers, issues: [] });
+  }
+  const picks = await db
+    .select({ pick: standupIssues, name: users.name })
+    .from(standupIssues)
+    .leftJoin(users, eq(users.id, standupIssues.userId))
+    .where(eq(standupIssues.dayId, day.id))
+    .orderBy(asc(standupIssues.createdAt), asc(standupIssues.id));
+  for (const { pick, name } of picks) {
+    if (pick.userId) {
+      const dec = standupIssuesCodec.decrypt(orgCrypto, pick);
+      personFor(pick.userId, name).issues.push({
+        pickId: dec.id,
+        provider: dec.provider,
+        id: dec.issueId,
+        key: dec.key,
+        title: dec.title,
+        url: dec.url,
+      });
+    }
+  }
+  const ordered = standupSpeakingOrder([...peopleMap.values()], standup.speakingOrder, day.shuffleSeed);
+  const people = [...ordered, ...former];
+
+  const blockerRows = await db
+    .select({ blocker: standupBlockers, name: users.name, pick: standupIssues })
+    .from(standupBlockers)
+    .leftJoin(users, eq(users.id, standupBlockers.userId))
+    .leftJoin(standupIssues, eq(standupIssues.id, standupBlockers.issueId))
+    .where(eq(standupBlockers.dayId, day.id))
+    .orderBy(asc(standupBlockers.createdAt), asc(standupBlockers.id));
+  const blockers = blockerRows.map((row) => {
+    const blocker = standupBlockersCodec.decrypt(orgCrypto, row.blocker);
+    const pick = row.pick ? standupIssuesCodec.decrypt(orgCrypto, row.pick) : null;
+    return { text: blocker.text, name: row.name ?? 'Former member', issue: pick?.key ?? null };
+  });
+
+  const actionRows = await db
+    .select({ action: standupActions, ownerName: users.name })
+    .from(standupActions)
+    .leftJoin(users, eq(users.id, standupActions.ownerId))
+    .where(and(eq(standupActions.standupId, standup.id), or(isNull(standupActions.doneAt), eq(standupActions.dayId, day.id))))
+    .orderBy(asc(standupActions.createdAt), asc(standupActions.id));
+  const actions = actionRows.map((row) => {
+    const action = standupActionsCodec.decrypt(orgCrypto, row.action);
+    return {
+      title: action.title,
+      owner: action.ownerId ? (row.ownerName ?? 'Former member') : null,
+      done: action.doneAt !== null,
+    };
+  });
+
+  return {
+    day,
+    input: {
+      name: standup.name,
+      day: day.day,
+      questions: day.questions,
+      people: people.map((person) => ({ name: person.name, answers: person.answers, issues: person.issues })),
+      blockers,
+      actions,
+    },
+  };
+}
 
 const isAdmin = (role: string) => role === 'owner' || role === 'admin';
 
@@ -307,8 +502,7 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
   // Everything here needs a signed-in member of an organisation.
   app.addHook('preValidation', app.requireOrg);
 
-  const channelFor = (organizationId: string, standupId: string) =>
-    `org:${organizationId}:standup:${standupId}`;
+  const channelFor = standupChannelFor;
 
   /** The stand-up and the user's role, if it is in this organisation and the user is still a member of it. */
   async function findStandup(organizationId: string, id: string, userId: string) {
@@ -340,45 +534,14 @@ export const standupRoutes: FastifyPluginAsync<{ pubsub: PubSub; presence: Prese
     standup.createdBy === userId || isAdmin(role) || (await isTeamAdmin(standup, userId));
 
   /** A day of the stand-up that exists, if it does. */
-  async function existingDay(standupId: string, day: string) {
-    const [row] = await db
-      .select()
-      .from(standupDays)
-      .where(and(eq(standupDays.standupId, standupId), eq(standupDays.day, day)));
-    if (!row) return undefined;
-    const orgCrypto = await getOrgCrypto(row.organizationId);
-    return standupDaysCodec.decrypt(orgCrypto, row);
-  }
+  const existingDay = loadExistingDay;
 
   /**
    * Today's day of the stand-up, made now if this is the first time it is
    * opened today. Two people opening it at once still make one day. A new day
    * ends whatever timer was left running on the one before.
    */
-  async function todaysDay(standup: Standup) {
-    const day = today();
-    const existing = await existingDay(standup.id, day);
-    if (existing) return existing;
-    const orgCrypto = await getOrgCrypto(standup.organizationId);
-    const [created] = await db
-      .insert(standupDays)
-      .values(
-        standupDaysCodec.encrypt(orgCrypto, {
-          organizationId: standup.organizationId,
-          standupId: standup.id,
-          day,
-          questions: standup.questions,
-          shuffleSeed: Math.floor(Math.random() * 2 ** 31),
-        }),
-      )
-      .onConflictDoNothing()
-      .returning();
-    if (!created) return (await existingDay(standup.id, day))!;
-    await db
-      .delete(meetingTimers)
-      .where(and(eq(meetingTimers.kind, 'standup'), eq(meetingTimers.meetingId, standup.id)));
-    return standupDaysCodec.decrypt(orgCrypto, created);
-  }
+  const todaysDay = ensureTodaysStandupDay;
 
   /** The people a stand-up is for: its team, or everyone in the organisation. */
   function rosterOf(standup: Standup) {

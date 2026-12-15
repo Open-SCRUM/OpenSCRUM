@@ -822,6 +822,11 @@ export const INSTANCE_SETTINGS = {
   GITLAB_CLIENT_SECRET: { secret: true },
   NOTION_CLIENT_ID: { secret: false },
   NOTION_CLIENT_SECRET: { secret: true },
+  SLACK_SIGNING_SECRET: { secret: true },
+  SLACK_BOT_TOKEN: { secret: true },
+  TEAMS_BOT_APP_ID: { secret: false },
+  TEAMS_BOT_APP_PASSWORD: { secret: true },
+  TEAMS_BOT_TENANT_ID: { secret: false },
 } as const;
 export type InstanceSettingKey = keyof typeof INSTANCE_SETTINGS;
 
@@ -855,6 +860,12 @@ export type InstanceSettingsView = {
     azure: string[];
     gitlab: string[];
     notion: string[];
+  };
+  /** Webhook/messaging endpoints to enter when registering optional Slack and Microsoft Teams bot apps. */
+  botEndpoints: {
+    slackCommands: string;
+    slackInteractions: string;
+    teamsMessages: string;
   };
 };
 
@@ -1258,6 +1269,73 @@ export type ChatChannelView = {
 
 /** How a test message went. */
 export type ChatTestResult = { delivered: boolean; error: string | null };
+
+// ── Two-way chat bots (Slack & Microsoft Teams) ─────────────────────────────
+
+/** Ceremonies that can be launched via `/openscrum start <ceremony>`. */
+export const CHAT_BOT_CEREMONIES = ['planning', 'retro', 'refinement', 'standup', 'health-check'] as const;
+export type ChatBotCeremony = (typeof CHAT_BOT_CEREMONIES)[number];
+
+/** 24-hour wall-clock time as HH:MM, e.g. 09:30. */
+export const standupPromptTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+/**
+ * What owners, admins and the team's admins send to connect or update a
+ * team's two-way Slack or Microsoft Teams bot link.
+ */
+export const chatBotSchema = z.object({
+  provider: z.enum(CHAT_PROVIDERS),
+  /** Slack channel ID (e.g. C01234567) or Microsoft Teams conversation/channel ID. */
+  channelId: z.string().trim().min(1).max(200),
+  /** Optional Slack workspace ID (T…) or Microsoft Teams tenant ID. */
+  externalTeamId: z.string().trim().max(200).nullish(),
+  /** Optional Microsoft Teams Bot Framework serviceUrl (also captured automatically on first bot message). */
+  serviceUrl: z.string().trim().max(500).nullish(),
+  /** Optional per-team Slack bot token (xoxb-…) overriding the instance token. Leave empty to keep existing. */
+  botToken: z.string().trim().min(1).max(500).optional(),
+  /** Set to true to remove a saved per-team Slack bot token and fall back to the instance token. */
+  clearBotToken: z.boolean().optional(),
+  locale: localeSchema,
+  /** Specific stand-up for this team's bot, or null to use the team's latest active stand-up. */
+  standupId: z.uuid().nullish(),
+  /** Optional daily stand-up prompt time (HH:MM in standupPromptTimeZone), or null to disable. */
+  standupPromptTime: standupPromptTimeSchema.nullish(),
+  standupPromptTimeZone: z.string().trim().min(1).max(100).default('UTC'),
+  standupPromptWeekdaysOnly: z.boolean().default(true),
+  standupPostSummary: z.boolean().default(true),
+  asyncNudges: z.boolean().default(true),
+});
+export type ChatBotInput = z.infer<typeof chatBotSchema>;
+
+/** A team's two-way chat bot configuration as team managers see it. Secrets are never returned. */
+export type ChatBotView = {
+  provider: ChatProvider;
+  channelId: string;
+  externalTeamId: string | null;
+  serviceUrl: string | null;
+  hasCustomBotToken: boolean;
+  botTokenHint: string | null;
+  locale: Locale;
+  standupId: string | null;
+  standupPromptTime: string | null;
+  standupPromptTimeZone: string;
+  standupPromptWeekdaysOnly: boolean;
+  standupPostSummary: boolean;
+  asyncNudges: boolean;
+  configuredOnInstance: boolean;
+};
+
+/** What the team settings page loads for the two-way chat bot section. */
+export type ChatBotStatusView = {
+  bot: ChatBotView | null;
+  /** Which bot apps are configured at the instance level. */
+  available: Record<ChatProvider, boolean>;
+  /** Active stand-ups belonging to this team that can be linked. */
+  standups: { id: string; name: string }[];
+};
+
+/** Outcome of manually triggering a stand-up prompt from team settings. */
+export type ChatBotPromptResult = { sent: boolean; error: string | null };
 
 // ── Action items ────────────────────────────────────────────────────────────
 

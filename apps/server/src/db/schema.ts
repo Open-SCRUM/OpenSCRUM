@@ -7,6 +7,7 @@ export * from './api-token-schema.ts';
 export * from './audit-schema.ts';
 export * from './auth-schema.ts';
 export * from './capacity-schema.ts';
+export * from './chat-bot-schema.ts';
 export * from './confidence-vote-schema.ts';
 export * from './error-schema.ts';
 export * from './health-check-schema.ts';
