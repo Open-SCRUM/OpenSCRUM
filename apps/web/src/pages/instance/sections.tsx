@@ -297,7 +297,7 @@ export function EmailSection({
 }
 
 /** Where the documentation explains how to register each app, which lives on the project's own site so it works from any install. */
-const DOCS = 'https://docs.open-scrum.com/self-hosting/configuration';
+const DOCS = 'https://docs.open-scrum.com/self-hosting/external-apps';
 const APP_DOCS = {
   MICROSOFT: `${DOCS}#sign-in-with-microsoft`,
   GOOGLE: `${DOCS}#sign-in-with-google`,

@@ -9,7 +9,7 @@ Signing in starts with your email address. Enter it and choose **Continue**:
 - If your organisation has [connected its Microsoft Entra ID or Google Workspace](#signing-in-through-your-organisation) and your address is at one of its domains, you go straight to Microsoft or Google to sign in.
 - Otherwise you enter your password.
 
-If the installation has [set it up](/self-hosting/configuration#sign-in-providers), you can also sign in with a Microsoft work or school account, a Google account, or your organisation's OpenID Connect (OIDC) single sign-on provider. If an administrator has [disabled email and password sign-in](/self-hosting/configuration#disable-password-sign-in), the sign-in page shows only the configured SSO options.
+If the installation has [set it up](/self-hosting/external-apps#sign-in-providers), you can also sign in with a Microsoft work or school account, a Google account, or your organisation's OpenID Connect (OIDC) single sign-on provider. If an administrator has [disabled email and password sign-in](/self-hosting/external-apps#disable-password-sign-in), the sign-in page shows only the configured SSO options.
 
 ### Signing in with Microsoft, Google or OpenID Connect (OIDC)
 
@@ -69,7 +69,7 @@ Without Docker, run `pnpm --filter @openscrum/server reset-password owner@exampl
 
 ## Signing in through your organisation
 
-Owners and admins can connect the organisation's **Microsoft Entra ID** or **Google Workspace**, so that everyone with an address at its domains signs in through it. The installation has to offer that provider [first](/self-hosting/configuration#sign-in-providers).
+Owners and admins can connect the organisation's **Microsoft Entra ID** or **Google Workspace**, so that everyone with an address at its domains signs in through it. The installation has to offer that provider [first](/self-hosting/external-apps#sign-in-providers).
 
 To connect one, go to **Settings**, find **Sign-in**, and choose **Connect Microsoft Entra ID** or **Connect Google Workspace**. You are sent to Microsoft or Google to sign in, and back to Settings afterwards.
 

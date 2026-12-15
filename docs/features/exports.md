@@ -51,7 +51,7 @@ For a stand-up, the PDF is of the day you are looking at.
 
 ## Publishing to Confluence {#confluence}
 
-If your organisation has [Jira Cloud connected](./issue-trackers#confluence), **Publish to Confluence** makes the summary a page in Confluence on the same Atlassian site:
+If your organisation has [Jira Cloud connected](./trackers/jira#confluence), **Publish to Confluence** makes the summary a page in Confluence on the same Atlassian site:
 
 1. Choose **Export**, then **Publish to Confluence**.
 2. Choose a **space**, and, if you want, a page in it to put the summary **under**. Otherwise it goes at the top of the space.
@@ -75,7 +75,7 @@ Anyone in the organisation who can see a meeting's summary can publish it. The p
 
 **Publish to Confluence** is only in the menu when the organisation's Jira connection can reach Confluence:
 
-- **Jira Cloud connected with Connect with Jira (OAuth)** needs write access, which now includes the Confluence scopes. A connection made before publishing to Confluence was possible does not have them, and has to be [connected again](./issue-trackers#confluence-scopes). Owners and admins see **Connect Jira again to publish to Confluence** in the menu instead, which takes them to Atlassian to agree to it. Other members do not see Confluence in the menu until then.
+- **Jira Cloud connected with Connect with Jira (OAuth)** needs write access, which now includes the Confluence scopes. A connection made before publishing to Confluence was possible does not have them, and has to be [connected again](./trackers/jira#confluence-scopes). Owners and admins see **Connect Jira again to publish to Confluence** in the menu instead, which takes them to Atlassian to agree to it. Other members do not see Confluence in the menu until then.
 - **Jira Cloud connected with an API token** can publish if the token's account uses Confluence on that site.
 - **Jira Data Center** cannot: Confluence Data Center is not supported.
 
@@ -83,7 +83,7 @@ If Atlassian stops accepting the connection, for example because someone removed
 
 ## Publishing to Notion {#notion}
 
-Owners and admins can connect a Notion workspace under **Settings → Summary publishing**, either with **Connect with Notion** (when [Notion OAuth](/self-hosting/configuration#connect-with-notion) is configured) or by pasting a Notion internal integration token. The token is encrypted at rest with the organisation's encryption key.
+Owners and admins can connect a Notion workspace under **Settings → Summary publishing**, either with **Connect with Notion** (when [Notion OAuth](/self-hosting/external-apps#connect-with-notion) is configured) or by pasting a Notion internal integration token. The token is encrypted at rest with the organisation's encryption key.
 
 Once Notion is connected, **Publish to Notion** appears in the **Export** menu of every meeting summary:
 

@@ -77,7 +77,7 @@ The **test message** is sent at once and tried only once. It does not mark the c
 
 ## Two-way Slack and Microsoft Teams bot {#two-way-bot}
 
-Teams that want interactive stand-ups, slash commands and targeted async nudges can link their channel to the optional OpenSCRUM Slack or Microsoft Teams bot app. An instance administrator first configures the bot credentials in **Instance settings → Slack and Microsoft Teams bots** (or via environment variables; see [Slack bot](/self-hosting/configuration#slack-bot) and [Microsoft Teams bot](/self-hosting/configuration#microsoft-teams-bot)).
+Teams that want interactive stand-ups, slash commands and targeted async nudges can link their channel to the optional OpenSCRUM Slack or Microsoft Teams bot app. An instance administrator first configures the bot credentials in **Instance settings → Slack and Microsoft Teams bots** (or via environment variables; see [Slack bot](/self-hosting/external-apps#slack-bot) and [Microsoft Teams bot](/self-hosting/external-apps#microsoft-teams-bot)).
 
 ### Linking a team's channel
 
