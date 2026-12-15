@@ -12,6 +12,7 @@ import { ConfidenceVotes } from './pages/confidence/ConfidenceVotes.tsx';
 import { Guest, GuestSession } from './pages/Guest.tsx';
 import { ForgotPassword } from './pages/ForgotPassword.tsx';
 import { Home } from './pages/Home.tsx';
+import { Insights } from './pages/Insights.tsx';
 import { InstanceSettings } from './pages/instance/InstanceSettings.tsx';
 import { OperatorDashboard } from './pages/instance/OperatorDashboard.tsx';
 import { Invitation } from './pages/Invitation.tsx';
@@ -99,6 +100,7 @@ export function App() {
         <Route path="/" element={<Home />} />
         <Route path="/team" element={<Team />} />
         <Route path="/team/:id/settings" element={<TeamSettings />} />
+        <Route path="/insights" element={<Insights />} />
         <Route path="/actions" element={<Actions />} />
         <Route path="/account" element={<Account />} />
         <Route path="/settings" element={<Settings />} />

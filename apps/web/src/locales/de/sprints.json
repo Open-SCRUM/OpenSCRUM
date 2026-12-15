@@ -18,7 +18,8 @@
     "digest": "Sprint-Zusammenfassung",
     "hideDigest": "Zusammenfassung ausblenden",
     "backToList": "Alle Sprints",
-    "allActions": "Alle Aktionspunkte"
+    "allActions": "Alle Aktionspunkte",
+    "insights": "Team-Einblicke"
   },
   "status": {
     "planned": "Geplant",

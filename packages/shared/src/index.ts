@@ -1337,6 +1337,7 @@ export const actionRemindersSchema = z.object({ on: z.boolean() });
 export type ActionReminders = z.infer<typeof actionRemindersSchema>;
 
 export * from './confidence-votes.ts';
+export * from './insights.ts';
 export * from './reference-stories.ts';
 export * from './sprint-reviews.ts';
 export * from './sprints.ts';

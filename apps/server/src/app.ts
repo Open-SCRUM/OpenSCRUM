@@ -19,6 +19,7 @@ import { clientErrorRoutes, recordServerErrors } from './errors.ts';
 import { members } from './db/schema.ts';
 import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
+import { insightsRoutes } from './insights.ts';
 import { onboardingRoutes } from './onboarding.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
 import { loggerOptions } from './logging.ts';
@@ -245,6 +246,7 @@ export async function buildApp(
   });
 
   await app.register(homeRoutes, { presence: realtime.presence });
+  await app.register(insightsRoutes);
 
   await app.register(onboardingRoutes);
 

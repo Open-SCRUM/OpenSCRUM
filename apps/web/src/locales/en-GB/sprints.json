@@ -18,7 +18,8 @@
     "digest": "Sprint digest",
     "hideDigest": "Hide digest",
     "backToList": "All sprints",
-    "allActions": "All action items"
+    "allActions": "All action items",
+    "insights": "Team insights"
   },
   "status": {
     "planned": "Planned",
