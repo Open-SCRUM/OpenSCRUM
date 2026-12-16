@@ -93,10 +93,24 @@ export default defineConfig({
   head: [
     ['link', { rel: 'icon', href: '/favicon.ico', sizes: '48x48' }],
     ['link', { rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }],
+    ['meta', { name: 'theme-color', content: '#0f1014', media: '(prefers-color-scheme: dark)' }],
+    ['meta', { name: 'theme-color', content: '#f8f9fb', media: '(prefers-color-scheme: light)' }],
+    ['meta', { property: 'og:site_name', content: 'OpenSCRUM' }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:title', content: 'OpenSCRUM — Calm ceremonies. Clear verdicts.' }],
+    [
+      'meta',
+      {
+        property: 'og:description',
+        content:
+          'Open-source SCRUM ceremonies — planning poker, refinement, stand-ups, sprint reviews, retrospectives and health checks — self-hosted or as a service.',
+      },
+    ],
   ],
   // Page list in its own file, not a script in every page, which Caddyfile.docs's CSP would block.
   metaChunk: true,
   themeConfig: {
+    logo: '/logo.svg',
     outline: { level: [2, 3], label: 'On this page' },
     nav: [
       { text: 'Features', link: '/features/', activeMatch: '^/features/' },

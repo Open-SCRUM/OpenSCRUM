@@ -216,7 +216,7 @@ components:
 
 OpenSCRUM is a calm, conventional work tool held to the craft of Linear and GitHub: a dark-first neutral ramp, Geist at small sizes, 1px hairlines, 6 to 8px corners and almost no ornament. Lists, settings and admin are dense and quiet. The system's personality is spent in one place only: the meeting. Each kind of meeting owns a hue, the meeting bar is edged in it, and the planning reveal lands as a single large verdict with real motion. A host sharing their screen switches to a presenter view that scales the same page up to read across a room.
 
-The organisation chooses its own accent, so the system never depends on one brand colour. The accent is derived at runtime into safe fills and text colours (see Colors) and kept for the one primary action in view, the OS mark, checked controls, links and the focus ring. Meeting hues and state colours carry everything else that needs colour.
+The organisation chooses its own accent, so the system never depends on one brand colour. The accent is derived at runtime into safe fills and text colours (see Colors) and kept for the one primary action in view, the OpenSCRUM mark tile, checked controls, links and the focus ring. Meeting hues and state colours carry everything else that needs colour.
 
 Warm and lively, never a game: no points, badges, streaks or confetti, and no themed costume. Liveliness comes from the meeting hues, the reveal and the clarity of the verdict.
 
@@ -234,7 +234,7 @@ A cool, near-black neutral ramp, one organisation-chosen accent, six meeting hue
 
 ### Primary
 - **Organisation Accent** (`--brand`, default `#6366f1`): set at runtime from the organisation's settings and never painted directly. It is derived into:
-  - **Accent Fill** (`--primary`): the brand with OKLCH lightness clamped to 0.6 to 0.82 on dark and 0.45 to 0.65 on light. Fills the primary button, the OS logo tile, checked checkboxes and native `accent-color`.
+  - **Accent Fill** (`--primary`): the brand with OKLCH lightness clamped to 0.6 to 0.82 on dark and 0.45 to 0.65 on light. Fills the primary button, the OpenSCRUM mark tile, checked checkboxes and native `accent-color`.
   - **Accent Ink** (`--primary-foreground`): black or white, whichever reads better on the fill (see The Luminance Switch Rule). The default indigo sits just above the switch point, so its ink is black (brand-default-ink); a darker accent gets white.
   - **Accent Hover** (`--primary-hover`): 85% fill mixed in OKLab with the inverse of its ink, so hovering only ever increases contrast.
   - **Accent Text** (`--brand-text`): the accent for text, links, the caret and the focus ring. Light theme: lightness 0.35 to 0.52, then luminance capped at Y 0.11. Dark theme: lightness 0.74 to 0.9, then lifted towards white until Y is at least 0.32. Either way, 4.5:1 on every surface.
@@ -375,7 +375,7 @@ Quiet, compact and exact.
 
 ### Navigation
 - **App navigation:** one link per meeting type, each led by its 20px meeting tile. 32px items (40px on touch), secondary ink, raised fill on hover and on the current section.
-- **Organisation menu:** the OS tile (24px, accent fill, 12px bold initials) and the organisation's name, opening Team and Settings.
+- **Organisation menu:** the OpenSCRUM mark tile (24px, accent fill, Open Cadence geometric glyph in luminance-switched ink) and the organisation's name, opening Team and Settings.
 - **Menus:** panel, hairline, 8px corners, overlay shadow, 4px inner padding; they fade and scale from 0.98 over 150ms with a 2px slide from their trigger.
 
 ### Meeting Bar (signature)

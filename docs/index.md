@@ -3,7 +3,11 @@ layout: home
 
 hero:
   name: OpenSCRUM
+  text: Calm ceremonies. Clear verdicts.
   tagline: Open-source SCRUM ceremonies — planning poker, refinement, stand-ups, sprint reviews, retrospectives and health checks — self-hosted or as a service.
+  image:
+    src: /logo-hero.svg
+    alt: OpenSCRUM mark
   actions:
     - theme: brand
       text: Get started

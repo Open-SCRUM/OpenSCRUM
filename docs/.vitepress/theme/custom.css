@@ -1,0 +1,64 @@
+/*
+ * Aligns the VitePress documentation site with OpenSCRUM's visual identity
+ * (see apps/web/src/index.css and apps/web/DESIGN.md):
+ * - Cool blue-grey neutral ramp at hue 265
+ * - Default Indigo brand accent (#6366f1)
+ * - 1px hairlines, flat surfaces, restrained 6-8px corners
+ */
+
+:root {
+  --vp-c-brand-1: #4f46e5;
+  --vp-c-brand-2: #6366f1;
+  --vp-c-brand-3: #4338ca;
+  --vp-c-brand-soft: oklch(0.55 0.2 277 / 0.12);
+
+  --vp-c-bg: oklch(0.982 0.002 265);
+  --vp-c-bg-alt: oklch(0.958 0.004 265);
+  --vp-c-bg-elv: oklch(1 0 0);
+  --vp-c-bg-soft: oklch(0.958 0.004 265);
+  --vp-c-divider: oklch(0.905 0.006 265);
+  --vp-c-border: oklch(0.905 0.006 265);
+  --vp-c-text-1: oklch(0.2 0.012 265);
+  --vp-c-text-2: oklch(0.4 0.014 265);
+  --vp-c-text-3: oklch(0.5 0.014 265);
+
+  --vp-home-hero-name-color: var(--vp-c-text-1);
+  --vp-home-hero-image-background-image: none;
+  --vp-home-hero-image-filter: none;
+}
+
+.dark {
+  --vp-c-brand-1: #818cf8;
+  --vp-c-brand-2: #6366f1;
+  --vp-c-brand-3: #6366f1;
+  --vp-c-brand-soft: oklch(0.6 0.2 277 / 0.16);
+
+  --vp-c-bg: oklch(0.17 0.007 265);
+  --vp-c-bg-alt: oklch(0.205 0.009 265);
+  --vp-c-bg-elv: oklch(0.205 0.009 265);
+  --vp-c-bg-soft: oklch(0.205 0.009 265);
+  --vp-c-divider: oklch(0.29 0.013 265);
+  --vp-c-border: oklch(0.29 0.013 265);
+  --vp-c-text-1: oklch(0.94 0.005 265);
+  --vp-c-text-2: oklch(0.8 0.01 265);
+  --vp-c-text-3: oklch(0.68 0.014 265);
+}
+
+/* Gently squared controls and cards matching OpenSCRUM's 6-8px radius grammar. */
+.VPButton.medium {
+  border-radius: 6px;
+}
+
+.VPFeature {
+  border-radius: 8px;
+}
+
+.VPNavBarTitle .logo {
+  height: 24px;
+  width: 24px;
+  border-radius: 6px;
+}
+
+.VPNavBarTitle .title {
+  letter-spacing: -0.02em;
+}

@@ -1,0 +1,22 @@
+{
+  "name": "OpenSCRUM",
+  "short_name": "OpenSCRUM",
+  "description": "Open-source SCRUM ceremonies — planning poker, refinement, stand-ups, sprint reviews, retrospectives and health checks.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f1014",
+  "theme_color": "#6366f1",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}

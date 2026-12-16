@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-label="OpenSCRUM">
+  <!-- Outer architectural frame with subtle construction hairlines -->
+  <rect x="8.5" y="8.5" width="239" height="239" rx="28" fill="#17181E" stroke="#2B2E38"/>
+  <line x1="128" y1="16" x2="128" y2="240" stroke="#242732" stroke-width="1" stroke-dasharray="3 5"/>
+  <line x1="16" y1="128" x2="240" y2="128" stroke="#242732" stroke-width="1" stroke-dasharray="3 5"/>
+  <line x1="56" y1="200" x2="200" y2="56" stroke="#6366F1" stroke-opacity="0.28" stroke-width="1"/>
+
+  <!-- Ceremony spectrum accent ticks at top edge -->
+  <rect x="44" y="8" width="28" height="3" rx="1.5" fill="#3B6EF5"/>
+  <rect x="76" y="8" width="28" height="3" rx="1.5" fill="#8B5CF6"/>
+  <rect x="108" y="8" width="28" height="3" rx="1.5" fill="#DC7B2B"/>
+  <rect x="140" y="8" width="28" height="3" rx="1.5" fill="#C946A5"/>
+  <rect x="172" y="8" width="28" height="3" rx="1.5" fill="#2A8A88"/>
+
+  <!-- Central indigo brand tile -->
+  <rect x="52" y="52" width="152" height="152" rx="30" fill="#6366F1"/>
+  <g transform="translate(68 68) scale(3.75)">
+    <path
+      fill="#FFFFFF"
+      d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"
+    />
+    <path
+      fill="#FFFFFF"
+      d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"
+    />
+  </g>
+</svg>

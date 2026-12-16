@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenSCRUM — Brand Kit Board (Open Cadence)</title>
+  <style>
+    :root {
+      --canvas: #0a0b0e;
+      --ground: #0f1014;
+      --panel: #17181e;
+      --raised: #20222a;
+      --hairline: #2b2e38;
+      --fg: #eceef2;
+      --fg-muted: #8a90a0;
+      --fg-dim: #6e7485;
+      --accent: #6366f1;
+      --accent-ink: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--fg);
+      font-family: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: 'Geist Mono Variable', 'Geist Mono', ui-monospace, monospace; font-variant-numeric: tabular-nums slashed-zero; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 28px 24px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+      padding-bottom: 18px; margin-bottom: 20px; border-bottom: 1px solid #22242d;
+    }
+    .brand-id { display: flex; align-items: center; gap: 12px; }
+    .tile { display: grid; place-items: center; border-radius: 7px; background: var(--accent); color: var(--accent-ink); transition: background 120ms, color 120ms; }
+    .tile-sm { width: 32px; height: 32px; }
+    .tile-lg { width: 56px; height: 56px; border-radius: 12px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; }
+    .swatch-bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; background: #14151b; border: 1px solid var(--hairline); }
+    .swatch { width: 16px; height: 16px; border-radius: 4px; border: 0; cursor: pointer; padding: 0; }
+    .swatch.active { outline: 2px solid var(--fg); outline-offset: 2px; }
+    .btn {
+      font: inherit; font-size: 12px; font-weight: 500; padding: 6px 12px; border-radius: 6px;
+      border: 1px solid var(--hairline); background: var(--panel); color: var(--fg); cursor: pointer;
+    }
+    .btn:hover { background: var(--raised); }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+    .panel {
+      min-height: 290px; border-radius: 8px; border: 1px solid #242732; background: var(--ground);
+      padding: 22px; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .panel.alt { background: #14151b; }
+    .panel.card { background: var(--panel); }
+    .meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--fg-dim); letter-spacing: 0.02em; }
+    .center { display: flex; align-items: center; justify-content: center; flex: 1; padding: 16px 0; }
+    .lockup { display: flex; align-items: center; gap: 16px; }
+    .wordmark { font-size: 30px; font-weight: 600; letter-spacing: -0.025em; }
+    .browser { border: 1px solid var(--hairline); border-radius: 8px; overflow: hidden; background: #14151b; width: 100%; }
+    .meeting-edge { height: 2px; background: #3b6ef5; }
+    .browser-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 12px; background: var(--ground); border-bottom: 1px solid #242732; font-size: 12px; }
+    .stage { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; }
+    .card-scene { width: 48px; height: 64px; perspective: 700px; }
+    .flip-card { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 320ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .flip-card.revealed { transform: rotateY(180deg); }
+    .flip-face { position: absolute; inset: 0; border-radius: 8px; backface-visibility: hidden; display: grid; place-items: center; }
+    .flip-back { background: var(--raised); border: 1px dashed #4b5063; color: var(--fg-dim); }
+    .flip-front { transform: rotateY(180deg); background: #3b6ef5; color: #fff; font-size: 24px; font-weight: 600; }
+    .ramp { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+    .chip { height: 32px; border-radius: 5px; border: 1px solid var(--hairline); }
+    .ceremonies { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+    .ceremony { height: 18px; border-radius: 4px; }
+    .org-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .org-tile { height: 40px; border-radius: 6px; border: 0; display: grid; place-items: center; cursor: pointer; }
+    .cli { background: var(--ground); border: 1px solid var(--hairline); border-radius: 6px; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 12px; }
+    .atmo {
+      position: relative; overflow: hidden;
+      background: linear-gradient(155deg, #121521 0%, #0f1014 55%, #171b2b 100%);
+    }
+    .atmo::after {
+      content: ''; position: absolute; inset: 14px; border: 1px solid rgba(255,255,255,0.06); border-radius: 4px; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand-id">
+        <div class="tile tile-sm">
+          <svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path fill="currentColor" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="currentColor" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+        </div>
+        <div>
+          <div style="font-weight:600;font-size:15px;letter-spacing:-0.015em;">OpenSCRUM Brand System — Open Cadence</div>
+          <div style="font-size:12px;color:var(--fg-muted);">Offline brand guidelines board · 3×3 presentation grid</div>
+        </div>
+      </div>
+      <div class="controls">
+        <div class="swatch-bar" id="accentBar"><span style="color:var(--fg-muted);margin-right:4px;">Accent</span></div>
+        <button class="btn" id="invertBtn" type="button">Invert Cover</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="panel" id="coverPanel">
+        <div class="meta mono"><span>01 / IDENTITY</span><span>PRIMARY LOCKUP</span></div>
+        <div class="center">
+          <div class="lockup">
+            <div class="tile tile-lg">
+              <svg width="36" height="36" viewBox="0 0 32 32" fill="none"><path fill="currentColor" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="currentColor" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+            </div>
+            <span class="wordmark" id="coverWordmark">OpenSCRUM</span>
+          </div>
+        </div>
+        <div class="meta mono"><span>GEIST SEMIBOLD</span><span>open-scrum.com</span></div>
+      </section>
+
+      <section class="panel alt">
+        <div class="meta mono"><span>02 / CONSTRUCTION</span><span>32×32 GRID</span></div>
+        <div class="center">
+          <svg width="210" height="156" viewBox="0 0 160 120" fill="none">
+            <rect x="32" y="12" width="96" height="96" stroke="#2B2E38" stroke-width="0.75"/>
+            <line x1="80" y1="4" x2="80" y2="116" stroke="#2B2E38" stroke-width="0.75" stroke-dasharray="2 3"/>
+            <line x1="20" y1="60" x2="140" y2="60" stroke="#2B2E38" stroke-width="0.75" stroke-dasharray="2 3"/>
+            <line x1="42" y1="98" x2="118" y2="22" stroke="#818CF8" stroke-width="0.9" stroke-dasharray="3 2.5"/>
+            <circle cx="54" cy="34" r="22" stroke="#6366F1" stroke-opacity="0.45" stroke-width="0.75"/>
+            <circle cx="106" cy="86" r="22" stroke="#6366F1" stroke-opacity="0.45" stroke-width="0.75"/>
+            <text x="122" y="25" fill="#818CF8" font-family="ui-monospace, monospace" font-size="8">45° reveal</text>
+            <g transform="translate(16 -4) scale(4)">
+              <path fill="#ECEEF2" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/>
+              <path fill="#ECEEF2" fill-opacity="0.88" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/>
+            </g>
+          </svg>
+        </div>
+        <div class="meta mono"><span>R 5.5 · r 1.3</span><span>STROKE 4.2 · GAP 3.1</span></div>
+      </section>
+
+      <section class="panel">
+        <div class="meta mono"><span>03 / PRODUCT</span><span style="color:#78a6ff;">PLANNING</span></div>
+        <div class="center">
+          <div class="browser">
+            <div class="meeting-edge"></div>
+            <div class="browser-bar">
+              <span style="display:flex;align-items:center;gap:8px;">
+                <span class="tile" style="width:20px;height:20px;border-radius:4px;">
+                  <svg width="13" height="13" viewBox="0 0 32 32" fill="none"><path fill="currentColor" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="currentColor" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+                </span>
+                <span style="color:var(--fg-muted);">Core / <strong style="color:var(--fg);font-weight:500;">Sprint 14</strong></span>
+              </span>
+              <span class="mono" style="font-size:11px;padding:2px 8px;border-radius:5px;background:var(--panel);border:1px solid var(--hairline);">04:30</span>
+            </div>
+            <div class="stage">
+              <div style="display:flex;align-items:center;gap:12px;">
+                <div class="card-scene">
+                  <div class="flip-card revealed" id="verdictCard">
+                    <div class="flip-face flip-back">?</div>
+                    <div class="flip-face flip-front mono">5</div>
+                  </div>
+                </div>
+                <div>
+                  <div id="verdictTitle" style="font-weight:600;font-size:14px;">Agreed</div>
+                  <div id="verdictSub" style="font-size:12px;color:var(--fg-muted);">4 of 4 chose 5</div>
+                </div>
+              </div>
+              <button class="btn btn-primary" id="revealBtn" type="button">Vote again</button>
+            </div>
+          </div>
+        </div>
+        <div class="meta mono"><span>app.open-scrum.com</span><span>600MS SETTLE</span></div>
+      </section>
+
+      <section class="panel">
+        <div class="meta mono"><span>04 / ESSENCE</span><span>VOICE</span></div>
+        <div style="padding:20px 0;">
+          <div style="font-size:30px;font-weight:600;line-height:1.18;letter-spacing:-0.025em;">
+            Calm ceremonies.<br /><span id="essenceAccent" style="color:#818cf8;">Clear</span> verdicts.
+          </div>
+          <p style="font-size:12px;color:var(--fg-muted);margin:10px 0 0;">The quiet room, with a moment. Zero gamification, zero surveillance.</p>
+        </div>
+        <div class="meta mono"><span>OPEN SOURCE</span><span>AGPL-3.0</span></div>
+      </section>
+
+      <section class="panel card">
+        <div class="meta mono"><span>05 / COLOR</span><span>OKLCH HUE 265</span></div>
+        <div style="display:flex;flex-direction:column;gap:12px;padding:10px 0;">
+          <div class="ramp">
+            <div class="chip" style="background:#0f1014" title="Ground"></div>
+            <div class="chip" style="background:#17181e" title="Panel"></div>
+            <div class="chip" style="background:#20222a" title="Raised"></div>
+            <div class="chip" style="background:#2b2e38" title="Hairline"></div>
+            <div class="chip" style="background:#eceef2" title="Ink"></div>
+          </div>
+          <div id="accentBanner" class="mono" style="display:flex;justify-content:space-between;padding:8px 12px;border-radius:6px;font-size:12px;background:var(--accent);color:var(--accent-ink);">
+            <span>ORG ACCENT</span><span id="accentHex">#6366F1</span>
+          </div>
+          <div class="ceremonies">
+            <div class="ceremony" style="background:#3b6ef5" title="Planning"></div>
+            <div class="ceremony" style="background:#8b5cf6" title="Refinement"></div>
+            <div class="ceremony" style="background:#2a8fd8" title="Sprint Review"></div>
+            <div class="ceremony" style="background:#dc7b2b" title="Retrospective"></div>
+            <div class="ceremony" style="background:#c946a5" title="Health Check"></div>
+            <div class="ceremony" style="background:#d9487b" title="Stand-up"></div>
+            <div class="ceremony" style="background:#2a8a88" title="Capacity"></div>
+          </div>
+        </div>
+        <div class="meta mono"><span>WCAG AA ≥ 4.5:1</span><span>Y = 0.1791</span></div>
+      </section>
+
+      <section class="panel">
+        <div class="meta mono"><span>06 / TYPE</span><span>400 · 500 · 600</span></div>
+        <div style="padding:12px 0;display:flex;flex-direction:column;gap:16px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid #22242d;padding-bottom:12px;">
+            <span style="font-size:48px;font-weight:600;letter-spacing:-0.03em;line-height:1;">Aa</span>
+            <div style="text-align:right;">
+              <div style="font-weight:600;font-size:14px;">Geist Variable</div>
+              <div style="font-size:12px;color:var(--fg-muted);">Words, headings, UI</div>
+            </div>
+          </div>
+          <div>
+            <div class="mono" style="font-size:19px;letter-spacing:0.06em;">0 1 2 3 5 8 13</div>
+            <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px;">
+              <span class="mono" style="color:#818cf8;">04:30 · 21 pts</span>
+              <span style="color:var(--fg-muted);">Geist Mono · Tabular</span>
+            </div>
+          </div>
+        </div>
+        <div class="meta mono"><span>BUNDLED LOCALLY</span><span>ZERO CDN</span></div>
+      </section>
+
+      <section class="panel alt">
+        <div class="meta mono"><span>07 / APPLICATION</span><span>APP ICONS</span></div>
+        <div class="center" style="gap:28px;">
+          <div style="text-align:center;">
+            <div style="width:76px;height:76px;border-radius:17px;background:#17181e;border:1px solid #2f3340;box-shadow:0 12px 26px rgba(0,0,0,0.55);display:grid;place-items:center;margin-bottom:8px;">
+              <svg width="42" height="42" viewBox="0 0 32 32" fill="none"><path fill="#ECEEF2" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="#ECEEF2" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--fg-muted);">Desktop</span>
+          </div>
+          <div style="text-align:center;">
+            <div class="tile" style="width:76px;height:76px;border-radius:17px;box-shadow:0 12px 26px rgba(0,0,0,0.45);margin-bottom:8px;">
+              <svg width="42" height="42" viewBox="0 0 32 32" fill="none"><path fill="currentColor" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="currentColor" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+            </div>
+            <span class="mono" style="font-size:11px;color:var(--fg-muted);">Web / n8n</span>
+          </div>
+        </div>
+        <div class="meta mono"><span>16PX – 512PX</span><span>FLAT VECTOR</span></div>
+      </section>
+
+      <section class="panel atmo">
+        <div class="meta mono"><span>08 / ATMOSPHERE</span><span>QUIET ROOM</span></div>
+        <div class="center" style="flex-direction:column;gap:12px;">
+          <div style="width:64px;height:64px;border-radius:999px;border:1px solid rgba(255,255,255,0.14);display:grid;place-items:center;background:rgba(255,255,255,0.03);">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none"><path fill="#FFFFFF" fill-opacity="0.92" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="#FFFFFF" fill-opacity="0.92" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>
+          </div>
+          <span class="mono" style="font-size:11px;color:rgba(255,255,255,0.55);letter-spacing:0.06em;">DUSK SLATE · ARCHITECTURAL</span>
+        </div>
+        <div class="meta mono"><span>1200×630 OG</span><span>HERO EMBLEM</span></div>
+      </section>
+
+      <section class="panel card">
+        <div class="meta mono"><span>09 / SYSTEM</span><span>MULTI-TENANT</span></div>
+        <div style="display:flex;flex-direction:column;gap:14px;padding:8px 0;">
+          <div class="org-grid" id="orgGrid"></div>
+          <div class="cli mono">
+            <span style="color:var(--fg-muted);">$ <span style="color:var(--fg);">docker compose up -d</span></span>
+            <span style="color:#36b37e;">ready</span>
+          </div>
+        </div>
+        <div class="meta mono"><span>CURRENTCOLOR</span><span>8 PRESETS + ANY HEX</span></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const PRESETS = ['#6366F1','#3B82F6','#14B8A6','#22C55E','#F59E0B','#F97316','#F43F5E','#A855F7'];
+    const MARK = '<svg width="20" height="20" viewBox="0 0 32 32" fill="none"><path fill="currentColor" d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"/><path fill="currentColor" d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"/></svg>';
+    function lum(hex){
+      const n=parseInt(hex.slice(1),16);
+      const c=[(n>>16)&255,(n>>8)&255,n&255].map(v=>{const s=v/255;return s<=0.04045?s/12.92:Math.pow((s+0.055)/1.055,2.4);});
+      return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2];
+    }
+    const inkFor = (hex) => (lum(hex) > 0.1791 ? '#000000' : '#FFFFFF');
+    function setAccent(hex){
+      document.documentElement.style.setProperty('--accent', hex);
+      document.documentElement.style.setProperty('--accent-ink', inkFor(hex));
+      document.getElementById('accentHex').textContent = hex;
+      document.getElementById('essenceAccent').style.color = hex;
+      document.querySelectorAll('.swatch').forEach(b=>b.classList.toggle('active', b.dataset.hex===hex));
+    }
+    const bar = document.getElementById('accentBar');
+    const grid = document.getElementById('orgGrid');
+    PRESETS.forEach(hex=>{
+      const s=document.createElement('button'); s.type='button'; s.className='swatch'; s.dataset.hex=hex; s.style.background=hex; s.onclick=()=>setAccent(hex); bar.appendChild(s);
+      const t=document.createElement('button'); t.type='button'; t.className='org-tile'; t.style.background=hex; t.style.color=inkFor(hex); t.innerHTML=MARK; t.onclick=()=>setAccent(hex); grid.appendChild(t);
+    });
+    let light=false;
+    document.getElementById('invertBtn').onclick=()=>{
+      light=!light;
+      document.getElementById('coverPanel').style.background = light ? '#f8f9fb' : '#0f1014';
+      document.getElementById('coverWordmark').style.color = light ? '#14161d' : '#eceef2';
+    };
+    let rev=true;
+    document.getElementById('revealBtn').onclick=()=>{
+      rev=!rev;
+      document.getElementById('verdictCard').classList.toggle('revealed', rev);
+      document.getElementById('verdictTitle').textContent = rev ? 'Agreed' : 'Voting open';
+      document.getElementById('verdictSub').textContent = rev ? '4 of 4 chose 5' : '4 of 4 voted';
+      document.getElementById('revealBtn').textContent = rev ? 'Vote again' : 'Reveal votes';
+    };
+    setAccent(PRESETS[0]);
+  </script>
+</body>
+</html>

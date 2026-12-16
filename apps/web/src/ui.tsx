@@ -31,16 +31,80 @@ import { cn } from '@/lib/utils';
 // components/ui. Pages use these so that forms, errors and confirmations look
 // and behave the same everywhere.
 
-/** The OpenSCRUM mark: a small tile in the organisation's accent colour. */
-export function Logo() {
+/**
+ * The raw OpenSCRUM geometric mark ("Open Cadence"): two interlocking open
+ * arches forming an architectural O/S split by a 45° reveal seam. Uses
+ * `currentColor` so it adapts to dark, light and any organisation accent.
+ */
+export function LogoMark({ className = 'size-4' }: { className?: string }) {
+  return (
+    <svg
+      aria-hidden
+      viewBox="0 0 32 32"
+      fill="none"
+      className={cn('shrink-0', className)}
+    >
+      <path
+        fill="currentColor"
+        d="M27 4a1 1 0 0 1 1 1v2.2a1 1 0 0 1-1 1H9.5a1.3 1.3 0 0 0-1.3 1.3v3.1a1.3 1.3 0 0 0 1.3 1.3h6.4l-4.2 4.2H9.5A5.5 5.5 0 0 1 4 12.6V9.5A5.5 5.5 0 0 1 9.5 4H27Z"
+      />
+      <path
+        fill="currentColor"
+        d="M5 28a1 1 0 0 1-1-1v-2.2a1 1 0 0 1 1-1h17.5a1.3 1.3 0 0 0 1.3-1.3v-3.1a1.3 1.3 0 0 0-1.3-1.3h-6.4l4.2-4.2h2.2a5.5 5.5 0 0 1 5.5 5.5v3.1a5.5 5.5 0 0 1-5.5 5.5H5Z"
+      />
+    </svg>
+  );
+}
+
+const logoSizes = {
+  sm: { tile: 'size-6 rounded-md', mark: 'size-4' },
+  md: { tile: 'size-8 rounded-md', mark: 'size-5' },
+  lg: { tile: 'size-10 rounded-lg', mark: 'size-6' },
+} as const;
+
+/** The OpenSCRUM mark tile: the Open Cadence glyph in the organisation's accent colour. */
+export function Logo({
+  size = 'sm',
+  className,
+}: {
+  size?: keyof typeof logoSizes;
+  className?: string;
+} = {}) {
+  const dims = logoSizes[size];
   return (
     <span
       aria-hidden
-      className="grid size-6 shrink-0 place-items-center rounded-md bg-primary text-xs leading-none font-bold tracking-tight text-primary-foreground"
+      className={cn(
+        'grid shrink-0 place-items-center bg-primary text-primary-foreground',
+        dims.tile,
+        className,
+      )}
     >
-      {/* i18n-ignore: the product's initials */}
-      OS
+      <LogoMark className={dims.mark} />
     </span>
+  );
+}
+
+/** The OpenSCRUM horizontal lockup: mark tile beside the wordmark. */
+export function Wordmark({
+  size = 'sm',
+  className,
+}: {
+  size?: keyof typeof logoSizes;
+  className?: string;
+} = {}) {
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-2 font-semibold tracking-tight text-fg',
+        size === 'lg' ? 'text-xl' : size === 'md' ? 'text-lg' : 'text-base',
+        className,
+      )}
+    >
+      <Logo size={size} />
+      {/* i18n-ignore: the product's name */}
+      OpenSCRUM
+    </div>
   );
 }
 
@@ -56,11 +120,7 @@ export function AuthPage({
 }) {
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12">
-      <div className="flex items-center gap-2 text-base font-semibold">
-        <Logo />
-        {/* i18n-ignore: the product's name */}
-        OpenSCRUM
-      </div>
+      <Wordmark />
       <Card className="w-full max-w-sm [--card-spacing:--spacing(6)]">
         <CardHeader>
           <PageTitle title={title} />

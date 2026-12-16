@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { authClient } from '../../auth-client.ts';
 import { useInstance } from '../../instance.ts';
-import { Logo, PageTitle } from '../../ui.tsx';
+import { PageTitle, Wordmark } from '../../ui.tsx';
 import { CopyLink } from './CopyLink.tsx';
 import { InviteForm } from './InviteForm.tsx';
 
@@ -30,11 +30,7 @@ export function InviteStep() {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-8 px-4 py-12">
-      <div className="flex items-center gap-2 text-base font-semibold">
-        <Logo />
-        {/* i18n-ignore: the product's name */}
-        OpenSCRUM
-      </div>
+      <Wordmark />
       <Card className="w-full max-w-lg [--card-spacing:--spacing(6)]">
         <CardHeader>
           <CardTitle className="text-xl">
