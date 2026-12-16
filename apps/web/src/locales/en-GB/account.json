@@ -29,6 +29,11 @@
     "saveFailed": "The language is changed here, but it could not be saved to your account. Try again."
   },
   "desktop": {
+    "download": {
+      "title": "Desktop app",
+      "description": "Use OpenSCRUM in its own window with native notifications on Windows, macOS and Linux.",
+      "button": "Download desktop app"
+    },
     "notifications": {
       "title": "Desktop notifications",
       "description": "Native notifications from the OpenSCRUM desktop app, kept on this computer only.",

@@ -1,5 +1,5 @@
 import { LOCALES } from '@openscrum/shared';
-import { Download } from 'lucide-react';
+import { Download, MonitorDown } from 'lucide-react';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -23,6 +23,7 @@ import { authClient } from '../auth-client.ts';
 import { SourceLink } from '../components/SourceLink.tsx';
 import { isLocale, localeNames, localesToReview, useLocale } from '../i18n/index.ts';
 import {
+  DESKTOP_DOWNLOAD_URL,
   isDesktopApp,
   notifyDesktop,
   setDesktopNotificationPrefs,
@@ -213,14 +214,28 @@ function Shortcuts() {
 }
 
 /**
- * Native desktop notifications and server switching, shown ONLY when running
- * inside the Tauri desktop app (invisible to regular browser users).
+ * Native desktop notifications and server switching when running inside the
+ * Tauri desktop app, or a link to download the desktop app when in a browser.
  */
 function DesktopSettings() {
   const { t } = useTranslation('account');
   const prefs = useDesktopNotificationPrefs();
 
-  if (!isDesktopApp()) return null;
+  if (!isDesktopApp()) {
+    return (
+      <Section
+        title={t('desktop.download.title')}
+        description={t('desktop.download.description')}
+      >
+        <Button variant="outline" asChild>
+          <a href={DESKTOP_DOWNLOAD_URL} target="_blank" rel="noreferrer">
+            <MonitorDown />
+            {t('desktop.download.button')}
+          </a>
+        </Button>
+      </Section>
+    );
+  }
 
   return (
     <>

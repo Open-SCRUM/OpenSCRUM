@@ -35,6 +35,9 @@ export type DesktopNotificationPreferences = {
 const PREFS_KEY = 'openscrum:desktop-notifications';
 const DESKTOP_RETURN_KEY = 'openscrum:desktop-return';
 
+/** Official download page for the OpenSCRUM desktop app (Windows, macOS and Linux). */
+export const DESKTOP_DOWNLOAD_URL = 'https://downloads.open-scrum.com';
+
 export const DEFAULT_DESKTOP_NOTIFICATION_PREFS: DesktopNotificationPreferences = {
   enabled: false,
   meetingStarted: true,

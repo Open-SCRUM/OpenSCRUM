@@ -3,6 +3,7 @@ import { beforeEach, describe, test } from 'node:test';
 import {
   buildDesktopSignInUrl,
   DEFAULT_DESKTOP_NOTIFICATION_PREFS,
+  DESKTOP_DOWNLOAD_URL,
   isDesktopApp,
   notifyDesktop,
   readDesktopNotificationPrefs,
@@ -27,6 +28,10 @@ describe('desktop bridge & notification preferences', () => {
     });
     delete (globalThis as { window?: unknown }).window;
     setDesktopNotificationPrefs(DEFAULT_DESKTOP_NOTIFICATION_PREFS);
+  });
+
+  test('DESKTOP_DOWNLOAD_URL points to the official HTTPS downloads site', () => {
+    assert.equal(DESKTOP_DOWNLOAD_URL, 'https://downloads.open-scrum.com');
   });
 
   test('isDesktopApp is false in a regular browser and true when the Tauri bridge is present', () => {

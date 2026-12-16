@@ -44,4 +44,4 @@ Links to external tools — including Jira, Linear, GitHub, GitLab, Azure DevOps
 
 ## Downloads & auto-updates
 
-Installers for Windows (`.exe` / `.msi`), macOS (Apple Silicon & Intel `.dmg`), and Linux (`.AppImage` / `.deb`) are hosted at [downloads.open-scrum.com](https://downloads.open-scrum.com). Signed desktop releases check `https://downloads.open-scrum.com/latest.json` for updates automatically, and you can also trigger a manual check from **OpenSCRUM → Check for Updates…** or from the server picker screen.
+Installers for Windows (`.exe` / `.msi`), macOS (Apple Silicon & Intel `.dmg`), and Linux (`.AppImage` / `.deb`) are hosted at [downloads.open-scrum.com](https://downloads.open-scrum.com) — also linked from your account menu and **Account** page when using the web app in a browser. Signed desktop releases check `https://downloads.open-scrum.com/latest.json` for updates automatically, and you can also trigger a manual check from **OpenSCRUM → Check for Updates…** or from the server picker screen.

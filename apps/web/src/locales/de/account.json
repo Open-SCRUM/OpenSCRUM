@@ -29,6 +29,11 @@
     "saveFailed": "Die Sprache wurde hier geändert, konnte aber nicht in Ihrem Konto gespeichert werden. Versuchen Sie es erneut."
   },
   "desktop": {
+    "download": {
+      "title": "Desktop-App",
+      "description": "Nutzen Sie OpenSCRUM in einem eigenen Fenster mit nativen Benachrichtigungen für Windows, macOS und Linux.",
+      "button": "Desktop-App herunterladen"
+    },
     "notifications": {
       "title": "Desktop-Benachrichtigungen",
       "description": "Native Benachrichtigungen der OpenSCRUM-Desktop-App, nur auf diesem Computer gespeichert.",
