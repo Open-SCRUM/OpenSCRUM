@@ -106,6 +106,9 @@ export default defineConfig({
           'Open-source SCRUM ceremonies — planning poker, refinement, stand-ups, sprint reviews, retrospectives and health checks — self-hosted or as a service.',
       },
     ],
+    ['meta', { property: 'og:image', content: '/og-image.png' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:image', content: '/og-image.png' }],
   ],
   // Page list in its own file, not a script in every page, which Caddyfile.docs's CSP would block.
   metaChunk: true,

@@ -113,13 +113,14 @@ export function linkEmail({
   const text = [greeting, '', ...lines, '', `${linkLabel}: ${url}`, '', footer].join('\n');
   const paragraph = (content: string) => `<p style="margin:0 0 16px">${content}</p>`;
   const html = [
-    '<div style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#18181b;max-width:480px">',
+    '<div style="font-family:system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.55;color:#14161d;max-width:480px;border-top:3px solid #6366f1;padding-top:20px">',
+    '<p style="margin:0 0 20px;font-size:15px;font-weight:600;letter-spacing:-0.02em;color:#14161d">OpenSCRUM</p>',
     paragraph(escapeHtml(greeting)),
     ...lines.map((line) => paragraph(escapeHtml(line))),
     paragraph(
       `<a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 16px;border-radius:6px;background:#4f46e5;color:#fff;text-decoration:none;font-weight:600">${escapeHtml(linkLabel)}</a>`,
     ),
-    `<p style="margin:0;font-size:14px;color:#71717a">${escapeHtml(footer)}</p>`,
+    `<p style="margin:0;font-size:13px;color:#666b7a">${escapeHtml(footer)}</p>`,
     '</div>',
   ].join('');
   return { to, subject, text, html };

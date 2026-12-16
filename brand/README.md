@@ -74,9 +74,9 @@ Every colour aligns 1:1 with `apps/web/src/index.css` and `apps/web/DESIGN.md`.
 | `brand/openscrum-icon-512.png` | High-resolution `512 × 512` PNG app icon |
 | `brand/openscrum-lockup-dark.svg` | Horizontal lockup for dark backgrounds |
 | `brand/openscrum-lockup-light.svg` | Horizontal lockup for light backgrounds |
-| `brand/openscrum-og.svg` | Open Graph / social preview card (`1200 × 630`) |
+| `brand/openscrum-og.svg` / `openscrum-og.png` | Open Graph / social preview card (`1200 × 630`) |
 | `brand/brand-board.html` | Interactive 3 × 3 brand-kit presentation board |
 | `apps/web/src/ui.tsx` | `<LogoMark />`, `<Logo />`, and `<Wordmark />` React components |
-| `apps/web/public/favicon.{svg,ico}` & `apple-touch-icon.png` | Web app favicons & PWA icons |
-| `docs/public/{favicon.svg,favicon.ico,logo.svg,logo-hero.svg}` | VitePress documentation icons & hero emblem |
+| `apps/web/public/favicon.{svg,ico}`, `apple-touch-icon.png`, `og-image.png` | Web app favicons, PWA icons & social preview |
+| `docs/public/{favicon.svg,favicon.ico,logo.svg,logo-hero.svg,og-image.png}` | VitePress documentation icons, hero emblem & social preview |
 | `packages/n8n-nodes-openscrum/.../openscrum.svg` | n8n integration node icons |
