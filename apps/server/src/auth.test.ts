@@ -615,3 +615,37 @@ describe('choosing a password', () => {
     assert.deepEqual(service.asked, []);
   });
 });
+
+describe('invite-only hosted mode', () => {
+  test('closes public sign-up on a multi-tenant instance while still allowing invited people and org creation', async () => {
+    const app = await buildApp(createAuth({ multiTenant: true, inviteOnly: true }), { logger: false });
+    limitedApps.push(app);
+
+    // First account can still be created if the database is empty; once one exists, public sign-up closes.
+    const ownerCall = visitor(app);
+    assert.equal((await signUp(ownerCall, 'founder@example.com')).statusCode, 200);
+    assert.equal((await createOrganisation(ownerCall, 'Beta Org')).statusCode, 200);
+
+    const instance = (await app.inject({ method: 'GET', url: '/api/instance' })).json();
+    assert.equal(instance.signUpOpen, false);
+    assert.equal(instance.organisationCreationOpen, true);
+
+    // Uninvited visitor cannot sign up.
+    const blocked = await signUp(visitor(app), 'stranger@example.com');
+    assert.equal(blocked.statusCode, 403);
+
+    // Invited tester can sign up with their invitation link and join.
+    const invited = await ownerCall('POST', '/api/auth/organization/invite-member', {
+      email: 'tester@example.com',
+      role: 'member',
+    });
+    assert.equal(invited.statusCode, 200);
+    const invitationId = invited.json().id as string;
+
+    const testerCall = visitor(app);
+    const joined = await signUp(testerCall, 'tester@example.com', { invitationId });
+    assert.equal(joined.statusCode, 200);
+    const accepted = await testerCall('POST', '/api/auth/organization/accept-invitation', { invitationId });
+    assert.equal(accepted.statusCode, 200);
+  });
+});

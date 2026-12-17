@@ -58,6 +58,10 @@ const schema = z.object({
   // true: anyone may sign up and create their own organisation. For running
   //   OpenSCRUM as a hosted service.
   MULTI_TENANT: z.stringbool().default(false),
+  // When true on a MULTI_TENANT=true instance, public sign-up is closed and
+  // new accounts require a pending invitation link (existing accounts can
+  // still sign in and create organisations).
+  INVITE_ONLY: z.stringbool().default(false),
   // Who may change the instance's settings in the app, as email addresses
   // separated by commas. With a single organisation its owners always may; for
   // a hosted service this is how the operator is marked.

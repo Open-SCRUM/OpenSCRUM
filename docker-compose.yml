@@ -50,6 +50,7 @@ services:
       ENCRYPTION_KEY_PREVIOUS: ${ENCRYPTION_KEY_PREVIOUS:-}
       PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
       MULTI_TENANT: ${MULTI_TENANT:-false}
+      INVITE_ONLY: ${INVITE_ONLY:-false}
       INSTANCE_ADMIN_EMAILS: ${INSTANCE_ADMIN_EMAILS:-}
       # The proxies whose X-Forwarded-For is believed. Empty means this machine
       # and the private ranges a Compose network uses, where Caddy is.

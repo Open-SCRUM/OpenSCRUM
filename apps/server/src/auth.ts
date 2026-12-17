@@ -212,6 +212,7 @@ const breachCheckSetting = (() => {
 
 export function createAuth({
   multiTenant,
+  inviteOnly = false,
   sendEmail,
   providers = {},
   oidc,
@@ -223,6 +224,8 @@ export function createAuth({
   quotaEventsFetch,
 }: {
   multiTenant: boolean;
+  /** When true on a multi-tenant instance, new accounts require a pending invitation. */
+  inviteOnly?: boolean;
   /** How to send email. Without it, addresses are not verified and passwords cannot be reset. */
   sendEmail?: SendEmail;
   /** The apps for signing in with Microsoft or Google. Each provider is offered only if given. */
@@ -308,7 +311,8 @@ export function createAuth({
   };
 
   /** Whether anyone may create an account without an invitation. */
-  const isSignUpOpen = async () => multiTenant || (await db.$count(schema.users)) === 0;
+  const isSignUpOpen = async () =>
+    (multiTenant && !inviteOnly) || (await db.$count(schema.users)) === 0;
 
   /** With a single organisation, only the very first one may be created. */
   const isOrganisationCreationOpen = async () =>
@@ -913,6 +917,7 @@ export const createLiveAuth = (multiTenant: boolean, setup?: SetupGate) =>
   followSettings(() =>
     createAuth({
       multiTenant,
+      inviteOnly: config.INVITE_ONLY,
       sendEmail: recordEmailOutcome(createSendEmail()),
       providers: signInProviderApps(),
       oidc: oidcProviderConfig(),
