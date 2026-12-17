@@ -6,4 +6,6 @@
 #
 # This is how it starts: the plain app, as without the option. The first deploy
 # moves it to app_blue or app_green.
-reverse_proxy app:3000
+reverse_proxy app:3000 {
+	header_up X-Forwarded-For {client_ip}
+}

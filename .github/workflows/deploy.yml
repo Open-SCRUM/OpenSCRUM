@@ -16,7 +16,8 @@
 # The deploy stage is skipped until a server is configured. It needs these
 # repository settings (Settings -> Secrets and variables -> Actions):
 #
-#   Variables  DEPLOY_HOST   the server's address, e.g. scrum.example.com
+#   Variables  DEPLOY_HOST   the server's SSH address, e.g. ssh.example.com
+#                            (keep DNS-only if the site is behind Cloudflare)
 #              DEPLOY_USER   the account to sign in as, e.g. deploy
 #              DEPLOY_URL    the site's address, e.g. https://scrum.example.com
 #              DEPLOY_PATH   (optional) folder on the server; default /opt/openscrum
@@ -198,7 +199,8 @@ jobs:
       - name: Copy the Compose files to the server
         run: >-
           scp docker-compose.yml docker-compose.https.yml docker-compose.image.yml
-          docker-compose.docs.yml Caddyfile Caddyfile.docs
+          docker-compose.docs.yml docker-compose.cloudflare.yml
+          Dockerfile.caddy Caddyfile Caddyfile.docs Caddyfile.cloudflare
           scripts/backup.sh scripts/update-services.sh "$SERVER:$DIR/"
 
       # For DEPLOY_STRATEGY=bluegreen: the extra Compose file and the deploy script.

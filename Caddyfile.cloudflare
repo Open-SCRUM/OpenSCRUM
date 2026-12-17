@@ -1,0 +1,26 @@
+# Used only with the Cloudflare option (docker-compose.cloudflare.yml).
+#
+# Mounted at /etc/caddy/global/cloudflare.caddy and imported at the top of
+# Caddyfile:
+#   1. Obtains and renews Let's Encrypt certificates via Cloudflare DNS-01 using
+#      CLOUDFLARE_API_TOKEN (scoped to Zone:Read + DNS:Edit). A standard ACME
+#      issuer is listed second so any direct/non-Cloudflare alias domains (such
+#      as regional redirect domains not on Cloudflare) fall back cleanly to
+#      HTTP-01 / TLS-ALPN-01.
+#   2. Trusts Cloudflare's published edge IP ranges (auto-refreshed every 12h)
+#      and resolves {client_ip} from CF-Connecting-IP (falling back to
+#      X-Forwarded-For). Direct requests from non-Cloudflare IPs cannot spoof
+#      those headers.
+{
+	cert_issuer acme {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+	cert_issuer acme
+	servers {
+		trusted_proxies cloudflare {
+			interval 12h
+			timeout 15s
+		}
+		client_ip_headers CF-Connecting-IP X-Forwarded-For
+	}
+}

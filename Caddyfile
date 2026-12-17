@@ -5,6 +5,10 @@
 # certificate from Let's Encrypt and renews it by itself, and redirects plain
 # HTTP to HTTPS. WebSocket connections are forwarded without extra settings.
 
+# Optional global options (such as Cloudflare DNS-01 and trusted proxy settings
+# from docker-compose.cloudflare.yml). With none added, this matches nothing.
+import /etc/caddy/global/*
+
 # Security headers, for every site served here (see "Security headers" in
 # docs/self-hosting/installation.md). A site uses them with
 #
@@ -54,7 +58,9 @@
 	# rewritten on each deploy. Without that option the folder does not exist,
 	# nothing is imported, and the line below is what applies.
 	import /etc/caddy/upstream/*
-	reverse_proxy app:3000
+	reverse_proxy app:3000 {
+		header_up X-Forwarded-For {client_ip}
+	}
 }
 
 # Further sites served alongside the app, such as the documentation

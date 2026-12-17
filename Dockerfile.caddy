@@ -1,0 +1,15 @@
+# Custom Caddy build for deployments behind Cloudflare (docker-compose.cloudflare.yml).
+# Adds:
+#   - caddy-dns/cloudflare: ACME DNS-01 challenges so Let's Encrypt certificates
+#     renew reliably behind Cloudflare's proxy and Always Use HTTPS.
+#   - caddy-cloudflare-ip: keeps Cloudflare's trusted proxy IP ranges updated
+#     automatically so Caddy reads real visitor IPs safely.
+FROM caddy:2-builder-alpine AS builder
+
+RUN xcaddy build \
+	--with github.com/caddy-dns/cloudflare \
+	--with github.com/WeidiDeng/caddy-cloudflare-ip
+
+FROM caddy:2-alpine
+
+COPY --from=builder /usr/bin/caddy /usr/bin/caddy

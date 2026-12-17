@@ -1,0 +1,25 @@
+# Cloudflare support for a self-hosted install behind Cloudflare's proxy.
+# Builds Caddy with the Cloudflare DNS-01 and trusted-proxy modules and mounts
+# Caddyfile.cloudflare into /etc/caddy/global/.
+#
+# It builds on the HTTPS option, so list it after docker-compose.https.yml in
+# COMPOSE_FILE in .env, and set CLOUDFLARE_API_TOKEN (a token scoped to
+# Zone:Read and DNS:Edit for your zone):
+#
+#   CLOUDFLARE_API_TOKEN=...
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml:...:docker-compose.cloudflare.yml
+#
+# Build once (or after updating Caddy) with:
+#
+#   docker compose build --pull caddy
+#   docker compose up -d --no-deps caddy
+services:
+  caddy:
+    image: openscrum-caddy-cloudflare:local
+    build:
+      context: .
+      dockerfile: Dockerfile.caddy
+    environment:
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in .env to a Cloudflare API token with Zone:Read and DNS:Edit}
+    volumes:
+      - ./Caddyfile.cloudflare:/etc/caddy/global/cloudflare.caddy:ro

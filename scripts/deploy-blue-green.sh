@@ -146,6 +146,7 @@ write_upstream() { # colour
     echo "# Written by deploy-blue-green.sh. Do not edit by hand."
     echo "reverse_proxy app_$1:3000 {"
     printf '\thealth_uri /api/health\n'
+    printf '\theader_up X-Forwarded-For {client_ip}\n'
     echo "}"
   } > "$tmp"
   cat "$tmp" > "$UPSTREAM_FILE"
