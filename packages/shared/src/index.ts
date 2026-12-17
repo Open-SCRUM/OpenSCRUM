@@ -1420,6 +1420,7 @@ export type ActionReminders = z.infer<typeof actionRemindersSchema>;
 export * from './audit-log.ts';
 export * from './confidence-votes.ts';
 export * from './insights.ts';
+export * from './org-quotas.ts';
 export * from './publishers.ts';
 export * from './reference-stories.ts';
 export * from './sprint-reviews.ts';

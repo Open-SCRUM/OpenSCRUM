@@ -11,6 +11,7 @@ import { db } from '../db/client.ts';
 import { members, users, verifications } from '../db/schema.ts';
 import { fail } from '../http.ts';
 import { announceSignUp } from '../instance-webhooks.ts';
+import { memberQuotaProblem } from '../org-quotas.ts';
 
 /** How long an admin has to choose whom to import, once the people are fetched. */
 const IMPORT_MINUTES = 30;
@@ -156,6 +157,14 @@ export const directoryImportRoutes: FastifyPluginAsync = async (app) => {
     const chosen = new Set(body.data.emails.map((email) => email.toLowerCase()));
     const people = stored.people.filter((person) => chosen.has(person.email));
     if (people.length === 0) fail(400, 'Choose at least one person from the list.');
+    const already = await memberEmails(stored.organizationId);
+    const newcomers = people.filter((person) => !already.has(person.email.toLowerCase()));
+    const problem = await memberQuotaProblem(
+      stored.organizationId,
+      app.limits.membersPerOrganisation,
+      newcomers.length,
+    );
+    if (problem) fail(409, problem);
     const added = await addPeople(stored.organizationId, people);
     await db.delete(verifications).where(eq(verifications.identifier, identifier(request.params.id)));
     return { added };

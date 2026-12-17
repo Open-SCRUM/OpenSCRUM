@@ -19,6 +19,7 @@ import type { FastifyPluginAsync, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { addWeeks, googleCalendarLink, inviteIcs, isTimeZone, outlookLink, type Invite } from './calendar.ts';
 import { config } from './config.ts';
+import { effectiveMeetingCap } from './org-quotas.ts';
 import { db } from './db/client.ts';
 import {
   healthCheckAreas,
@@ -175,7 +176,11 @@ export async function createNextMeeting(seriesId: string, now = new Date()) {
     await tx.update(recurringMeetings).set({ nextAt }).where(eq(recurringMeetings.id, series.id));
 
     // A quota that is full skips this date; the next one is tried in its turn.
-    const max = limitsFor(config.MULTI_TENANT).meetingsPerOrganisation;
+    const max = await effectiveMeetingCap(
+      series.organizationId,
+      limitsFor(config.MULTI_TENANT).meetingsPerOrganisation,
+      tx,
+    );
     if (max > 0 && (await meetingCount(series.organizationId, tx)) >= max) {
       console.warn(`A scheduled meeting was not created: organisation ${series.organizationId} is at its quota.`);
       return undefined;

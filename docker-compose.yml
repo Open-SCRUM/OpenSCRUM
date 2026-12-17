@@ -74,6 +74,8 @@ services:
       INVITATIONS_PER_USER_PER_DAY: ${INVITATIONS_PER_USER_PER_DAY:-}
       INVITATIONS_PER_ORGANISATION_PER_DAY: ${INVITATIONS_PER_ORGANISATION_PER_DAY:-}
       ORGANISATIONS_PER_USER_PER_DAY: ${ORGANISATIONS_PER_USER_PER_DAY:-}
+      TEAMS_PER_ORGANISATION: ${TEAMS_PER_ORGANISATION:-}
+      MEMBERS_PER_ORGANISATION: ${MEMBERS_PER_ORGANISATION:-}
       MEETINGS_PER_ORGANISATION: ${MEETINGS_PER_ORGANISATION:-}
       STORIES_PER_ORGANISATION: ${STORIES_PER_ORGANISATION:-}
       # Optional: off stops checking new passwords against data breaches (Have
@@ -105,6 +107,10 @@ services:
       GITHUB_APP_PRIVATE_KEY: ${GITHUB_APP_PRIVATE_KEY:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      # Optional: external per-organisation quota API and plan portal (MULTI_TENANT=true only).
+      QUOTA_API_SECRET: ${QUOTA_API_SECRET:-}
+      BILLING_URL: ${BILLING_URL:-}
+      BILLING_EVENTS_URL: ${BILLING_EVENTS_URL:-}
     # Plain HTTP, so only this machine can reach it unless APP_BIND says
     # otherwise. The HTTPS option puts Caddy in front instead.
     ports:

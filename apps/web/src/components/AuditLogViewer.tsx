@@ -132,6 +132,11 @@ function useDescribeEvent() {
         const targetEmail = str('targetEmail');
         return targetEmail ? t('auditLog.details.resetLinkFor', { email: targetEmail }) : '';
       }
+      case 'organisation.quotas_updated': {
+        const planLabel = str('planLabel');
+        const billingStatus = str('billingStatus');
+        return [planLabel, billingStatus].filter(Boolean).join(' · ');
+      }
       default:
         return '';
     }

@@ -18,6 +18,7 @@ import { z } from "zod";
 import { recordAuditEvent } from "./audit-log.ts";
 import { db } from "./db/client.ts";
 import { fail } from "./http.ts";
+import { checkTeamQuota } from "./org-quotas.ts";
 import { teamsCodec } from "./org-codecs.ts";
 import { getOrgCrypto } from "./org-crypto.ts";
 import {
@@ -344,6 +345,7 @@ export const teamRoutes: FastifyPluginAsync = async (app) => {
     const { user, organizationId, role } = request.org!;
     if (!isAdmin(role)) fail(403, "Only an owner or admin can create teams.");
     const body = teamBody(request.body);
+    await checkTeamQuota(organizationId, app.limits.teamsPerOrganisation);
     await checkKeyFree(organizationId, body.key);
     const orgCrypto = await getOrgCrypto(organizationId);
     const [team] = await db

@@ -68,6 +68,12 @@ const schema = z.object({
   TERMS_URL: optional(z.url()),
   PRIVACY_URL: optional(z.url()),
   SUPPORT_EMAIL: optional(z.email()),
+  // Optional external operator / plan-management integration (MULTI_TENANT=true
+  // only). Authenticates internal per-organisation quota updates and signs
+  // short-lived handoff tokens to an external plan portal.
+  QUOTA_API_SECRET: optional(z.string().min(32)),
+  BILLING_URL: optional(z.url()),
+  BILLING_EVENTS_URL: optional(z.url()),
   // Everything from here to the end can also be set by an instance administrator
   // in the app (see instance-settings.ts), where the environment wins if both set it.
   // Email is optional. Without it there is no address verification or
@@ -161,6 +167,19 @@ export const parseConfig = (env: Record<string, string | undefined>) =>
       }
       if (Boolean(value.TERMS_URL) !== Boolean(value.PRIVACY_URL)) {
         ctx.addIssue({ code: 'custom', message: 'Set both TERMS_URL and PRIVACY_URL, or neither.' });
+      }
+      const hasQuotaHooks = Boolean(value.QUOTA_API_SECRET || value.BILLING_URL || value.BILLING_EVENTS_URL);
+      if (hasQuotaHooks && !value.MULTI_TENANT) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'QUOTA_API_SECRET, BILLING_URL and BILLING_EVENTS_URL are only supported when MULTI_TENANT=true.',
+        });
+      }
+      if ((value.BILLING_URL || value.BILLING_EVENTS_URL) && !value.QUOTA_API_SECRET) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Set QUOTA_API_SECRET alongside BILLING_URL or BILLING_EVENTS_URL.',
+        });
       }
       for (const provider of ['MICROSOFT', 'GOOGLE', 'LINEAR', 'JIRA', 'GITLAB', 'NOTION'] as const) {
         if (Boolean(value[`${provider}_CLIENT_ID`]) !== Boolean(value[`${provider}_CLIENT_SECRET`])) {

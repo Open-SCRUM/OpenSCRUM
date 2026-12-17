@@ -367,6 +367,7 @@
       "api_token_revoked": "API token revoked",
       "retention_updated": "Retention policy updated",
       "meeting_deleted": "Meeting deleted",
+      "organisation_quotas_updated": "Organisation quotas updated",
       "instance_settings_updated": "Instance settings updated",
       "instance_password_reset_link_created": "Password reset link created",
       "instance_webhook_added": "Instance webhook added",
@@ -417,6 +418,34 @@
       "cancelled": "Connecting {{name}} was cancelled.",
       "notAdmin": "Only an owner or admin can connect {{name}}.",
       "failed": "Connecting {{name}} did not work. Try again."
+    }
+  },
+  "plan": {
+    "title": "Plan & usage",
+    "description": "Your organisation's current usage and limits. Every feature and unlimited guest links are included everywhere.",
+    "defaultLabel": "Current plan",
+    "managePlan": "Manage plan & billing",
+    "openingPortal": "Opening plan portal…",
+    "adminOnly": "Only an organisation owner or admin can manage the plan.",
+    "overLimitNote": "Your organisation is currently above one or more plan limits. Existing data stays readable and exportable, but you will need to increase your limits or remove extra items before adding more.",
+    "status": {
+      "free": "Free",
+      "active": "Active",
+      "trialing": "Trial",
+      "cancelling": "Cancelling",
+      "past_due": "Payment due",
+      "paused": "Paused",
+      "canceled": "Cancelled"
+    },
+    "usage": {
+      "teams": "Teams",
+      "members": "Members",
+      "meetings": "Stored meetings",
+      "stories": "Stories",
+      "unlimited": "{{count}} · Unlimited",
+      "guestsUnlimited": "Guests joining by link are always unlimited.",
+      "pendingNote_one": "Includes {{count}} pending invitation. Guests are always unlimited.",
+      "pendingNote_other": "Includes {{count}} pending invitations. Guests are always unlimited."
     }
   }
 }

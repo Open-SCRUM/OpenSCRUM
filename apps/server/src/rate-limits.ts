@@ -143,8 +143,10 @@ const RULES = {
   { variable: string; rate: boolean; windowSeconds: number; hosted: number; selfHosted?: number; message: string }
 >;
 
-/** How many meetings and stories one organisation may hold. 0 means no limit. */
+/** How many teams, members, meetings and stories one organisation may hold by default. 0 means no limit. */
 const QUOTAS = {
+  teamsPerOrganisation: { variable: 'TEAMS_PER_ORGANISATION', hosted: 0, selfHosted: 0 },
+  membersPerOrganisation: { variable: 'MEMBERS_PER_ORGANISATION', hosted: 0, selfHosted: 0 },
   meetingsPerOrganisation: { variable: 'MEETINGS_PER_ORGANISATION', hosted: 5000, selfHosted: 0 },
   storiesPerOrganisation: { variable: 'STORIES_PER_ORGANISATION', hosted: 50000, selfHosted: 0 },
 };
@@ -213,6 +215,8 @@ export function limitsFor(multiTenant: boolean, settings: LimitSettings = {}): L
     settings[name] ?? environment[name] ?? (multiTenant ? QUOTAS[name].hosted : QUOTAS[name].selfHosted);
   return {
     ...rules,
+    teamsPerOrganisation: quota('teamsPerOrganisation'),
+    membersPerOrganisation: quota('membersPerOrganisation'),
     meetingsPerOrganisation: quota('meetingsPerOrganisation'),
     storiesPerOrganisation: quota('storiesPerOrganisation'),
     rateLimits,

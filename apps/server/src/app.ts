@@ -25,6 +25,7 @@ import { guestRoutes } from './guests.ts';
 import { homeRoutes } from './home.ts';
 import { insightsRoutes } from './insights.ts';
 import { onboardingRoutes } from './onboarding.ts';
+import { orgQuotaRoutes } from './org-quotas.ts';
 import { instanceSettingsRoutes, loadInstanceSettings } from './instance-settings.ts';
 import { loggerOptions } from './logging.ts';
 import { MAX_MESSAGE_BYTES } from './live-limits.ts';
@@ -197,6 +198,8 @@ export async function buildApp(
     termsUrl: config.TERMS_URL,
     privacyUrl: config.PRIVACY_URL,
     supportEmail: config.SUPPORT_EMAIL,
+    // Left out when not set, so an install without an external portal answers as it always has.
+    ...(auth.externalQuota?.billingUrl ? { billingPortalEnabled: true } : {}),
     // Where the source of what runs here can be had (AGPL section 13).
     sourceUrl,
   }));
@@ -210,6 +213,7 @@ export async function buildApp(
   });
 
   await app.register(accountRoutes, { auth });
+  await app.register(orgQuotaRoutes, { externalQuota: auth.externalQuota });
   await app.register(desktopAuthRoutes, { auth });
   await app.register(guestRoutes);
   await app.register(apiTokenRoutes);

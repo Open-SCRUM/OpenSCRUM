@@ -20,6 +20,8 @@ type Instance = {
   privacyUrl?: string;
   /** The address people can write to for support, when there is one. */
   supportEmail?: string;
+  /** True when an external plan/billing portal URL is configured on this instance. */
+  billingPortalEnabled?: boolean;
   /** Where the source code of what this instance runs can be had. */
   sourceUrl: string;
 };

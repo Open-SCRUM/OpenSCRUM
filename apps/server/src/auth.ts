@@ -16,6 +16,13 @@ import {
 import { and, asc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { config } from './config.ts';
+import {
+  externalQuotaConfigFrom,
+  memberQuotaProblem,
+  notifyOrganisationDeleted,
+  type ExternalQuotaConfig,
+  type QuotaEventsFetch,
+} from './org-quotas.ts';
 import { recordAuditEvent } from './audit-log.ts';
 import { db } from './db/client.ts';
 import * as schema from './db/schema.ts';
@@ -116,7 +123,11 @@ async function checkAccentColor({ organization }: { organization: Record<string,
  * other members, who would be left without one. If they are its only member,
  * the organisation goes with them, so nothing is left that nobody can reach.
  */
-async function checkCanDeleteAccount(userId: string) {
+async function checkCanDeleteAccount(
+  userId: string,
+  externalQuota: ExternalQuotaConfig | null,
+  quotaEventsFetch?: QuotaEventsFetch,
+) {
   const owned = await db
     .select({ organizationId: schema.members.organizationId, name: schema.organisations.name })
     .from(schema.members)
@@ -143,6 +154,9 @@ async function checkCanDeleteAccount(userId: string) {
     alone.push(organizationId);
   }
   if (alone.length > 0) {
+    for (const orgId of alone) {
+      await notifyOrganisationDeleted(orgId, externalQuota, quotaEventsFetch);
+    }
     await db.delete(schema.organisations).where(inArray(schema.organisations.id, alone));
   }
 }
@@ -205,6 +219,8 @@ export function createAuth({
   setup,
   limits: limitSettings,
   breachCheck = breachCheckSetting,
+  externalQuota,
+  quotaEventsFetch,
 }: {
   multiTenant: boolean;
   /** How to send email. Without it, addresses are not verified and passwords cannot be reset. */
@@ -221,7 +237,19 @@ export function createAuth({
   limits?: LimitSettings;
   /** Whether new passwords are checked against data breaches, instead of PASSWORD_BREACH_CHECK. */
   breachCheck?: boolean;
+  /** Optional external quota/portal configuration (MULTI_TENANT=true only). */
+  externalQuota?: ExternalQuotaConfig | null;
+  /** Optional fetch override for external quota lifecycle notifications in tests. */
+  quotaEventsFetch?: QuotaEventsFetch;
 }) {
+  const effectiveExternalQuota =
+    externalQuota !== undefined
+      ? multiTenant
+        ? externalQuota
+        : null
+      : multiTenant
+        ? externalQuotaConfigFrom(config)
+        : null;
   const limits = limitsFor(multiTenant, limitSettings);
   // Stash hook metadata between Better Auth's organizationHooks (which know the
   // affected member and previous role) and `hooks.after` (which knows the acting
@@ -452,7 +480,7 @@ export function createAuth({
       deleteUser: {
         enabled: true,
         beforeDelete: async (user) => {
-          await checkCanDeleteAccount(user.id);
+          await checkCanDeleteAccount(user.id, effectiveExternalQuota, quotaEventsFetch);
         },
         afterDelete: async (user) => {
           await removeTracesOf(user.email);
@@ -510,7 +538,18 @@ export function createAuth({
           // Once Better Auth has checked everything else, just before the
           // invitation is made and its email sent.
           beforeCreateInvitation: async ({ inviter, organization }) => {
+            const memberProblem = await memberQuotaProblem(
+              organization.id,
+              limits.membersPerOrganisation,
+              1,
+            );
+            if (memberProblem) {
+              throw new APIError('CONFLICT', { code: 'MEMBER_LIMIT_REACHED', message: memberProblem });
+            }
             await countInvitation(inviter.id, organization.id);
+          },
+          beforeDeleteOrganization: async ({ organization }) => {
+            await notifyOrganisationDeleted(organization.id, effectiveExternalQuota, quotaEventsFetch);
           },
           // A self-hosted install has the one organisation, made in the setup
           // wizard. The hosted service's are made by people who signed up.
@@ -844,6 +883,8 @@ export function createAuth({
     limits,
     /** The setup code check, while this is the instance's own auth (see `setupGate`). */
     setup,
+    /** Optional external quota/portal configuration when configured on a hosted instance. */
+    externalQuota: effectiveExternalQuota,
     sendsEmail: Boolean(sendEmail),
     /** The providers people can sign in with, besides a password. */
     signInProviders: SIGN_IN_PROVIDERS.filter((id) => providers[id]),

@@ -11,6 +11,7 @@ import {
   standups,
 } from './db/schema.ts';
 import { fail } from './http.ts';
+import { effectiveMeetingCap, effectiveStoryCap } from './org-quotas.ts';
 
 // How much one organisation may hold, so that one account cannot fill the
 // hosted service's database. The numbers are MEETINGS_PER_ORGANISATION and
@@ -20,7 +21,7 @@ import { fail } from './http.ts';
 // (API tokens, guests): waiting does not help, deleting does.
 
 /** The database, or a transaction under way, to count with. */
-type Executor = Pick<typeof db, 'execute'>;
+type Executor = Pick<typeof db, 'execute' | 'select'>;
 
 const total = async (counts: SQL[], executor: Executor) => {
   const [row] = await executor.execute<{ count: number }>(
@@ -50,27 +51,29 @@ export const storyCount = (organizationId: string, executor: Executor = db) =>
     executor,
   );
 
-/** Refuses with a 409 when the organisation already has `max` meetings. */
+/** Refuses with a 409 when the organisation already has `max` meetings (or its per-organisation override). */
 export async function checkMeetingQuota(organizationId: string, max: number) {
-  if (max === 0) return;
-  if ((await meetingCount(organizationId)) >= max) {
+  const limit = await effectiveMeetingCap(organizationId, max);
+  if (limit === 0) return;
+  if ((await meetingCount(organizationId)) >= limit) {
     fail(
       409,
-      `This organisation has ${max} meetings, as many as it can hold. Delete some it no longer needs to start another.`,
+      `This organisation has ${limit} meetings, as many as it can hold. Delete some it no longer needs to start another.`,
     );
   }
 }
 
-/** Refuses with a 409 when `adding` more stories would take the organisation over `max`. */
+/** Refuses with a 409 when `adding` more stories would take the organisation over `max` (or its per-organisation override). */
 export async function checkStoryQuota(organizationId: string, max: number, adding = 1, executor: Executor = db) {
-  if (max === 0) return;
+  const limit = await effectiveStoryCap(organizationId, max, executor);
+  if (limit === 0) return;
   const count = await storyCount(organizationId, executor);
-  if (count + adding <= max) return;
-  if (count >= max) {
+  if (count + adding <= limit) return;
+  if (count >= limit) {
     fail(
       409,
-      `This organisation has ${max} stories, as many as it can hold. Delete meetings it no longer needs to add more.`,
+      `This organisation has ${limit} stories, as many as it can hold. Delete meetings it no longer needs to add more.`,
     );
   }
-  fail(409, `This organisation has room for ${max - count} more stories, fewer than you are adding.`);
+  fail(409, `This organisation has room for ${limit - count} more stories, fewer than you are adding.`);
 }

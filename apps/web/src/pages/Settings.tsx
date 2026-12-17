@@ -26,6 +26,7 @@ import { PublishingConnections } from './PublishingConnections.tsx';
 import { RetentionSetting } from './Retention.tsx';
 import { SignInConnections } from './SignInConnections.tsx';
 import { Trackers } from './Trackers.tsx';
+import { UsageAndPlan } from './UsageAndPlan.tsx';
 import { Webhooks } from './Webhooks.tsx';
 
 /** Lets an owner or admin choose the organisation's accent colour. */
@@ -425,6 +426,7 @@ export function Settings() {
   // What belongs to the whole organisation, most of it only shown to those
   // who can change it. Each section's id is its anchor.
   const sections: [id: string, section: ReactNode][] = [
+    ['plan', <UsageAndPlan />],
     ...(canManage
       ? ([
           [

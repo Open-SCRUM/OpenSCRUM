@@ -367,6 +367,7 @@
       "api_token_revoked": "API-Token widerrufen",
       "retention_updated": "Aufbewahrungsrichtlinie geändert",
       "meeting_deleted": "Meeting gelöscht",
+      "organisation_quotas_updated": "Organisationskontingente aktualisiert",
       "instance_settings_updated": "Instanzeinstellungen geändert",
       "instance_password_reset_link_created": "Passwort-Reset-Link erstellt",
       "instance_webhook_added": "Instanz-Webhook hinzugefügt",
@@ -417,6 +418,34 @@
       "cancelled": "Die Verbindung mit {{name}} wurde abgebrochen.",
       "notAdmin": "Nur Eigentümer oder Admins können {{name}} verbinden.",
       "failed": "Die Verbindung mit {{name}} hat nicht funktioniert. Versuchen Sie es erneut."
+    }
+  },
+  "plan": {
+    "title": "Tarif & Nutzung",
+    "description": "Aktuelle Nutzung und Grenzen Ihrer Organisation. Alle Funktionen und unbegrenzte Gastlinks sind überall enthalten.",
+    "defaultLabel": "Aktueller Tarif",
+    "managePlan": "Tarif & Abrechnung verwalten",
+    "openingPortal": "Tarifportal wird geöffnet…",
+    "adminOnly": "Nur Eigentümer oder Admins der Organisation können den Tarif verwalten.",
+    "overLimitNote": "Ihre Organisation liegt derzeit über einer oder mehreren Tarifgrenzen. Bestehende Daten bleiben lesbar und exportierbar, aber vor dem Anlegen weiterer Einträge müssen Sie die Grenzen erhöhen oder zusätzliche Einträge entfernen.",
+    "status": {
+      "free": "Kostenlos",
+      "active": "Aktiv",
+      "trialing": "Testphase",
+      "cancelling": "Kündigung vorgemerkt",
+      "past_due": "Zahlung fällig",
+      "paused": "Pausiert",
+      "canceled": "Gekündigt"
+    },
+    "usage": {
+      "teams": "Teams",
+      "members": "Mitglieder",
+      "meetings": "Gespeicherte Meetings",
+      "stories": "Stories",
+      "unlimited": "{{count}} · Unbegrenzt",
+      "guestsUnlimited": "Gäste per Link sind immer unbegrenzt.",
+      "pendingNote_one": "Enthält {{count}} ausstehende Einladung. Gäste sind immer unbegrenzt.",
+      "pendingNote_other": "Enthält {{count}} ausstehende Einladungen. Gäste sind immer unbegrenzt."
     }
   }
 }

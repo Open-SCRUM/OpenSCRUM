@@ -89,4 +89,32 @@ describe('configuration', () => {
     });
     assert.equal(teams.TEAMS_BOT_TENANT_ID, 'tenant-1');
   });
+
+  test('external quota and billing portal hooks require MULTI_TENANT=true and QUOTA_API_SECRET', () => {
+    const secret = 'q'.repeat(32);
+    assert.throws(
+      () => parseConfig({ ...required, QUOTA_API_SECRET: secret }),
+      /only supported when MULTI_TENANT=true/,
+    );
+    assert.throws(
+      () =>
+        parseConfig({
+          ...required,
+          MULTI_TENANT: 'true',
+          ...email,
+          BILLING_URL: 'https://app.example.com/billing',
+        }),
+      /Set QUOTA_API_SECRET alongside BILLING_URL or BILLING_EVENTS_URL/,
+    );
+    const parsed = parseConfig({
+      ...required,
+      MULTI_TENANT: 'true',
+      ...email,
+      QUOTA_API_SECRET: secret,
+      BILLING_URL: 'https://app.example.com/billing',
+      BILLING_EVENTS_URL: 'http://billing:3001/internal/org-deleted',
+    });
+    assert.equal(parsed.QUOTA_API_SECRET, secret);
+    assert.equal(parsed.BILLING_URL, 'https://app.example.com/billing');
+  });
 });

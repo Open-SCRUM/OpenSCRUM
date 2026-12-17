@@ -14,6 +14,7 @@ export * from './error-schema.ts';
 export * from './health-check-schema.ts';
 export * from './instance-settings-schema.ts';
 export * from './job-run-schema.ts';
+export * from './org-quota-schema.ts';
 export * from './planning-schema.ts';
 export * from './publishers-schema.ts';
 export * from './reference-story-schema.ts';

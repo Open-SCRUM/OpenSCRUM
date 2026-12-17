@@ -21,6 +21,7 @@ export const ORG_AUDIT_ACTIONS = [
   'api_token.revoked',
   'retention.updated',
   'meeting.deleted',
+  'organisation.quotas_updated',
 ] as const;
 export type OrgAuditAction = (typeof ORG_AUDIT_ACTIONS)[number];
 
@@ -50,6 +51,7 @@ export const AUDIT_TARGET_TYPES = [
   'meeting',
   'instance_settings',
   'user',
+  'organisation_quotas',
 ] as const;
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 

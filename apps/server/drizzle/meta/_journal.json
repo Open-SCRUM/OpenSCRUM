@@ -442,6 +442,13 @@
       "when": 1797355326839,
       "tag": "0062_desktop_auth_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1797522033563,
+      "tag": "0063_quick_microchip",
+      "breakpoints": true
     }
   ]
 }
